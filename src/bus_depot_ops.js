@@ -4,6 +4,7 @@ import { busTimetable, fleetRunSeconds } from './bus_service.js';
 import { busDirections } from './bus_directions.js';
 import { zoneOrigin, retainedDutyOrigin } from './stop_zones.js';
 import { allocateDuties } from './bus_duty_allocator.js';
+import { installBrtPeakExtras } from './brt_peak_extras.js';
 export const BUS_DAY = 86400;
 export const FLEET_CRUISE = 7.6;
 export const YARD_ALLOWANCE = 65;
@@ -119,7 +120,7 @@ function scheduledPhase(trip,now,scale) {
     return now<trip.rollout+trip.yardTime*scale ? 'yard-out' : 'deadhead-out';
   }
   if (now<trip.serviceEnd) return 'service';
-  return now>=trip.parked-(trip.returnYardTime??55)*CIRCULATION ? 'yard-in' : 'deadhead-in';
+  return now>=trip.parked-(trip.returnYardTime??55)*(trip.circulation??CIRCULATION) ? 'yard-in' : 'deadhead-in';
 }
 
 export class BusDepotOperations {
@@ -135,7 +136,7 @@ export class BusDepotOperations {
         if (!start || !end || !depots.length) continue;
         const legs = rev ? line.legsBack || line.legs : line.legs;
         const length = (legs || []).reduce((sum,leg) => sum + (city.edges[leg.edge]?.length || 0), 0);
-        const table = busTimetable(line, rev);
+        const table = busTimetable(line, rev, true);
         if (!table.length) continue;
         // B1/B3 infill fits the existing published nominal running allowance in actual full-route tests.
         // Preserve original duty plan/vehicle availability; this is not a claim of new punctuality.
@@ -219,6 +220,8 @@ export class BusDepotOperations {
       for (let i=0;i<pool.length;i++) pool[i]=makeEmployee(staff++);
     }
     this.employeeCount=staff;
+    // Baseline allocation and all staff pools are frozen before B3 supplements.
+    installBrtPeakExtras(this, CIRCULATION, YARD_REST);
     for (const p of this.plans) {
       const assigned=[...new Set(p.blocks.map(b=>b.plan.assignment[b.index]))];
       p.sites=new Set(assigned.map(v=>v.depot.id));
@@ -230,8 +233,8 @@ export class BusDepotOperations {
         set.add(p);
       }
       p.sites=[...p.sites].map(id=>siteById.get(id)).filter(Boolean);
-      p.rangeOut=Math.max(p.out,...p.sites.map(q=>p.outBySite.get(q.id)??0));
-      p.turnLead=Math.max(0,...[...(p.prior?.values()||[])].map(a=>this.turnLead(a.plan)));
+      p.rangeOut=Math.max(p.out,...p.sites.map(q=>p.outBySite.get(q.id)??0),...(p.brtPeakBlocks||[]).map(b=>b.peakExtra.out));
+      p.turnLead=Math.max(0,...[...(p.prior?.values()||[])].map(a=>a.plan.blocks[a.index]?.peakExtra?.turn*this.scale||this.turnLead(a.plan)));
       // A direct pair need only be queried back to the next departure:
       // even if split via the yard, its first leg must be parked by then.
       p.scanBack=Math.max(p.run*CIRCULATION,...p.blocks.map((b,i)=>{
@@ -289,26 +292,28 @@ export class BusDepotOperations {
     const turning=!!prior&&!reroute, direct=link&&!reroute;
     const yardTime=vehicle.yardTime??YARD_ALLOWANCE, walkTime=vehicle.walkTime??WALK_ALLOWANCE;
     const returnYardTime=vehicle.returnYardTime??55;
-    const out=turning ? 0 : prior && reroute ? reroute.out : plan.outBySite.get(depot.id) ??
+    const peak=block.peakExtra;
+    const out=turning ? 0 : prior && reroute ? reroute.out : peak?.out ?? plan.outBySite.get(depot.id) ??
       (depot===plan.depot?plan.out:roadEstimate(depot,plan.start));
     const ready=departure-18*scale;
-    const rollout=turning ? departure-this.turnLead(home) :
+    const rollout=turning ? departure-(peak?peak.turn*scale:this.turnLead(home)) :
       vehicle.reserve ? ready-(out+yardTime)*scale :
       Math.max(midnight+block.start+walkTime*scale,ready-(out+yardTime)*scale);
     const walkStart=turning ? rollout : rollout-walkTime*scale;
     // Reserve the actual reverse-lane connector, not a teleport nor a long
     // wait at a passenger stop. For a longer gap there is NO direct link.
-    const serviceEnd=direct ? midnight+link.plan.table[link.index]-this.turnLead(plan) :
-      link && reroute ? reroute.arrival : departure+plan.run*CIRCULATION;
+    const serviceEnd=direct ? midnight+link.plan.table[link.index]-(peak?peak.turn*scale:this.turnLead(plan)) :
+      link && reroute ? reroute.arrival : departure+(peak ? peak.run*scale : plan.run*CIRCULATION);
     const back=direct ? 0 : link&&reroute ? Math.max(.01,(reroute.parked-serviceEnd)/CIRCULATION-returnYardTime) :
-      plan.backBySite.get(depot.id)??roadEstimate(depot,plan.line.loop?plan.start:plan.end);
+      peak?.back??plan.backBySite.get(depot.id)??roadEstimate(depot,plan.line.loop?plan.start:plan.end);
     const parked=direct ? serviceEnd : link&&reroute ? reroute.parked :
-      serviceEnd+(back+returnYardTime)*CIRCULATION;
+      serviceEnd+(back+returnYardTime)*(peak?scale:CIRCULATION);
     const after=!direct && (link||(!vehicle.reserve && block.next));
     return {day,index:i,home,depot,yardTime,walkTime,returnYardTime,back,hasPrior:turning,
       next:follow && direct ? this.trip(link.plan,day,link.index,false) : null,
       nextViaDepot:!!after,nextDuty:follow && after ? this.trip(after.plan,day,after.index,false) : null,
       key,plan,vehicle,departure,rollout,walkStart,ready,serviceEnd,parked,
+      ...(peak?{circulation:scale,peakExtra:true}:{}),
       driverId:crew.driverId,driverName:crew.driverName,driverStyle:crew.driverStyle,shiftLabel:shift.shiftLabel};
   }
   deferLinkedTripViaDepot(trip, now=this.now) {

@@ -41,6 +41,7 @@ export function formatBusFrequency(line, rev = false) {
   if (line.name === '社区34') return (rev ? '早高峰 ' : '16:00–17:15 ') + '4 分 · 平峰 ' + base;
   if (extraFor(line, rev)) return '试点高峰 ' + peak + ' · 平峰 ' + base;
   if (line.type === 'bridge') return '高峰 ' + peak + '一班';
+  if (line.brtPeakExtra?.[Number(!!rev)]?.length) return '基准班距 ' + base + ' · 定点高峰加班';
   return '基准班距 ' + base;
 }
 
@@ -49,12 +50,25 @@ export const fleetRunSeconds=(length,count)=>Math.max(90,(Math.max(500,length)-1
 const DAY = 86400;
 const scheduleCache = new WeakMap();
 /** Service-day seconds shared by dispatch and passengers. Night can exceed midnight. */
-export function busTimetable(line, rev = false) {
+export function busTimetable(line, rev = false, regularOnly = false) {
   if (!line) return [];
   let pair = scheduleCache.get(line);
   if (!pair) scheduleCache.set(line, pair = []);
   const slot = Number(!!rev);
-  if (pair[slot]) return pair[slot];
+  function selected() {
+    const regular=pair[slot], extra=line.brtPeakExtra?.[slot];
+    if(regularOnly||!extra?.length)return regular;
+    if(pair[slot+2])return pair[slot+2];
+    // A supplemental trip must actually fit between two existing trips.
+    const all=[...regular];
+    for(const t of extra){
+      const i=regular.findIndex(x=>x>t);
+      if(!Number.isInteger(t)||i<=0||t-regular[i-1]<90||regular[i]-t<90||all.includes(t))throw Error('B3高峰加班间隙与原班表不符 '+t);
+      all.push(t);
+    }
+    return pair[slot+2]=Object.freeze(all.sort((a,b)=>a-b));
+  }
+  if (pair[slot]) return selected();
   const departures = [];
   for (const [start, end] of serviceHours(line)) {
     const a = Math.round(start * 3600), b = Math.round(end * 3600);
@@ -81,5 +95,5 @@ export function busTimetable(line, rev = false) {
           (i+1===departures.length || departures[i+1]-shifted>=180)) departures[i]=shifted;
     }
   }
-  return pair[slot] = Object.freeze(departures);
+  pair[slot] = Object.freeze(departures); return selected();
 }

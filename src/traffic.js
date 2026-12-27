@@ -4068,7 +4068,7 @@ export class Traffic {
         const prev=trip.plan.prior?.get(trip.index)?.plan;
         const road=this._opsProjection(prev?.end,this._opsStart(p));
         if (!road) return null;
-        const age=(t-trip.rollout)/CIRCULATION;
+        const age=(t-trip.rollout)/(trip.circulation??CIRCULATION);
         const s=Math.min(road.length,age*FLEET_CRUISE);
         if (s>=road.length-1) {
           if (!allow(this._opsStart(p))) return null;
@@ -4116,7 +4116,7 @@ export class Traffic {
       if (!road) return null;
       // Use the same road allowance as the dispatch board; only an
       // off-camera projection is interpolated. Live buses retain full AI.
-      const age=(t-trip.serviceEnd)/CIRCULATION, travel=trip.back??road.length/FLEET_CRUISE;
+      const age=(t-trip.serviceEnd)/(trip.circulation??CIRCULATION), travel=trip.back??road.length/FLEET_CRUISE;
       const s=road.length*age/Math.max(.01,travel);
       if (s>=road.length) {
         if (!nearDepot || age-travel>=(trip.returnYardTime??34)) return null;
