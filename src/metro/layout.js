@@ -90,8 +90,31 @@ export class TrackPath {
       if(same)same.push(P);else this.byElement.set(P.elem,[P]);
     }
     this.length = this.d[n - 1];
+    // Immutable geometry. A 16 m bucket identifies the preceding sample;
+    // always resolve against actual arc lengths, including repeated stations
+    // and unevenly spaced curve vertices. No rounding of the queried pose.
+    const size = Math.floor(this.length / 16) + 1;
+    const bins = this._arcBins = new (n <= 65536 ? Uint16Array : Uint32Array)(size);
+    for (let b = 0, i = 0; b < size; b++) {
+      while (i < n - 2 && this.d[i + 1] <= b * 16) i++;
+      bins[b] = i;
+    }
   }
-  _i(d) { return Math.max(0, Math.min(this.n - 2, ub(this.d, d) - 1)); }
+  _i(d) {
+    if (!(d >= 0)) return 0; // covers NaN as in upper_bound
+    const end = this.n - 2;
+    if (d >= this.length) return end;
+    let i = this._arcBins[Math.floor(d / 16)];
+    while (i < end && this.d[i + 1] <= d) i++;
+    return i;
+  }
+  // Dynamics need only the original interpolated curvature and altitude at
+  // the train centre. Avoid synthesising yaw, cant and pitch for these probes.
+  dynamicsAt(d,out) {
+    const i=this._i(d), j=i+1, u=(d-this.d[i])/(this.d[j]-this.d[i]||1);
+    out.curvature=lerp(this.k[i],this.k[j],u);out.y=lerp(this.y[i],this.y[j],u);
+    return out;
+  }
   // 车体坡度、轨道占用等只需要一个标量。和 pointAt 完全相同的端点外推，
   // 不生成整个位姿，也不用为每个车头/车尾各算两次 atan2。
   _scalarAt(values, d) {

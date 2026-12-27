@@ -154,7 +154,7 @@ export class MetroOps {
   // 参考时刻：路径距离 d → 参考时间（单调）
   refTime(ln, dir, d, express=false) { const R = (express ? ln.fastRef : ln.ref)[dir]; let lo = 0, hi = R.d.length - 1; if (d <= R.d[0]) return 0; if (d >= R.d[hi]) return R.t[hi]; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (R.d[m] <= d) lo = m; else hi = m; } return R.t[lo] + (R.t[hi] - R.t[lo]) * (d - R.d[lo]) / (R.d[hi] - R.d[lo] || 1); }
   _grade(t) { return (t.path.yAt(t.d) - t.path.yAt(t.d - TL)) / TL; }
-  _env(t, grade = this._grade(t), p = t.path.pointAt(t.d - TL / 2)) {
+  _env(t, grade = this._grade(t), p = t.path.dynamicsAt(t.d - TL / 2, this._envProbe ||= {})) {
     return { grade, radius: Math.abs(p.curvature) > 1e-6 ? 1 / Math.abs(p.curvature) : Infinity, tunnel: p.y < -5, wet: this.wet && p.y > 0 };
   }
 

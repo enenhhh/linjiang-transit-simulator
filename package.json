@@ -1,6 +1,6 @@
 {
   "name": "bussim",
-  "version": "2026.1227.1",
+  "version": "2026.1227.2",
   "description": "城市公交模拟：浏览器里的公交驾驶 / 城市漫游 / 地铁驾驶",
   "main": "index.js",
   "scripts": {
@@ -60,7 +60,8 @@
     "test:concourse-browser": "npm run build:single && node tests/concourse-browser.mjs dist_single/index.html dist/concourse all && node tests/concourse-fare.mjs && node tests/halls-walk.mjs dist/walk && node tests/metro-exit-browser.mjs",
     "test:architecture": "node tests/architecture-2005.test.mjs && node tests/rail-hubs.test.mjs && node tests/landmark-facades.test.mjs && node tests/render-2004.test.mjs",
     "test:architecture-browser": "npm run build:single && node tests/halls-walk.mjs && node tests/street-stream.mjs && node tests/halls-browser.mjs dist_single/index.html dist/architecture medium full",
-    "test:2701": "node tests/road-crossing-berth.test.mjs"
+    "test:2701": "node tests/road-crossing-berth.test.mjs",
+    "test:2702": "node tests/perf2702-range-threshold.test.mjs && node tests/perf2702-body-gap.test.mjs && node tests/perf2702-display-distance.test.mjs && npm run test:2701"
   },
   "keywords": [],
   "author": "恩恩hhh",

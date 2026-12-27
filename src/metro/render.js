@@ -1,5 +1,6 @@
 import {clearPlatformVisits,indexPlatformVisit,platformDoorState,movingDoor} from './platform_state.js';
 import {distantCarPose} from './distant_cars.js';
+import {displayDistanceBelow,displayDistanceAbove,nearestDisplayPoint} from './render_distance.js';
 import {exchangePlan,writeExchange} from './exchange.js';
 import {CabinRows} from './cabin_rows.js';
 // 地铁渲染总控 MetroView：区间/车站流式构建、列车 LOD（远景实例化 → 外观 → 内饰/司机室）、屏蔽门/扶梯/闸机/PIS 动画、
@@ -689,21 +690,23 @@ export class MetroView {
     const jobs = [];
     const segR = this.opts.segR || 650, ugR = 420;
     for (const I of this._segInterest.ordered(cp.x, cp.z, Math.max(segR, ugR) + 120, this.segs)) {
-      let d = Infinity, np = null; for (const p of I.pts) { const dd = Math.hypot(p[0] - cp.x, p[2] - cp.z); if (dd < d) { d = dd; np = p; } }
+      const {d,np}=nearestDisplayPoint(I.pts,cp.x,cp.z,this._nearestDisplay??={});
       const need = (I.surf && d < segR) || (I.ug && !this.surfaceOnly && d < ugR && (under || d < 140));
       I.d = d;
       if (need) { if (!this.segs.has(I.key)) jobs.push({ key: 'seg:' + I.key, p: prio(np[0], np[2], d), I }); } else if (this.segs.has(I.key) && d > (I.surf ? segR : ugR) + 120) { this._freeGroup(this.segs.get(I.key).g); this.segs.delete(I.key); }
       else if (this.segs.has(I.key) && !(I.surf && d < segR + 120) && I.ug && !under && d > 200) { this._freeGroup(this.segs.get(I.key).g); this.segs.delete(I.key); }
     }
-    if (this.world && this.world.metroPerm) for (const g of this.world.metroPerm.segMeshes) for (const c of g.children) if (c.userData.detail) c.visible = Math.hypot(c.geometry.boundingSphere.center.x - cp.x, c.geometry.boundingSphere.center.z - cp.z) < c.geometry.boundingSphere.radius + 180;
+    if (this.world && this.world.metroPerm) for (const g of this.world.metroPerm.segMeshes) for (const c of g.children) if (c.userData.detail) c.visible = displayDistanceBelow(c.geometry.boundingSphere.center.x-cp.x,c.geometry.boundingSphere.center.z-cp.z,c.geometry.boundingSphere.radius+180);
     // 3. 车站
     const stR = this.opts.stationR || 340;
     for (const S of M.stations) {
-      const d = Math.hypot(S.x - cp.x, S.z - cp.z), el = S.kind === 'elevated';
-      const need = el ? d < 700 : (!this.surfaceOnly && d < stR);
-      const has = this.stations.has(S.id);
-      if (need && !has) jobs.push({ key: 'st:' + S.id, p: prio(S.x, S.z, d) - 60, S });
-      else if (!need && has && d > (el ? 800 : stR + 120)) { this._freeStation(this.stations.get(S.id)); this.stations.delete(S.id); }
+      const dx=S.x-cp.x,dz=S.z-cp.z,el=S.kind==='elevated',has=this.stations.has(S.id);
+      if(has){
+        if(displayDistanceAbove(dx,dz,el?800:stR+120)){this._freeStation(this.stations.get(S.id));this.stations.delete(S.id);}
+      }else if((el||!this.surfaceOnly)&&displayDistanceBelow(dx,dz,el?700:stR)){
+        const d=Math.hypot(dx,dz);
+        jobs.push({key:'st:'+S.id,p:prio(S.x,S.z,d)-60,S});
+      }
     }
     this._runJobs(jobs, tB, budgetMs);
     for (const s of this.segs.values()) if (s.det) s.det.visible = s.I.d < 180;
@@ -764,7 +767,7 @@ export class MetroView {
     if (!this.opts.noStationCrowd) {
       for (const rec of this.stations.values()) {
         if ((rec.g && !rec.g.visible) || !rec.psd || !rec.psd.length) continue;
-        if (Math.hypot(rec.S.x - cp.x, rec.S.z - cp.z) > 220) continue;
+        if (displayDistanceAbove(rec.S.x-cp.x,rec.S.z-cp.z,220)) continue;
         np = this._placeStationPax(rec, np, rec.frameTrains);
       }
     }

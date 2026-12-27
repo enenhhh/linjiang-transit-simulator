@@ -403,8 +403,9 @@ function* generateCity(seed, detailed, plan, record) {
   if (busHQ) registerLandmarks([busHQ]);
   installTerminalSites(city);
   installSkyline(city);
-  buildIndex(city); ph('index'); yield 'index';
+  buildIndex(city); city.finalizeRoadGeometry(); ph('index'); yield 'index';
   city.buildTimes = PT;
+  // All topology, including elevated roads and roundabouts, is now complete.
   return city;
 }
 
@@ -431,10 +432,29 @@ export function installRoadGeometry(city) {
     return (!inEdge.allowedOutEdges||inEdge.allowedOutEdges.includes(outEdge.id))&&(!outEdge.allowedInEdges||outEdge.allowedInEdges.includes(inEdge.id));
   };
   const radCache = new Map();
+  // After map construction, road geometry is immutable for live simulation.
+  // Use only fixed shape scalars; no actor position, lane occupancy or state.
+  // Keep the general geometry functions for build-time edits / synthetic roads.
+  let radii=null, lengths=null, angles=null;
+  const finalizeRoadGeometry=()=>{
+    radii=null;lengths=null;angles=null;
+    const rr=new Float64Array(nodes.length),uu=new Float64Array(edges.length),aa=new Float64Array(edges.length*4);
+    for(const n of nodes)rr[n.id]=nodeRadius(n);
+    for(const e of edges){
+      uu[e.id]=usableLength(e);
+      const dy=(nodes[e.b].y||0)-(nodes[e.a].y||0),i=e.id*4;
+      aa[i]=Math.atan2(e.dir.x,e.dir.z);
+      aa[i+1]=Math.atan2(dy,e.length);
+      aa[i+2]=Math.atan2(e.dir.x*-1,e.dir.z*-1);
+      aa[i+3]=Math.atan2(dy*-1,e.length);
+    }
+    radii=rr;lengths=uu;angles=aa;
+  };
   // 路口退让距离：考虑相邻道路夹角，保证本路人行道起点不压到相邻道路的车行道，且转角铺装为凸多边形
   const nodeRadius = (n) => {
     n = N(n);
     if (n.surfaceRadius !== undefined) return n.surfaceRadius;
+    if(radii&&nodes[n.id]===n&&n.id<radii.length)return radii[n.id];
     if (n.edges.length && n.edges.every(id=>edges[id].gradeSep)) return 3;
     if (radCache.has(n.id)) return radCache.get(n.id);
     let m = 0; for (const id of n.edges) m = Math.max(m, edgeHalfWidth(edges[id]));
@@ -459,7 +479,10 @@ export function installRoadGeometry(city) {
     radCache.set(n.id, r);
     return r;
   };
-  const usableLength = (e) => { e = E(e); return Math.max(1, e.length - nodeRadius(e.a) - nodeRadius(e.b)); };
+  const usableLength = (e) => { e = E(e);
+    if(lengths&&edges[e.id]===e&&e.id<lengths.length)return lengths[e.id];
+    return Math.max(1, e.length - nodeRadius(e.a) - nodeRadius(e.b));
+  };
   const laneCenter = (e, dirSign, laneIdx, s) => {
     e = E(e);
     const start = nodes[dirSign > 0 ? e.a : e.b];
@@ -467,8 +490,9 @@ export function installRoadGeometry(city) {
     const r0 = nodeRadius(start) + s;
     const lat = e.oneway ? (laneIdx + 0.5 - e.lanes / 2) * e.laneWidth : e.median / 2 + (laneIdx + 0.5) * e.laneWidth;
     const t = (dirSign > 0 ? r0 : e.length-r0) / e.length;
-    const pitch = Math.atan2(((nodes[e.b].y||0)-(nodes[e.a].y||0))*dirSign,e.length);
-    return { x: start.x + dx * r0 - dz * lat, z: start.z + dz * r0 + dx * lat, y: edgeHeight(e,t), h: Math.atan2(dx, dz), pitch, grade:e.grade||0 };
+    const i=angles&&edges[e.id]===e&&e.id*4<angles.length&&(dirSign===1||dirSign===-1)?e.id*4+(dirSign<0?2:0):-1;
+    const pitch = i>=0?angles[i+1]:Math.atan2(((nodes[e.b].y||0)-(nodes[e.a].y||0))*dirSign,e.length);
+    return { x: start.x + dx * r0 - dz * lat, z: start.z + dz * r0 + dx * lat, y: edgeHeight(e,t), h: i>=0?angles[i]:Math.atan2(dx, dz), pitch, grade:e.grade||0 };
   };
   const otherEnd = (e, n) => (e.a === n ? e.b : e.a);
   const dirFrom = (e, n) => (e.a === n ? 1 : -1);     // 从节点 n 出发的 dirSign
@@ -548,7 +572,7 @@ export function installRoadGeometry(city) {
     });
   };
 
-  Object.assign(city, { edgeHalfWidth, edgeHeight, edgeY:(e,along)=>edgeHeight(e,along/E(e).length), sampleEdge, canTraverse, canTurn, outgoing, nodeRadius, usableLength, laneCenter, turnCurve, turnType, findPath, otherEnd });
+  Object.assign(city, { finalizeRoadGeometry, edgeHalfWidth, edgeHeight, edgeY:(e,along)=>edgeHeight(e,along/E(e).length), sampleEdge, canTraverse, canTurn, outgoing, nodeRadius, usableLength, laneCenter, turnCurve, turnType, findPath, otherEnd });
   return radCache;
 }
 

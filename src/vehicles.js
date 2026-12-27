@@ -726,6 +726,9 @@ function bakePart(o, transform, c) {
   return gg;
 }
 /** 把 parent 的直接子 Mesh（静态、非灯、非实例化）按材质合并，减少 draw call */
+function fixedLocalMatrix(o){
+  o.updateMatrix();o.matrixAutoUpdate=false;o._fixedLocalMatrix=true;return o;
+}
 function mergeStatic(parent, skip) {
   parent.updateMatrix();
   const by = new Map();
@@ -742,7 +745,7 @@ function mergeStatic(parent, skip) {
       for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
       return g.applyMatrix4(o.matrix);
     });
-    const mm = new THREE.Mesh(mergeGeometries(geos), m);
+    const mm = fixedLocalMatrix(new THREE.Mesh(mergeGeometries(geos), m));
     mm.castShadow = list.some(o => o.castShadow); mm.receiveShadow = list.some(o => o.receiveShadow);
     geos.forEach(g => g.dispose());
     list.forEach(o => parent.remove(o));
@@ -772,7 +775,7 @@ function addBlob(g, W, L, z = 0) {
   if (typeof document === 'undefined') return;
   const m = new THREE.Mesh(geo('blobPlane', () => new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2)), blobMat());
   m.scale.set(W + 0.9, 1, L + 0.9); m.position.set(0, 0.035, z); m.renderOrder = 1; m.name = 'blob';
-  g.add(m);
+  fixedLocalMatrix(m);g.add(m);
 }
 /** roots: 要烘的子树（不传=整个 g）。在 g 位于原点时调用。返回 setFar(bool)。 */
 // 第 11 轮：同一车型的外壳只烘一次（LOD_BASE），不同线路颜色只换一份 Uint8 顶点色（liveryLodGeo），位置/法线缓冲共用。
@@ -1884,6 +1887,9 @@ export function createCarMesh(kind = 'sedan', color) {
   lc.update();
   g.userData.setFar = attachFarLOD(g);
   addBlob(g, d.W, d.L);
+  // Only wheels receive local transform updates in the road car model.
+  // Lights change materials, and the complete vehicle moves via its root.
+  for(const o of g.children)if(o.isMesh&&!wheels.includes(o))fixedLocalMatrix(o);
   return g;
 }
 
@@ -1985,6 +1991,8 @@ export function createBikeMesh(kind = 'bicycle') {
   });
   lc.update();
   g.userData.setFar = attachFarLOD(g);
+  // The animated front/rear wheels, handlebar and rider remain live.
+  for(const o of g.children)if(o.isMesh&&o!==fw&&o!==bw&&o!==handle&&o!==ped)fixedLocalMatrix(o);
   return g;
 }
 

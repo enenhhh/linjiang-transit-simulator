@@ -52,6 +52,24 @@ export const rnd = () => { _seed = (_seed * 1664525 + 1013904223) >>> 0; return 
 const pick = (a) => a[Math.floor(rnd() * a.length)];
 
 // ---------------------------------------------------------------------------
+// Range decisions do not need a distance value. Use the squared comparison
+// away from the boundary, but keep the original robust Math.hypot for
+// exceptional numbers and an oversized floating-point boundary band.
+export function distanceAbove(dx,dz,r){
+  if(r>=0){const d=dx*dx+dz*dz,q=r*r,eps=(q+1)*1e-12;
+    if(d>q+eps)return true;if(d<q-eps)return false;}
+  return Math.hypot(dx,dz)>r;
+}
+export function distanceBelow(dx,dz,r){
+  if(r>=0){const d=dx*dx+dz*dz,q=r*r,eps=(q+1)*1e-12;
+    if(d<q-eps)return true;if(d>q+eps)return false;}
+  return Math.hypot(dx,dz)<r;
+}
+export function distanceAtMost(dx,dz,r){
+  if(r>=0){const d=dx*dx+dz*dz,q=r*r,eps=(q+1)*1e-12;
+    if(d<q-eps)return true;if(d>q+eps)return false;}
+  return Math.hypot(dx,dz)<=r;
+}
 // 变道以车心的实际纵、横位移为输入。后轴沿车身滚动，不能跟车心同时横滑。
 // 在本步中间航向投影：横向分量 = 2 * 后轴距车心 * sin(偏航变化 / 2)。
 // 解半角公式而非按帧追目标角；停车时不再回正车身，继续前进才逐步拉直。
@@ -149,6 +167,23 @@ function bodyGap(a,len,wid,b){
     Math.abs(v)-(wid+b.wid*c+b.len*s)*.5,
     Math.abs(u*co+v*si)-(b.len+len*c+wid*s)*.5,
     Math.abs(v*co-u*si)-(b.wid+wid*c+len*s)*.5);
+}
+
+// For a boolean gap threshold, the four original projections need all
+// be below the limit. Reject obvious disjoint shapes before relative
+// heading trig; exact threshold comparisons retain original arithmetic.
+// sn/cs are the same Math.sin/Math.cos of the current, private pose.
+export function bodyWithinGap(a,len,wid,b,limit,sn=Math.sin(a.h),cs=Math.cos(a.h)){
+  const dx=b.x-a.x,dz=b.z-a.z,u=dx*sn+dz*cs,v=dx*cs-dz*sn;
+  if(b.len>=0&&b.wid>=0&&len>=0&&wid>=0&&limit>=0){
+    const extent=(b.len+b.wid)*.5;
+    if(Math.abs(u)>len*.5+extent+limit+.000001||Math.abs(v)>wid*.5+extent+limit+.000001)return false;
+  }
+  const delta=b.h-a.h,si=Math.sin(delta),co=Math.cos(delta),s=Math.abs(si),c=Math.abs(co);
+  if(!(Math.abs(u)-(len+b.len*c+b.wid*s)*.5<limit))return false;
+  if(!(Math.abs(v)-(wid+b.wid*c+b.len*s)*.5<limit))return false;
+  if(!(Math.abs(u*co+v*si)-(b.len+len*c+wid*s)*.5<limit))return false;
+  return Math.abs(v*co-u*si)-(b.wid+wid*c+len*s)*.5<limit;
 }
 
 // 空间哈希（障碍物查询）
@@ -683,7 +718,7 @@ export class Traffic {
     const nearby = hot && (hot.edges ??= (city.edgesNear?.(hot.x,hot.z,290) ?? pool).filter(edge => {
       const a = city.nodes[edge.a], dx = hot.x - a.x, dz = hot.z - a.z;
       const along = clamp(dx * edge.dir.x + dz * edge.dir.z, 0, edge.length);
-      return !edge.elevated && !edge.gradeSep && !edge.ramp && Math.hypot(dx-edge.dir.x*along, dz-edge.dir.z*along)<285;
+      return !edge.elevated && !edge.gradeSep && !edge.ramp && distanceBelow(dx-edge.dir.x*along,dz-edge.dir.z*along,285);
     }));
     let fallback = null;
     for (let tries = 0; tries < 60; tries++) {
@@ -703,7 +738,7 @@ export class Traffic {
       if (d < rMin || d > rMax) continue;
       if (!bikeOnly && pl && Math.abs((p.y || 0) - (pl.y || 0)) > 3 && rnd() < 0.65) continue;
       if (hide && d < 340 && this._inView(p.x, p.z, pl)) continue;   // 生成点放到玩家视野外
-      if (hot && Math.hypot(p.x-hot.x,p.z-hot.z) > (bikeOnly ? 165 : 275)) {
+      if (hot && distanceAbove(p.x-hot.x,p.z-hot.z,bikeOnly?165:275)) {
         fallback ??= {e,dir,s,p};
         if(tries<40) continue;
         return fallback;
@@ -781,7 +816,7 @@ export class Traffic {
       latExtra: c.e.laneWidth / 2 + c.e.bikeW / 2 + a.slot,
       roll: 0, waitT: 0, blockT: 0, honkCd: 0, panic: 0, flash: 0, cutT: 0, lcCd: 1e9, prevColor: null, decision: null });
     const ax=p.x-Math.cos(p.h)*a.latExtra,az=p.z+Math.sin(p.h)*a.latExtra;
-    if(this.hash.query(ax,az,6,this._tmp).some(o=>heightOverlap(p,o)&&Math.hypot(o.x-ax,o.z-az)<(a.len+o.len)*.5+.5))return false;
+    if(this.hash.query(ax,az,6,this._tmp).some(o=>heightOverlap(p,o)&&distanceBelow(o.x-ax,o.z-az,(a.len+o.len)*.5+.5)))return false;
     a.v = a.vBike * 0.8;
     a.mesh = this._mesh(a.kind);
     this._place(a);
@@ -1172,7 +1207,7 @@ export class Traffic {
       // passes our merge point. Require both tail clearance and separation.
       if (r.mode==='turn' && r.jn!==n.id && r.decision?.edge?.roundaboutRole==='approach' &&
           e.roundaboutRole==='ring' && r.ts>half+REAR_CLEARANCE && !r.bike && !a.bike &&
-          Math.hypot(o.x-n.x,o.z-n.z)>rad+half+ownLen+2)continue;
+          distanceAbove(o.x-n.x,o.z-n.z,rad+half+ownLen+2))continue;
       if (r.mode === 'turn' && r.decision?.edge?.roundaboutRole === 'ring') {
         if (r.jn === n.id) {
           const left=r.cum[r.cum.length-1]-r.ts;
@@ -1624,7 +1659,7 @@ export class Traffic {
       const inJ = r.mode === 'turn';
       if(this._skewUncommitted(a,r,node))continue;
       if (!inJ && !isPl && o.kind !== 'bus') {
-        if (!nd || r.mode !== 'lane' || Math.hypot(o.x - nd.x, o.z - nd.z) > nR) continue;
+        if (!nd || r.mode !== 'lane' || distanceAbove(o.x-nd.x,o.z-nd.z,nR)) continue;
       }
       if (!heightOverlap(a, o)) continue;
       // 对方静止时只留很小的余量（可以贴着慢慢过去），运动中留足余量
@@ -2066,7 +2101,7 @@ export class Traffic {
     let effective=Infinity;
     for(const b of entries) {
       if(b.v>1.2||b.roadNode!==node||!heightOverlap(a,b)||
-         Math.hypot(b.x-a.x,b.z-a.z)>head+(a.len+b.len)*.5+4)continue;
+         distanceAbove(b.x-a.x,b.z-a.z,head+(a.len+b.len)*.5+4))continue;
       pointAt(0,p);
       const initial=bodyGap(p,a.len,a.wid,b);
       for(let x=.38;x<=Math.min(head+.38,effective+.4);x+=.38){
@@ -2211,7 +2246,7 @@ export class Traffic {
       // Even a two-arm road can have a U-turn that sweeps the bus lane.
       const r=o.ref;
       if (r?.decision?.tt==='uturn' && r.mode==='turn' && r.jn===L.node &&
-          Math.hypot(o.x-n.x,o.z-n.z)<=R+o.len) return true;
+          distanceAtMost(o.x-n.x,o.z-n.z,R+o.len)) return true;
       if(n.edges.length>=3 && approachingSide(b,o,n,R,d,left,green)) return true;
     }
     return false;
@@ -3144,7 +3179,7 @@ export class Traffic {
       if (Math.abs(fx*p.e.dir.x + fz*p.e.dir.z) < .76) continue;
       const dx = p.x-x, dz = p.z-z, ahead = dx*fx + dz*fz - front;
       const side = Math.abs(dz*fx - dx*fz);
-      if (ahead < -.75 || ahead > 20 || side > 11 || Math.hypot(dx,dz) > 28 ||
+      if (ahead < -.75 || ahead > 20 || side > 11 || distanceAbove(dx,dz,28) ||
           Math.abs(this._latOn(p.e,x,z)) > this._pedSide(p.e) ||
           this.time < (p._heardHornAt ?? -Infinity) + 4) continue;
       const variation = Number.isFinite(p.seed) ? (p.seed % 17)/16 : .5;
@@ -3800,7 +3835,7 @@ export class Traffic {
       const boardS=yard.boardS;
       const mayBoard=ctx?.depotBoarding && ctx.passengers?.beginDepotBoarding &&
         !yard.returning && !yard.boardDone && boardS!=null && boardS>=yard.s-.001 &&
-        ctx.player && Math.hypot(ctx.player.x-d.boarding.x,ctx.player.z-d.boarding.z)<85;
+        ctx.player && distanceBelow(ctx.player.x-d.boarding.x,ctx.player.z-d.boarding.z,85);
       if (mayBoard) limit=Math.min(limit,boardS);
       const poseAt = s => {
         const pos=yardPathPose(yard.points,s);
@@ -4044,7 +4079,7 @@ export class Traffic {
       if (b._opsDone && (b._rideYardReturn || !b.opsTrip)) {
         // The player is still standing beside this spare. Keep the same
         // parked body and its fleet reservation until the model is out of view.
-        if (b._rideYardReturn && b._yardParkedBay && Math.hypot(b.x-pl.x,b.z-pl.z)<=this.busShowDist()+60) continue;
+        if (b._rideYardReturn && b._yardParkedBay && distanceAtMost(b.x-pl.x,b.z-pl.z,this.busShowDist()+60)) continue;
         this._removeBus(b,i); continue;
       }
       const d=Math.hypot(b.x-pl.x,b.z-pl.z);
@@ -4353,12 +4388,12 @@ export class Traffic {
     // 仅纵向动力学取整车（铰接车前节）的支撑跨度。姿态、碰撞和车门仍读原始 pitch。
     b._rampDrivePitch = Math.abs(p.pitch) > .15 && b.geo.rampSeamSegments?.has(p.i)
       ? Math.asin(clamp((r.y - q.y) / Math.max(.01, Math.min(frontS,b.geo.cum.at(-1)) - rearS), -1, 1)) : null;
-    b.h = Math.hypot(r.x - q.x, r.z - q.z) > 0.2 ? Math.atan2(r.x - q.x, r.z - q.z) : p.h;
+    b.h = distanceAbove(r.x-q.x,r.z-q.z,.2) ? Math.atan2(r.x - q.x, r.z - q.z) : p.h;
     if (b._jc) {
       // 从内侧车道左转/掉头：路口里走内侧车道自己的转弯曲线（和社会车辆同一套曲线），不是把外侧曲线平移
       const c = this._busXZ(b, b.s), q2 = this._busXZ(b, closurePosition(b, -b.len * .5)), r2 = this._busXZ(b, closurePosition(b, b.len * .2));
       b.x = c.x; b.z = c.z;
-      b.h = Math.hypot(r2.x - q2.x, r2.z - q2.z) > 0.2 ? Math.atan2(r2.x - q2.x, r2.z - q2.z) : c.h;
+      b.h = distanceAbove(r2.x-q2.x,r2.z-q2.z,.2) ? Math.atan2(r2.x - q2.x, r2.z - q2.z) : c.h;
     } else if (b.laneOffset) {
       const h = b.geo.loop && b.s < b.len && road.node == null ? road.h : b.h;
       b.x += -Math.cos(h) * b.laneOffset;
@@ -4397,7 +4432,7 @@ export class Traffic {
       } else if (b.artic && !b._yard) {
         // 铰接车后节：使用与车头一致的实际轨迹（含 _jc 内侧转弯曲线），并按 dt 平滑避免随帧率抽搐
         const a0 = this._busXZ(b, closurePosition(b,-8.2)), a1 = this._busXZ(b, closurePosition(b,-2.2));
-        let da = Math.hypot(a1.x - a0.x, a1.z - a0.z) > 0.5 ? Math.atan2(a1.x - a0.x, a1.z - a0.z) - b.h : 0;
+        let da = distanceAbove(a1.x-a0.x,a1.z-a0.z,.5) ? Math.atan2(a1.x - a0.x, a1.z - a0.z) - b.h : 0;
         while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
         const alpha = 1 - Math.exp(-dt * 10);
         b.art += (da - b.art) * alpha;
@@ -5118,13 +5153,14 @@ export class Traffic {
     for(let x=start;;x=Math.min(finish,x+.6)){
       const q=this._busXZ(b,x,true);
       const f=this._busXZ(b,x+b.len*.20,true),r=this._busXZ(b,x-(b.artic?1.5:b.len*.5),true);
-      if(Math.hypot(f.x-r.x,f.z-r.z)>.15)q.h=Math.atan2(f.x-r.x,f.z-r.z);
+      if(distanceAbove(f.x-r.x,f.z-r.z,.15))q.h=Math.atan2(f.x-r.x,f.z-r.z);
+      q._gapSin=Math.sin(q.h);q._gapCos=Math.cos(q.h);
       bus.push(q);if(x>=finish)break;
     }
     let hit=false;body.len=a.len;body.wid=a.wid;
     for(let x=travel;!hit;x=Math.min(end,x+.52)){
       this._turnPos(t,x,body);
-      for(const p of bus)if(bodyGap(p,b.len,b.wid,body)<.35){hit=true;break;}
+      for(const p of bus)if(bodyWithinGap(p,b.len,b.wid,body,.35,p._gapSin,p._gapCos)){hit=true;break;}
       if(x>=end)break;
     }
     bus.length=0;return hit;
@@ -5199,8 +5235,9 @@ export class Traffic {
       for(let s=begin;!blocked;s=Math.min(end,s+.8)){
         const p=this._busXZ(b,s,true);
         const f=this._busXZ(b,s+b.len*.20,true),r=this._busXZ(b,s-(b.artic?1.5:b.len*.5),true);
-        if(Math.hypot(f.x-r.x,f.z-r.z)>.15)p.h=Math.atan2(f.x-r.x,f.z-r.z);
-        for(const o of actors) if(bodyGap(p,b.len+2*buf,b.wid,o)<.10){blocked=true;break;}
+        if(distanceAbove(f.x-r.x,f.z-r.z,.15))p.h=Math.atan2(f.x-r.x,f.z-r.z);
+        const sn=Math.sin(p.h),cs=Math.cos(p.h);
+        for(const o of actors) if(bodyWithinGap(p,b.len+2*buf,b.wid,o,.10,sn,cs)){blocked=true;break;}
         if(s>=end)break;
       }
     }
@@ -5392,7 +5429,7 @@ export class Traffic {
       for (let i = 0; i < path.length && path[i+2] <= limit; i += 5) {
         const dx = path[i] - o.x, dz = path[i+1] - o.z;
         const t = vv > .001 ? clamp((dx * vx + dz * vz) / vv, 0, 2.5) : 0;
-        if (Math.hypot(dx - t * vx, dz - t * vz) <= radius) {
+        if (distanceAtMost(dx-t*vx,dz-t*vz,radius)) {
           best = Math.min(best, Math.max(0, path[i+2] - 1));
           break;
         }
@@ -6049,9 +6086,9 @@ export class Traffic {
     // 2) 生成/回收：以玩家为中心的环带，首帧一次性生成
     const first = !this._warm; this._warm = true;
     const rMin = first ? 30 : strength ? Math.min(130, R * .55) : R * 0.55;
-    for (let i = this.cars.length - 1; i >= 0; i--) if (Math.hypot(this.cars[i].x - pl.x, this.cars[i].z - pl.z) > R * 1.15) this._despawn(this.cars, i);
-    for (let i = this.bikes.length - 1; i >= 0; i--) if (Math.hypot(this.bikes[i].x - pl.x, this.bikes[i].z - pl.z) > R * 1.0) this._despawn(this.bikes, i);
-    for (let i = this.peds.length - 1; i >= 0; i--) { const p = this.peds[i]; const dp = Math.hypot(p.x - pl.x, p.z - pl.z); if ((p.life < 0 && p.mode === 'walk' && dp > 80 && !this._inView(p.x, p.z, pl)) || dp > R * 0.7) this._killPed(i); }
+    for (let i = this.cars.length - 1; i >= 0; i--) if (distanceAbove(this.cars[i].x-pl.x,this.cars[i].z-pl.z,R*1.15)) this._despawn(this.cars, i);
+    for (let i = this.bikes.length - 1; i >= 0; i--) if (distanceAbove(this.bikes[i].x-pl.x,this.bikes[i].z-pl.z,R*1.0)) this._despawn(this.bikes, i);
+    for (let i = this.peds.length - 1; i >= 0; i--) { const p = this.peds[i]; const dx=p.x-pl.x,dz=p.z-pl.z; if ((p.life < 0 && p.mode === 'walk' && distanceAbove(dx,dz,80) && !this._inView(p.x, p.z, pl)) || distanceAbove(dx,dz,R*.7)) this._killPed(i); }
     this._spawnFirst = first;
     this._spawnPool = null;
     let budget = first ? 400 : 10;
@@ -6080,7 +6117,7 @@ export class Traffic {
       trackBody(bodies, a, x, y, z, h, d, false, before);
     };
     for (const list of [this.cars, this.bikes]) for (const a of list) {
-      const far = a.mode==='lane'&&!a.lc&&!a.decision&&!a.panic&&a.v<16&&Math.hypot(a.x-pl.x,a.z-pl.z)>220;
+      const far = a.mode==='lane'&&!a.lc&&!a.decision&&!a.panic&&a.v<16&&distanceAbove(a.x-pl.x,a.z-pl.z,220);
       if (far) { a._pendingDT=(a._pendingDT||0)+dt;
         if ((a.id + this._frame) % 2 === 0){updAgent(a,a._pendingDT);a._pendingDT=0;}
         else if (a._pose) trackBody(bodies, a, a.x, a.y, a.z, a.h, 0, false, a.lanePos); }
