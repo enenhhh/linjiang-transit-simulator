@@ -1,7 +1,7 @@
 import {EXTRA_DUTIES} from './baked/duty_supplement.js';
 // A depot belongs to a complete duty, not to the first stop alone. For a
 // direct pair, "last" is the return platform of the *second* public trip.
-import { zoneOrigin } from './stop_zones.js';
+import { retainedDutyOrigin } from './stop_zones.js';
 import { busDeadheadGeometry } from './bus_deadhead.js';
 import { DEPOT_ROADS } from './baked/depot_roads.js';
 
@@ -9,7 +9,7 @@ const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const pose=a=>[a.edge,a.dirSign,Math.round(a.s*100)].join(':');
 export const siteStamp=d=>d.id+':'+pose(d.gate);
 export function dutyEnds(city,first,last) {
-  const a=zoneOrigin(city,first.start,first.line.id), b=last.line.loop?last.start:last.end;
+  const a=retainedDutyOrigin(city,first.start,first.line.id), b=last.line.loop?last.start:last.end;
   return {a,b,key:pose(a)+'>'+pose(b)};
 }
 

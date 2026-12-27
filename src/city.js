@@ -1,4 +1,5 @@
 import { completeLocalStops } from './bus_infill.js';
+import { improveBrtService } from './brt_service_plan.js';
 import { installSkyline } from './skyline.js';
 import { skewOpposite } from './signal_geometry.js';
 import { CityPlanMismatch } from './startup_checks.js';
@@ -368,6 +369,7 @@ function* generateCity(seed, detailed, plan, record) {
   }
   city.routeGeometry = (line, reverse = false) => routeGeometry(city, typeof line === 'number' ? city.lines[line] : line, reverse);
   city.localStopChanges = completeLocalStops(city);
+  city.brtServiceChanges = improveBrtService(city);
   buildCrosswalks(city);
   if (detailed) yield { key: 'lots', part: 0, title: '公交场站与车位' };
   city.busDepots = getBusDepots(city, plan?.depots);

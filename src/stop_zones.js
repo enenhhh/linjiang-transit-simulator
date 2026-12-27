@@ -9,7 +9,7 @@ const colors = ['#095b98', '#007260', '#964818'];
 // 12 米车长 + 3.5 米安全余量，留够两个普通车同时进站的空间。三分区和
 // BRT 在原有站台长度内布置，车长不够时由泊位分配器顺序放行。
 export function zonePitch(st) {
-  return !st.brt && st.lines?.length > 5 && st.lines.length <= 10 ? 15.6 : 7.8;
+  return !st.brt && !st.compactQueueZones && st.lines?.length > 5 && st.lines.length <= 10 ? 15.6 : 7.8;
 }
 export function stopExtent(st) {
   return Math.floor(((st.lines?.length || 1) - 1) / 5) * zonePitch(st) / 2;
@@ -73,4 +73,13 @@ export function zoneOrigin(city, st, lineId) {
   const offset = zoneBerth(city, st, lineId);
   if (!offset) return st;
   return { ...st, s: st.s + offset, x: st.x + offset * Math.sin(st.h), z: st.z + offset * Math.cos(st.h), offset };
+}
+
+// Retain the previously published terminal-duty allowance if an infill station
+// was already a terminal for an existing line. This affects the timetable
+// estimate only; all live driving and door alignment still use zoneOrigin.
+export function retainedDutyOrigin(city, st, lineId) {
+  if(!st?.retainedDutyLines?.includes(lineId))return zoneOrigin(city,st,lineId);
+  const original={...st,lines:st.retainedDutyLines,compactQueueZones:false};
+  return zoneOrigin(city,original,lineId);
 }

@@ -2,7 +2,7 @@ import { depotDriverBoardingPath } from './bus_depot_layout.js';
 import { busDeadheadGeometry } from './bus_deadhead.js';
 import { busTimetable, fleetRunSeconds } from './bus_service.js';
 import { busDirections } from './bus_directions.js';
-import { zoneOrigin } from './stop_zones.js';
+import { zoneOrigin, retainedDutyOrigin } from './stop_zones.js';
 import { allocateDuties } from './bus_duty_allocator.js';
 export const BUS_DAY = 86400;
 export const FLEET_CRUISE = 7.6;
@@ -137,7 +137,9 @@ export class BusDepotOperations {
         const length = (legs || []).reduce((sum,leg) => sum + (city.edges[leg.edge]?.length || 0), 0);
         const table = busTimetable(line, rev);
         if (!table.length) continue;
-        const run = fleetRunSeconds(length,ids.length);
+        // B1/B3 infill fits the existing published nominal running allowance in actual full-route tests.
+        // Preserve original duty plan/vehicle availability; this is not a claim of new punctuality.
+        const run = fleetRunSeconds(length,line.retainedDutyStopCount?.[Number(rev)] ?? ids.length);
         const plan = { line, rev, depot:null, table, length, out:0, back:0, run, start, end,
           key: line.id*2+Number(rev), bb:null,g:null, vehicles:[], assignment:[],earliest:[], blocks:[], outBySite:new Map(),backBySite:new Map() };
         this.plans.push(plan); this.byKey.set(plan.key,plan);
@@ -152,7 +154,7 @@ export class BusDepotOperations {
       for (const q of [p,back]) {
         q.next = new Map(); q.prior = new Map();
         const other=q===p?back:p;
-        q.turnLength=busDeadheadGeometry(city,q.end,zoneOrigin(city,other.start,other.line.id))?.length??Infinity;
+        q.turnLength=busDeadheadGeometry(city,q.end,retainedDutyOrigin(city,other.start,other.line.id))?.length??Infinity;
       }
       // Opposite departures form a bipartite graph. Seed it chronologically,
       // then augment only the unpaired slots: a greedy choice early in the

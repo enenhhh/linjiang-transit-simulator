@@ -153,6 +153,8 @@ function accessPaths(city, h, ent) {
 // 只替换以枢纽为起点或终点的那段步行。其它路线及原有过街导航不动。
 export function railWalkLeg(city, leg, speed) {
   if (leg.type !== 'walk' || leg.crossing) return leg;
+  const linked=airportWalkLeg(city,leg,speed);
+  if(linked!==leg)return linked;
   for (const hub of city.transferHubs || city.railHubs || []) {
     const reverse = dist(leg.from, hub) < 4;
     if (!reverse && dist(leg.to, hub) > .5) continue;
@@ -165,6 +167,23 @@ export function railWalkLeg(city, leg, speed) {
     })).sort((a,b)=>a.at-b.at);
     return { ...leg, railPath, railExit: !reverse && link.stopId == null, railCrossings, railCrossing:railCrossings[0] ?? null,
       dist: link.length, time: link.length / speed };
+  }
+  return leg;
+}
+
+export function airportWalkLeg(city,leg,speed) {
+  if(leg.type!=='walk'||leg.crossing)return leg;
+  const air=city.airport?.brtMetroTransfer, sta=air&&city.metro?.stations[air.stationId];
+  const portal=sta?.entrances.find(e=>e.label===air.entrance&&!e.closed);
+  if(portal)for(const p of air.routes){
+    const st=city.stops[p.stopId], mouth=p.points.at(-1);
+    const out=dist(leg.from,st)<.75 && (dist(leg.to,portal)<.75||dist(leg.to,mouth)<.75),
+      rev=(dist(leg.from,portal)<.75||dist(leg.from,mouth)<.75)&&dist(leg.to,st)<.75;
+    if(!out&&!rev)continue;
+    const railPath=rev?p.points.slice().reverse():p.points.slice();
+    const railCrossings=p.crossings.map(q=>({...q,at:rev?railPath.length-2-q.at:q.at}));
+    return {...leg,railPath,railCrossings,railCrossing:railCrossings[0]??null,railExit:rev,
+      dist:p.length,time:p.length/speed+p.crossings.length*12};
   }
   return leg;
 }

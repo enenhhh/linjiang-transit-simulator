@@ -135,15 +135,63 @@ export function installAirport(city) {
     if(!A.brtBoardwalk) A.brtBoardwalk=[T(t,-12),...common];
     st.railName=h.name;
   }
+  // Surveyed direct outdoor transfer: retain the existing terminal links.
+  // Build only against the surveyed pair and the actual open Line 10 C portal.
+  const pA=h.access.find(l=>l.stopId===1698), pB=h.access.find(l=>l.stopId===1699);
+  if (pA?.crossings?.length===1 && pA.crossings[0].edge===13465 && pA.crossings[0].node===1572 &&
+      pA.crossings[0].at===1 && pA.points?.length>=4 && pB?.points?.length>=2 && cc && !cc.closed) {
+    const start=pA.points[1], mouth=kioskMouth(cc);
+    const source=city.stops[1698], other=city.stops[1699];
+    if(source.airportTransferPlatform && other.airportTransferPlatform &&
+        dist(start,{x:8738.651457404128,z:7758.8383004467})<.05 &&
+        dist(mouth,{x:8796.130943183996,z:8091.246101523856})<.05) {
+      const spur=[start,{x:8762.5,z:7880},{x:8795,z:8080},mouth];
+      A.brtMetroSpur=spur;
+      // The opposite stop reaches the same curb by the existing marked crossing;
+      // it is unnecessary to walk all the way into the other platform and back.
+      const routes=[
+        {stopId:1698,points:[pA.points[0],...spur],crossings:[]},
+        {stopId:1699,points:[pA.points[3],pA.points[2],...spur],crossings:[{node:1572,edge:13465,at:1}]},
+      ];
+      A.brtMetroTransfer={stationId:U.id,entrance:cc.label,portal:{x:cc.x,z:cc.z},
+        routes:routes.map(v=>({...v, length:v.points.slice(1).reduce((sum,p,i)=>sum+dist(v.points[i],p),0)}))};
+    }
+  }
+  // The airport road is a suburban ground-level feeder and its ordinary
+  // road generator intentionally omits sidewalks. Make the two already
+  // verified platform-to-zebra approaches genuine pavement, rather than
+  // treating dirt or vehicle pavement as a walk surface. The marked roadway
+  // crossing itself remains a roadway with its existing zebra.
+  const marked=h.access.find(l=>l.stopId!=null && l.crossings?.length===1 && l.crossings[0].at===1);
+  if(marked?.points?.length>=4){
+    const a=city.stops[marked.stopId], b=city.stops[a?.pair], edge=city.edges[a?.edge],
+      link=marked.crossings[0], cw=city.crosswalks.find(x=>x.node===link.node&&x.edge===link.edge);
+    if(a?.airportTransferPlatform && b?.airportTransferPlatform && b.pair===a.id &&
+        a.edge===b.edge && edge?.name==='机场路' && cw && !cw.closed && !cw.blocked &&
+        link.node===a.airportAccessFrom && link.node===b.airportAccessFrom && link.edge===edge.id &&
+        dist(marked.points[0],a)<.05 && dist(marked.points[3],b)<.05) {
+      const base=city.nodes[edge.a], side=Math.sign((marked.points[1].z-base.z)*edge.dir.x-
+                                                     (marked.points[1].x-base.x)*edge.dir.z);
+      const hw=city.edgeHalfWidth(edge), width=hw+(city.sidewalk||6)*.45;
+      const x=-edge.dir.z*width*side,z=edge.dir.x*width*side;
+      // Extend the waiting pad toward the curb. Its 1.5 m radius cap is
+      // tangent to (not painted over) the existing motor-road boundary.
+      const ux=-edge.dir.z*(hw+1.5)*side,uz=edge.dir.x*(hw+1.5)*side;
+      if(side)A.brtZebraApproaches=[
+        [{x:a.x,z:a.z},{x:cw.x+x,z:cw.z+z},{x:cw.x+ux,z:cw.z+uz}],
+        [{x:b.x,z:b.z},{x:cw.x-x,z:cw.z-z},{x:cw.x-ux,z:cw.z-uz}],
+      ];
+    }
+  }
   if(A.brtBoardwalk) {
-    const p=A.brtBoardwalk;
+    const routes=[A.brtBoardwalk,...(A.brtMetroSpur?[A.brtMetroSpur]:[]),...(A.brtZebraApproaches||[])], p=routes.flat();
     A.brtPavement={minX:Math.min(...p.map(v=>v.x))-2,maxX:Math.max(...p.map(v=>v.x))+2,
       minZ:Math.min(...p.map(v=>v.z))-2,maxZ:Math.max(...p.map(v=>v.z))+2,
-      segments:p.slice(1).map((q,i)=>{const u=p[i],dx=q.x-u.x,dz=q.z-u.z;return {x:u.x,z:u.z,dx,dz,len2:dx*dx+dz*dz};})};
+      segments:routes.flatMap(path=>path.slice(1).map((q,i)=>{const u=path[i],dx=q.x-u.x,dz=q.z-u.z;return {x:u.x,z:u.z,dx,dz,len2:dx*dx+dz*dz};}))};
   }
   if(A.brtPavement){
     const selected=stops.filter(st=>st.airportTransferPlatform);
-    const walks=h.access.filter(l=>l.stopId!=null).flatMap(l=>l.points.slice(1).map((b,i)=>{
+    const walks=[...h.access.filter(l=>l.stopId!=null),...(A.brtMetroTransfer?.routes || []),...(A.brtZebraApproaches||[]).map(points=>({points}))].flatMap(l=>l.points.slice(1).map((b,i)=>{
       const a=l.points[i],dx=b.x-a.x,dz=b.z-a.z;return {x:a.x,z:a.z,dx,dz,len2:dx*dx+dz*dz};
     }));
     A.blocksPier=(x,z,pad,y0=0)=>{

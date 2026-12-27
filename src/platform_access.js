@@ -105,6 +105,60 @@ function routeVia(city, zebras, from, to, dir) {
   return null;
 }
 
+// The airport's reserved feeder platforms are the one ground-level outer-road
+// pair with an explicit, physically drawn public approach and an actual zebra.
+// Never infer access at another outer road or between arbitrary stop IDs.
+function airportCrossing(city, zebras, from) {
+  if (!from?.airportTransferPlatform || !from.brt) return null;
+  const h = city.airport?.hub, to = city.stops[from.pair], e = city.edges[from.edge];
+  if (!to?.airportTransferPlatform || !to.brt || to.pair !== from.id || from.name !== to.name ||
+      from.edge !== to.edge || Math.abs(from.dirSign) !== 1 || from.dirSign !== -to.dirSign ||
+      !from.lines?.length || !to.lines?.length || !h?.busIds?.includes(from.id) || !h.busIds.includes(to.id) ||
+      e?.name !== '机场路' || !e.outer || !atGrade({...e, outer:false}) ||
+      Math.max(Math.abs(from.y || 0), Math.abs(to.y || 0)) > .3) return null;
+  const links = h.access?.filter(x => (x.stopId === from.id || x.stopId === to.id) &&
+    x.crossings?.length === 1 && x.crossings[0].at === 1) || [];
+  for (const l of links) {
+    const a = l.stopId === from.id ? from : to, b = a === from ? to : from;
+    if (l.points?.length < 4 || distance(l.points[0],a)>.05 || distance(l.points[3],b)>.05) continue;
+    const {node,edge} = l.crossings[0], n = city.nodes[node];
+    const cw = zebras.get(node + ':' + edge), w = city.edgeHalfWidth(e);
+    const u = cw && (cw.x-city.nodes[e.a].x)*e.dir.x+(cw.z-city.nodes[e.a].z)*e.dir.z;
+    if (edge !== e.id || !n?.edges?.includes(e.id) || n.roundaboutId ||
+        node !== a.airportAccessFrom || node !== b.airportAccessFrom ||
+        Math.abs(n.y || 0)>.3 || !cw || cw.closed || cw.blocked || cw.width <= 0 ||
+        Math.abs(cw.y || 0)>.3 || !(cw.len>=2*w-.2) || !(u>0&&u<e.length)) continue;
+    const base = city.nodes[e.a], lat = p => -(p.x-base.x)*e.dir.z+(p.z-base.z)*e.dir.x,
+      along = p => (p.x-base.x)*e.dir.x+(p.z-base.z)*e.dir.z, sd = Math.sign(lat(l.points[1]));
+    if(!sd || Math.sign(lat(l.points[2]))!==-sd || Math.sign(lat(a))!==sd ||
+        Math.sign(lat(b))!==-sd || Math.abs(lat(cw))>.2 ||
+        [l.points[1],l.points[2]].some(p=>Math.abs(along(p)-u)>.2)) continue;
+    // Traffic.passengerAtCrosswalk uses this exact native curb offset.
+    // The feeder's original hub wait points are half a metre closer to the
+    // road; align to the actual pedestrian trajectory rather than snap.
+    const offset = w + (city.sidewalk || 6) * .45;
+    if ([l.points[1],l.points[2]].some(p=>Math.abs(Math.abs(lat(p))-offset)>1)) continue;
+    const nx=-e.dir.z*offset*sd, nz=e.dir.x*offset*sd;
+    const points=[curbPoint(a,0,0),curbPoint(cw,nx,nz),curbPoint(cw,-nx,-nz),curbPoint(b,0,0)];
+    let dist=0, legal=true;
+    for(let i=1;i<points.length&&legal;i++){
+      const p=points[i-1], q=points[i], d=distance(p,q), count=Math.ceil(d/3);
+      dist+=d;
+      if(!segmentClear(city,p,q,i===2?e.id:null)){legal=false;break;}
+      for(let j=0;j<=count;j++){
+        const t=j/(count||1),x=p.x+(q.x-p.x)*t,z=p.z+(q.z-p.z)*t;
+        if(city.inLandmark?.(x,z,.45)||city.water?.dist?.(x,z)<.6||city.nearMetroEnt?.(x,z,.5)){legal=false;break;}
+      }
+    }
+    if(!legal || !(dist<=MAX_WALK)) continue;
+    const reverse=from!==a,delay=n.signal?40:12;
+    if(reverse)points.reverse();
+    return {from:from.id,to:to.id,cw,sd:reverse?-sd:sd,u,points,crossIndex:1,road:e.name,
+      signal:!!n.signal,dist,time:dist/ACCESS_SPEED+delay,delay};
+  }
+  return null;
+}
+
 class PlatformAccess {
   constructor(city) {
     this.city = city;
@@ -115,7 +169,7 @@ class PlatformAccess {
     if (this.paths.has(fromId)) return this.paths.get(fromId);
     const from = this.city.stops[fromId], to = pairedStop(this.city, from);
     const paths = to ? [1, -1].map(d => routeVia(this.city, this.zebras, from, to, d)).filter(Boolean) : [];
-    const best = paths.sort((a, b) => a.time - b.time)[0] || null;
+    const best = paths.sort((a, b) => a.time - b.time)[0] || airportCrossing(this.city,this.zebras,from);
     this.paths.set(fromId, best);
     return best;
   }
@@ -141,7 +195,8 @@ class PlatformAccess {
   choose(fromId, toId, hour, { eligible, timeScale = 4, fixed = false, getGeo } = {}) {
     const city = this.city, from = city.stops[fromId], to = city.stops[toId];
     if (!from || !to || from.id === to.id || from.name === to.name) return null;
-    const from2 = pairedStop(city, from), to2 = pairedStop(city, to);
+    const peer = s => pairedStop(city,s) || (s.airportTransferPlatform && this.crossing(s.id) ? city.stops[s.pair] : null);
+    const from2 = peer(from), to2 = peer(to);
     let same = null, alt = null;
     const evaluate = (a, b, alternate) => {
       if (!a || !b) return;

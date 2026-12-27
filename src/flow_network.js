@@ -100,6 +100,15 @@ export function* buildFlowNetworkDataSteps(city) {
       walks.push({from:metroStopId(b),to:busStopId(a),m,sec:m/SPEED+delay+55,kind:'entrance',label});
     }
   }
+  // The outdoor airport feeder link is a measured, paved public path, not
+  // a new paid-area interchange. Match the currently open entrance.
+  const air=city.airport?.brtMetroTransfer, sta=air&&city.metro?.stations[air.stationId];
+  if(sta?.entrances.some(e=>e.label===air.entrance&&!e.closed))for(const p of air.routes){
+    if(!city.stops[p.stopId]?.airportTransferPlatform)continue;
+    const stop=busStopId(p.stopId), metro=metroStopId(sta.id), delay=p.crossings.length*12;
+    walks.push({from:stop,to:metro,m:p.length,sec:p.length/SPEED+90+delay,kind:'entrance',label:air.entrance});
+    walks.push({from:metro,to:stop,m:p.length,sec:p.length/SPEED+55+delay,kind:'entrance',label:air.entrance});
+  }
   const outside=city.metro?.airportTransfer;
   if(outside){for(const [a,b] of [[outside.from,outside.to],[outside.to,outside.from]])walks.push({
     from:metroStopId(a.sid),to:metroStopId(b.sid),m:outside.metres,sec:145+outside.metres/SPEED,kind:'outside',label:a.label+' / '+b.label});}

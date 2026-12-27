@@ -5,7 +5,7 @@ import { loopDirection } from './bus_directions.js';
 // 纯 JS（无 DOM / three），node 可测：test/phone_route_check.mjs。
 // 地铁实时数据（列车、到站时间、线网最短路）由 MetroOps 提供；没有 ops 时按站间距离估算，方案照样能出。
 
-import { railWalkLeg } from './rail_hubs.js';
+import { railWalkLeg, airportWalkLeg } from './rail_hubs.js';
 import { lineInService, serviceHours } from './bus_fit.js';
 import { fleetRunSeconds } from './bus_service.js';
 import { stopPredictions } from './transit_live.js';
@@ -411,7 +411,7 @@ export function planTrips(city, o) {
     const checked = [];
     let elapsed = 0;
     for (let l of legs) {
-      if (rail) l = railWalkLeg(city,l,WALK_V);
+      l = rail ? railWalkLeg(city,l,WALK_V) : airportWalkLeg(city,l,WALK_V);
       if (l.type === 'bus') {
         const dir=bp.dirsOf(city.lines[l.lineId]).find(d=>d.rev===!!l.rev);
         const info=dir && bp.rideInfo(dir,l.fromStopId,l.toStopId);

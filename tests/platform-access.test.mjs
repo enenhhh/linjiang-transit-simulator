@@ -14,7 +14,7 @@ const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const select = (c, hour = 8) => platformAccess(c).choose(1227, 456, hour, { eligible: new Set([41]) });
 const choice = select(city), { bus, original, egress } = choice, first = choice.access;
 assert.deepEqual([S[1227].name, S[456].name], ['百合华庭东', '锦绣府东']);
-assert.deepEqual([original.lineId, original.stops, original.wait], [41, 17, 30]);
+assert.deepEqual([original.lineId, original.stops, original.wait], [41, 18, 30]);
 assert.deepEqual([bus.lineId, bus.rev, bus.fromStopId, bus.toStopId, bus.directionName, bus.stops, bus.wait],
   [81, true, 1228, 457, '北岗镇南门', 3, 24]);
 assert.deepEqual([first.cw.node, first.cw.edge, first.signal, egress.cw.node, egress.cw.edge, egress.signal],
@@ -23,7 +23,8 @@ assert.equal(Math.round(first.dist), 273);
 assert.equal(Math.round(egress.dist), 474);
 assert.equal(Math.round(original.dist), 7545);
 assert.equal(Math.round(bus.dist), 2841);
-assert.equal(Math.round(choice.originalTime - choice.time), 332);
+// The unmodified 2702 baseline measured 18 stops and 351.5436s benefit.
+assert.equal(Math.round(choice.originalTime - choice.time), 352);
 assert.equal(select(city, 2), null);
 assert.equal(select({ ...city, crosswalks: [] }), null);
 assert.equal(select({ ...city, edges: city.edges.map(e => e.id === S[1227].edge ? { ...e, bridge: true } : e) }), null);
