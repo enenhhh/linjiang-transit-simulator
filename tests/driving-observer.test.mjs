@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import { boundedPath, beginDriveReceipt, DrivingWatch, finishDriveReceipt, recordCap, recordConstraint } from '../src/driving_observer.js';
+const chosen={id:44,kind:'sedan',v:10,x:20,z:40,h:.4,lane:1,len:4.7,wid:1.8,driverStyle:{pace:8,lane:2,horn:7},P:{T:1.4,b:1.9}};
+const another={id:43}, tr={time:12};
+assert.equal(beginDriveReceipt(tr,chosen,.04), null);
+const watch=tr._driverWatch=new DrivingWatch(chosen,32,8);
+assert.equal(beginDriveReceipt(tr,another,.04),null);
+const row=beginDriveReceipt(tr,chosen,.1);
+assert.equal(row.start,10);assert.equal(watch.vehicle,chosen);
+assert.equal(beginDriveReceipt(tr,chosen,.1),null);
+recordConstraint(row,'following',-1.05);recordConstraint(row,'turn-speed',-.75);
+recordCap(row,8.5,'turn-speed');recordCap(row,13,'ring-speed');
+assert.equal(row.reason,'following');assert.equal(row.cap,8.5);
+const fakePath=Array.from({length:400},(_,i)=>({x:i*2,z:2+i}));
+assert(boundedPath(fakePath).length<=32);
+const obstacle={id:19,kind:'truck',x:22,z:51,ref:{id:19}};
+chosen.v=9.95;tr.time+=.1;
+finishDriveReceipt(row,tr,chosen,{lead:{obj:obstacle,v:6,gap:10},command:-1.05,desired:11,posted:14,path:boundedPath(fakePath)});
+const sample=watch.latest;
+assert.equal(sample.perception.ttc,2.5);assert.equal(sample.acceleration,-.5);assert.equal(sample.command,-1.05);
+assert.equal(sample.pedal,null);assert.equal(sample.light,null);
+assert.deepEqual(sample.driver.style,[8,2,7]);assert.equal(sample.jerk,null);
+obstacle.ref.id=20; assert.equal(sample.perception.id,19);
+for(let i=0;i<500;i++){tr.time+=.2;const p=beginDriveReceipt(tr,chosen,.1);assert(p);finishDriveReceipt(p,tr,chosen,{});}
+assert.equal(watch.size,32);const H=watch.history();assert.equal(H.length,32);
+assert(H.every((s,i)=>i===0||H[i-1].time<s.time));assert.equal(H.at(-1),watch.latest);
+assert(!JSON.stringify(H).includes('Infinity'));assert.equal(H.at(-1).perception,null);
+console.log('选车独占，定频采样有界，仅拷贝数值，保留原生约束原因，实际加减速度及闭合TTC；踏板未知时不造数据');

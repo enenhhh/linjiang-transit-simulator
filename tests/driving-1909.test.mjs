@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import {changeSignal,berthCheck,resolveIndicators,detectLine,updateDriver} from '../src/driver_policy.js';
+import {assignStopBerths} from '../src/stop_berths.js';
+import {DrivingWatch} from '../src/driving_observer.js';
+import {FlowBusPassengers} from '../src/flow_bus_passengers.js';
+import {brakingTrial} from '../src/inspector_braking.js';
+
+const a={v:8,P:{yellow:'go'},decision:{}},signal={color:'yellow',remain:3};
+assert.equal(changeSignal(a,signal,1,16),true);
+assert.equal(changeSignal(a,signal,4,16),false);
+assert.equal(changeSignal(a,{color:'red',remain:32},4,5),false);
+assert.equal(a.decision.yellowGo,undefined);
+const tr={time:12,stats:{redRuns:0}};
+for(const d of [1,.01,-.05,-.25])detectLine(tr,a,'1/2',d,'red');
+assert.equal(tr.stats.redRuns,1);
+const b={id:1,s:21,h:0,laneOffset:-3.5,_latV:0,state:'dwell',type:'bus',ai:true,dwell:32,passengers:[],capacity:80,
+  v:0,acc:0,driver:{coast:.22},P:{jDn:1.8,jUp:1,a:1.25,b:1.5},_pack:{mass:12500,kwh:96,capacity:100}};
+const aligned=()=>berthCheck(b,{s:24},null,{h:0}).valid;
+assert(!aligned());b.laneOffset=0;assert(aligned());b.h=1;assert(!aligned());b.h=0;
+const slots=assignStopBerths(Array.from({length:4},(_,i)=>({id:i,length:8,distance:10*i})),0);
+assert.equal(slots.get(3).hold,true);
+b.blinkL=b.blinkR=true;resolveIndicators(b,'left',12,true);assert(b.blinkR&&!b.blinkL);
+const s={doors:true,entering:null,stop:2,exiting:[]};
+const stub={_bs:()=>s,player:{hold:b.id},_want:()=>0,_waitFor:()=>1};
+const done=()=>FlowBusPassengers.prototype.busDwellDone.call(stub,b);
+assert(done());s.entering={};assert(!done());s.entering=null;stub.player.boarding=b;assert(!done());
+updateDriver(b,1,'rain');assert(b._pack.kwh<96&&b._adhesion<1);
+const before=JSON.stringify(b);
+assert(brakingTrial(b,35,40,true).stopped);
+assert.equal(before,JSON.stringify(b));
+const watch=new DrivingWatch(b);
+let n=0;for(let i=0;i<600;i++)if(watch.due(i/60))n++;
+assert.equal(n,80);
+console.log('1909 · 信号缩放与越线计次、泊位、车门保护、灯光互斥、能量、试算隔离和采样频率通过');

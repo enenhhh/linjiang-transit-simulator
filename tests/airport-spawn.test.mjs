@@ -1,0 +1,8 @@
+import assert from'node:assert/strict';import fs from'node:fs';const load=n=>import(new URL('../src/'+n+'.js',import.meta.url)),[{buildCitySteps},{WorldQuery},{resolveSpawn}]=await Promise.all(['city','explore/world_query','explore/spawn'].map(load));const g=buildCitySteps(undefined,true,{plan:process.argv[2]?JSON.parse(fs.readFileSync(process.argv[2])):undefined});let v;do v=g.next();while(!v.done);const city=v.value,w=new WorldQuery(city);const checks=[];
+for (const id of [1698,1699]){
+ const st=city.stops[id],p=resolveSpawn(w,{stopId:id});assert.equal(p?.stopId,id);assert.equal(p.kind,'bus');assert.equal(w.moveCircle(p.x,p.z,p.x,p.z,.4,p.y).blocked,false);assert.equal(w.pushOutLots(p.x,p.z,.7,p.y).hit,false);assert.equal(w.pushOutMetro(p.x,p.z,.7).hit,false);assert(!w.inWater(p.x,p.z,1,p.y));assert(['walk','ground'].includes(w.surface(p.x,p.z,p.y).kind));assert(!w.metroEntryAt(p.x,p.z,p.y));assert(!w.inLandmark(p.x,p.z,.7));assert(Math.hypot(p.x-st.x,p.z-st.z)<8);checks.push({id,p,surface:w.surface(p.x,p.z,p.y).kind});
+ const oldEdge=st.edge;const slip=city.interchanges.find(i=>i.id==='airport').ramps[0];st.edge=slip;assert.equal(resolveSpawn(w,{stopId:id}),null,'not a legally spawnable motorway');st.edge=oldEdge;
+ const water=w.inWater.bind(w);w.inWater=()=>true;assert.equal(resolveSpawn(w,{stopId:id}),null,'real water rejected');w.inWater=water;
+ const mt=w.pushOutMetro.bind(w);w.pushOutMetro=()=>({x:p.x,z:p.z,hit:true});assert.equal(resolveSpawn(w,{stopId:id}),null,'a metro obstacle still rejects candidate');w.pushOutMetro=mt;
+}
+console.log(JSON.stringify({ok:true,checks,negative:'both water/motorway/metro rejected'}));

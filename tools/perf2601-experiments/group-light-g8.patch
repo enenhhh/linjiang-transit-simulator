@@ -1,0 +1,22 @@
+--- src/local_lights.js
++++ src/local_lights.js
+@@ -3,6 +3,7 @@
+ // 物理材质，在同一着色器中跳过颜色为全零的灯，或已在照明范围外的 BRDF。
+ // 保留三维阴影、照度、反射、色调映射；不修改 Three 全局 ShaderChunk。
+ import { MOBILE_BOOST } from './settings.js';
++import { groupedLocalLights } from './local_light_group.js';
+ import * as THREE from 'three';
+ 
+ const source = THREE.ShaderChunk.lights_fragment_begin;
+@@ -87,7 +88,10 @@
+ const oldGuarded = THREE.REVISION === '170' && source.match(loops)?.length === 2 ?
+   source.replace(loops, '$1\n if ($2.color != vec3(0.0)) { $3 if (directLight.visible) $4\n }') : null;
+ export function guardedLights(shader) {
+-  if(oldGuarded)shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_begin>',oldGuarded);
++  if(oldGuarded){
++    const body=MOBILE_BOOST?groupedLocalLights(shader,oldGuarded):oldGuarded;
++    shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_begin>',body);
++  }
+   // For matte paint/asphalt near the coarsest PMREM mip, reuse the diffuse
+   // environment lookup. Preserve full radiance on wet roads, windows and metals.
+   if(MOBILE_BOOST){

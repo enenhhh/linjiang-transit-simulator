@@ -1,0 +1,15 @@
+import {createFrameSampler,reduceIntervals,sampleText} from '../src/local_frame_sample.js';
+import assert from 'node:assert/strict';
+const callbacks=new Map(),timers=new Map(),listeners=new Map();let id=0,data=null,g=null;
+const doc={hidden:false,addEventListener:(k,v)=>listeners.set(k,v),removeEventListener:(k,v)=>{if(listeners.get(k)===v)listeners.delete(k)}};
+const storage={getItem:()=>data,setItem:(k,value)=>{data=value}};
+const setup=()=>createFrameSampler({activeHost:()=>g,version:'T1',seconds:1,raf:f=>(callbacks.set(++id,f),id),cancel:i=>callbacks.delete(i),defer:f=>(timers.set(++id,f),id),clear:i=>timers.delete(i),doc,storage,now:()=>'UTC'});
+const flush=(m,t)=>{const [i,f]=m.entries().next().value||[];assert(f);m.delete(i);f(t)};
+assert.equal(reduceIntervals([]),null);
+assert.equal(reduceIntervals([10,20,50,920]).p95Ms,920);
+const r=setup();assert.equal(callbacks.size+timers.size+listeners.size,0);assert.equal(r.latest,null);r.arm();r.arm();assert.equal(callbacks.size,1);flush(callbacks,0);assert.equal(timers.size,1);
+g={simT:1,simClock:{ticks:60,pendingSeconds:0},renderer:{domElement:{width:844,height:390}},quality:'low',phys:{}};
+flush(timers);flush(callbacks,3);g.simT+=.2;g.simClock.ticks+=12;flush(callbacks,203);doc.hidden=true;listeners.get('visibilitychange')();flush(callbacks,10203);doc.hidden=false;flush(timers);flush(callbacks,11000);g.simT+=.99;g.simClock.ticks+=59;flush(callbacks,11800);
+assert(!r.armed);assert.equal(callbacks.size+timers.size+listeners.size,0);assert.equal(r.latest.frame.intervals,2);assert.equal(r.latest.frame.observedRafHz,2);assert.equal(r.latest.frame.seconds,1);assert.equal(r.latest.ticks,71);assert.equal(r.latest.simSeconds,1.19);assert.match(sampleText(r.latest),/844×390/);assert.equal(setup().latest.version,'T1');
+r.arm();flush(callbacks,1);g.paused=true;flush(callbacks,2);r.cancel();assert.equal(callbacks.size+timers.size+listeners.size,0);data='{}';assert.equal(setup().latest,null);
+console.log('Passed: cold zero callbacks/listeners; no GPU readbacks or networking; pauses, background/hidden discontinuity, mean/rAF and P95, 60 Hz counter, local persistence, cancel cleanup, invalid saved JSON.');

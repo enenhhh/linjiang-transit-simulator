@@ -1,0 +1,17 @@
+/* 修复轮 2（U18）：字体随项目一起发布，不再从 cdn.jsdelivr.net 加载——离线、内网、单文件版都能用。
+   只带拉丁字符子集（数字、字母、标点），共约 95 KB：
+     Inter Variable（界面英文和数字）、Rajdhani 500 / 600 / 700（仪表数字）。两者都是 SIL OFL 1.1，许可证见同目录。
+   中文不打包（Noto Sans SC 全量有几 MB），用系统自带的黑体：苹方 / 微软雅黑 / 鸿蒙 / 思源，见 style.css 的 --font-cn。 */
+@font-face { font-family: "Inter Variable"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url("./inter-latin-wght-normal.woff2") format("woff2-variations"), url("./inter-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Rajdhani"; font-style: normal; font-display: swap; font-weight: 500; src: url("./rajdhani-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Rajdhani"; font-style: normal; font-display: swap; font-weight: 600; src: url("./rajdhani-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Rajdhani"; font-style: normal; font-display: swap; font-weight: 700; src: url("./rajdhani-latin-700-normal.woff2") format("woff2"); }
+
+/* Canvas PIS: reuse the same Rajdhani 700 file as the dashboard, but only
+   replace digits and numerical punctuation. The surrounding copy keeps its font. */
+@font-face { font-family: "Bus Display Numbers"; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url("./rajdhani-latin-700-normal.woff2") format("woff2");
+  unicode-range: U+0025, U+002D-002F, U+0030-003A;
+}

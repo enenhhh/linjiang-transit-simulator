@@ -1,0 +1,161 @@
+/* 启动、地图和各模式装载共用同一路线。5 张游戏实景，3.6 秒静止，0.42 秒交叠。
+   只有背景自动播放；站点、车标和百分比只读实际工作阶段。 */
+#loading {
+  --gold:#ffc34c; --progress:0%; --start:0;
+  position:fixed; inset:0; z-index:500; overflow:hidden;
+  color:#fff; background:#07172b; font-family:var(--font-cn);
+}
+.lj-scenes, .lj-scenes img, .lj-splash { position:absolute; inset:0; }
+.lj-scenes { isolation:isolate; }
+.lj-scenes img {
+  display:block; width:100%; height:100%; object-fit:cover; object-position:center;
+  mix-blend-mode:plus-lighter; pointer-events:none;
+}
+.lj-scenes img, .lj-slides i {
+  animation:lj-scene 20.1s linear infinite;
+  animation-delay:calc((var(--n) - var(--start) - 5) * 4.02s);
+}
+.lj-scenes img:nth-child(1), .lj-slides i:nth-child(1) { --n:0 }
+.lj-scenes img:nth-child(2), .lj-slides i:nth-child(2) { --n:1 }
+.lj-scenes img:nth-child(3), .lj-slides i:nth-child(3) { --n:2 }
+.lj-scenes img:nth-child(4), .lj-slides i:nth-child(4) { --n:3 }
+.lj-scenes img:nth-child(5), .lj-slides i:nth-child(5) { --n:4 }
+@keyframes lj-scene {
+  0%,17.91%,100% {opacity:1}
+  20%,97.91% {opacity:0}
+}
+.lj-splash {
+  display:flex; flex-direction:column; justify-content:space-between;
+  padding:calc(var(--sat) + 6vh) calc(var(--sar) + 5vw) calc(var(--sab) + 6vh) calc(var(--sal) + 5vw);
+  background:linear-gradient(0deg,#061122f7,#07172bcd 18%,transparent 51%),
+             linear-gradient(180deg,#07172b99,transparent 33%),
+             radial-gradient(ellipse 62% 63% at top left,#04122c8c,transparent);
+}
+.lj-splash header, .lj-info {display:flex; justify-content:space-between; gap:12px}
+.lj-splash .mm-logo-sub {text-shadow:0 1px 6px #04122c; font-size:clamp(10px,min(1.42vw,2.8vh),24px); letter-spacing:.06em; gap:.56em}
+.lj-splash .mm-logo-sub span {border:0; padding-left:.2em; letter-spacing:.12em}
+.lj-splash .mm-logo h1 {font-size:clamp(28px,min(4.25vw,8.1vh),84px); margin:.08em 0; letter-spacing:.03em}
+.lj-slides {
+  display:flex; align-items:center; align-self:flex-start; gap:.72em; margin:.4em .37em 0 0;
+  font-size:clamp(9px,min(1.24vw,2.5vh),20px);
+}
+.lj-slides i {
+  width:1em; height:max(3px,.30em); border-radius:1em; animation-name:lj-indicator;
+  box-shadow:0 1px 3px #06112244;
+}
+@keyframes lj-indicator {
+  0%,17.91%,100% {background:var(--gold);transform:scaleX(1.96)}
+  20%,97.91% {background:#e6efffb5;transform:scaleX(.85)}
+}
+.lj-info {align-items:flex-end; text-shadow:0 1px 8px #061122}
+#lj-journey, #lj-step {display:block; line-height:1.35}
+#lj-journey {font-size:clamp(18px,min(2.6vw,4.6vh),40px); letter-spacing:.04em; font-weight:800}
+#lj-step {margin-top:.32em; font-size:clamp(13px,min(1.64vw,2.8vh),22px); color:#d3e1f1; letter-spacing:.04em;}
+.lj-count {
+  flex:none; font:700 clamp(38px,min(5.8vw,11vh),94px)/.83 var(--font-num);
+  font-variant-numeric:tabular-nums; color:var(--gold);
+}
+.lj-count b {font-weight:inherit}
+.lj-count span {font-size:.91em; margin-left:.035em}
+.lj-track {
+  --marker:clamp(26px,min(3.8vw,7.3vh),48px);
+  position:relative; height:clamp(3px,.62vh,6px); background:#cbdef35c; border-radius:4px;
+  margin:calc(var(--marker) * 1.03) calc(var(--marker) / 2) calc(var(--marker) / 2);
+}
+.lj-fill {width:var(--progress); height:100%; border-radius:inherit; background:var(--gold)}
+.lj-stations {
+  position:absolute; inset:0; display:flex; justify-content:space-between; align-items:center;
+  margin-inline:calc(var(--marker) * -.12);
+}
+.lj-stations i {
+  width:calc(var(--marker) * .24); height:calc(var(--marker) * .24); border-radius:50%;
+  background:#13263e; box-shadow:0 0 0 2px #d3e1f1;
+}
+.lj-stations i.passed {box-shadow:0 0 0 max(2px,calc(var(--marker) * .065)) var(--gold)}
+.lj-marker {
+  display:grid; place-items:center; position:absolute; left:var(--progress); top:50%; transform:translate(-50%,-50%);
+  width:var(--marker); height:var(--marker); border-radius:50%; background:var(--gold); color:#091a2e;
+  box-shadow:0 0 0 3px #111f35bf,0 2px 12px #0005;
+}
+.lj-marker svg {width:76%; height:76%}
+@media (orientation:portrait) {
+  .lj-splash .mm-logo h1 {font-size:clamp(25px,8.3vw,56px)}
+  .lj-splash .mm-logo-sub {font-size:clamp(8px,2.34vw,14px); gap:.45em}
+  .lj-splash .mm-logo-sub span {letter-spacing:.08em; padding-left:.55em}
+  .lj-count {font-size:clamp(37px,10.8vw,67px)}
+  #lj-journey {font-size:clamp(17px,5vw,28px)}
+  #lj-step {font-size:clamp(13px,3.5vw,18px)}
+  .lj-track {--marker:clamp(26px,7.2vw,40px)}
+}
+@media (max-width:355px), (max-height:295px) {
+  .lj-splash .mm-logo-sub span {display:none}
+  .lj-splash .mm-logo h1 {font-size:23px}
+  .lj-count {font-size:31px}
+  #lj-journey {font-size:16px}
+  #lj-step {font-size:12px}
+  .lj-slides {font-size:7px}
+  .lj-track {--marker:22px}
+}
+@media (prefers-reduced-motion:reduce) {
+  .lj-scenes img, .lj-slides i {animation-play-state:paused}
+}
+
+/* 启动品牌页。整屏按钮，标志和字标都是透明矢量，不挡后面的加载任务。 */
+#lj-intro {
+  --en-green:#00c940; --en-blue:#008ef0;
+  appearance:none; position:absolute; inset:0; z-index:2; margin:0; border:0; width:100%; height:100%;
+  padding:var(--sat) var(--sar) var(--sab) var(--sal); cursor:pointer; touch-action:manipulation;
+  background:#f8fafc; color:#10141a; display:grid; place-items:center;
+}
+#lj-intro:focus-visible {outline:2px solid #26a9ef; outline-offset:-5px}
+#lj-intro > * {pointer-events:none}
+.lj-author {width:min(46vw,26vh,222px); display:block}
+#lj-intro[data-card="author"] .lj-game, #lj-intro[data-card="game"] .lj-author {display:none}
+#lj-intro[data-card="game"] {
+  background:radial-gradient(ellipse 78% 87% at 38% 40%,#0e2d4b,#07182e 50%,#030b17);
+  color:#e6f2ff;
+}
+.lj-game {display:flex; align-items:center; gap:4.1%; width:min(72vw,159vh,930px)}
+.lj-emblem {display:block; width:18.6%}
+.lj-wordmark {display:block; width:77.3%}
+.lj-skip {
+  position:absolute; left:calc(var(--sal) + max(3vw,16px)); bottom:calc(var(--sab) + max(2.3vh,8px));
+  font:600 clamp(11px,min(1.35vw,3.3vh),16px)/1.2 var(--font-cn); letter-spacing:.1em;
+  display:flex; align-items:center; gap:.38em; opacity:.7;
+}
+.lj-skip svg {width:1.04em; height:.8em}
+/* 一个静态角标贯穿片头、加载、菜单和玩法。原生模态对话框位于独立顶层，复用同一字符串。 */
+#lj-stamp, dialog:is(:modal)::after {
+  position:fixed; inset:auto calc(var(--sar) + 4px) calc(var(--sab) + 2px) auto;
+  z-index:510; pointer-events:none; white-space:nowrap;
+  padding:1px 4px; border-radius:3px; background:#07121ede; color:#e9f5ff;
+  font:600 clamp(10px,1.1vw,12px)/1.1 var(--font-num);
+  font-variant-numeric:tabular-nums; letter-spacing:.045em; max-width:calc(100vw - var(--sal) - var(--sar) - 8px);
+}
+dialog:modal::after {content:var(--lj-label,none)}
+body:has(dialog:modal) > #lj-stamp {visibility:hidden}
+dialog:is(.spawn-picker,.ops-board,.xp-sheet)[open] {padding-bottom:calc(var(--sab) + 17px)}
+dialog.ride-line-dialog[open] {max-height:calc(100% - var(--sat) - var(--sab) - 36px)}
+body.touch-on #ui .touch.pedals, #ui .xp-ui.touch .xp-actions, #ui .xp-ui.touch .xp-pedals:not([hidden]),
+#ui .md-touch {bottom:calc(var(--sab) + 17px)}
+.lj-splash {padding-bottom:calc(var(--sab) + max(6vh,30px))}
+@media (prefers-color-scheme:dark) {
+  #lj-intro[data-card="author"] {
+    --en-green:#05df61; --en-blue:#1ea6ff;
+    color:#f7faff; background:#070c14;
+  }
+}
+@media (orientation:portrait) {
+  .lj-game {width:min(85vw,65vh,675px); flex-direction:column}
+  .lj-emblem {width:31%; margin-bottom:8.7%}
+  .lj-wordmark {width:100%}
+  .lj-skip {bottom:calc(var(--sab) + 2.3vh)}
+}
+@media (max-width:360px) {
+  .lj-skip {left:calc(var(--sal) + 12px)}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .lj-author,.lj-game {animation:lj-reveal .38s cubic-bezier(.16,.72,.26,1) both}
+  @keyframes lj-reveal {from {opacity:.24; transform:scale(.957)} to {opacity:1; transform:none}}
+}
+

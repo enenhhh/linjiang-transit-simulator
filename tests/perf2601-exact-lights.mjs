@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {exactZeroPBR,saveUnlitWork} from '../src/local_lights.js';
+const shader={fragmentShader:THREE.ShaderLib.standard.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n{ totalEmissiveRadiance += vec3(0.5); }')};
+const orig=shader.fragmentShader;
+exactZeroPBR(shader,{emissiveGuard:true});
+const src=shader.fragmentShader;
+assert.equal((src.match(/envMapIntensity == 0.0\) return vec3\(0.0\)/g)||[]).length,3);
+assert(src.includes('if (envMapIntensity != 0.0) RE_IndirectSpecular'));
+assert.equal((src.match(/dot\(geometryNormal, directLight.direction\) > 0.0/g)||[]).length,3);
+assert.equal((src.match(/if \(directLight.visible\) \{/g)||[]).length,3); // clearcoat alternative
+assert(src.includes('totalEmissiveRadiance += vec3(0.5)'));
+assert(src.indexOf('totalEmissiveRadiance += vec3(0.5)')>src.indexOf('totalEmissiveRadiance *= emissiveColor.rgb;'));
+assert(src.includes('if (totalEmissiveRadiance != vec3(0.0))'));
+assert(src.includes('#include <shadowmap_pars_fragment>'),'exact helper must not replace original PCF');
+assert(src.includes('#include <lights_fragment_maps>'),'exact helper must not approximate roughness');
+const after=shader.fragmentShader;
+exactZeroPBR(shader,{emissiveGuard:true});assert.equal(shader.fragmentShader,after,'guard is idempotent');
+const later={fragmentShader:orig};exactZeroPBR(later);assert(later.fragmentShader.includes('#include <emissivemap_fragment>'));
+const mat=new THREE.MeshStandardMaterial(),callback=()=>{};mat.onBeforeCompile=callback;saveUnlitWork(mat);assert.equal(mat.onBeforeCompile,callback);
+console.log('Exact PBR zero-contribution guards, custom shader anchors / emissive insertions, no approximation, idempotence all OK');

@@ -1,0 +1,55 @@
+import assert from 'node:assert/strict';
+import { buildCity } from '../src/city.js';
+import { MetroOps } from '../src/metro/ops.js';
+import { MetroRide } from '../src/explore/metro_ride.js';
+import { MetroAnnouncer } from '../src/metro/announce.js';
+import { activeMetroNotice, startMetroDepartureNotice, updateMetroPassengerInfo } from '../src/metro/passenger_info.js';
+import { drawRouteLCD } from '../src/metro/render_lcd.js';
+import { CAN } from '../src/metro/render_train.js';
+
+const city=buildCity(), ops=new MetroOps(city,{timeOfDay:8});
+const from=city.metro.stations.find(s=>s.name==='天元南大道'), dest=city.metro.stations.find(s=>s.name==='奥体中心');
+const t=ops.addPlayerTrain({lineId:6,dir:1,startStationId:from.id,mode:'CM'});
+const passenger=Object.create(MetroRide.prototype);
+Object.assign(passenger,{space:'train',train:t,ops,M:city.metro,_trainSeen:{},_boardSid:from.id,ann:new MetroAnnouncer(null,null),_dest:()=> '东港'});
+ops._depart(t);
+let pa=activeMetroNotice(t,ops.time);
+assert.equal(pa.kind,'depart'); assert.equal(pa.stop.stationId,dest.id);
+passenger._watch(.1); passenger._watch(.1);
+assert.equal(passenger.ann.log.length,1);
+assert.equal(passenger.ann.log[0].kind,'depart');
+assert.match(passenger.ann.log[0].zh,/下一站，奥体中心.*可换乘2号线/);
+assert.equal(activeMetroNotice(t,pa.end),null); assert.equal(activeMetroNotice(t,pa.end-.001),pa);
+t.d=pa.stop.d-381;t.dyn.v=10;
+updateMetroPassengerInfo(t,pa.end+1);assert.equal(activeMetroNotice(t,pa.end+1),null);
+t.d=pa.stop.d-379;
+const approachTime=pa.end+2;ops.time=approachTime;
+updateMetroPassengerInfo(t,ops.time);
+pa=activeMetroNotice(t,ops.time);
+assert.equal(pa.kind,'approach');assert.equal(pa.end-ops.time,7);
+passenger._watch(.1); passenger._watch(.1); assert.equal(passenger.ann.log.length,2);
+assert.match(passenger.ann.log[1].zh,/奥体中心.*可换乘2号线/);
+updateMetroPassengerInfo(t,pa.end-.1);assert.equal(t.pis,pa);
+updateMetroPassengerInfo(t,pa.end+2);assert.equal(activeMetroNotice(t,pa.end+2),null);
+t.d=pa.stop.d; ops._arrive(t,pa.stop);
+assert.equal(activeMetroNotice(t,pa.end-.1),pa);
+assert.equal(activeMetroNotice(t,pa.end+.1),null);
+t.stopIdx++;
+assert.equal(activeMetroNotice(t,approachTime),null);
+const trs=[{id:2,color:'#168cd0'}];
+const glyph=[];const ctx=new Proxy({}, {get(o,k){
+  return k==='fillText' ? s=>glyph.push(s):o[k]??(()=>{});
+}});
+for(const [notice,phase,terminal] of [['depart','run',false],['approach','approach',false],['approach','open',true]]) {
+  glyph.length=0;
+  drawRouteLCD(ctx,CAN.lcd,{lineId:6,dest:'东港',next:dest.name,here:dest.name,focusId:dest.id,notice,phase,terminal,consistSide:'left',doorMotion:'open',stations:[{id:dest.id,name:dest.name,xfer:trs}]});
+  for(const text of [dest.name,'可换乘','2 号线','本侧开门','对侧开门']) assert.ok(glyph.includes(text),text);
+  assert.ok(!glyph.includes('●  已过站   ·   彩色编号为换乘线路'));
+  if(terminal)assert.ok(glyph.includes('终点站'));
+}
+glyph.length=0;
+drawRouteLCD(ctx,CAN.lcd,{lineId:6,dest:'东港',next:dest.name,focusId:dest.id,phase:'run',stations:[{id:dest.id,name:dest.name,xfer:trs}]});
+assert.ok(glyph.includes('●  已过站   ·   彩色编号为换乘线路'));
+const ghost={path:t.path,stopIdx:1,state:'run',withdraw:true};
+startMetroDepartureNotice(ghost,1);assert.equal(activeMetroNotice(ghost,1),null);
+console.log('Shared metro announcements: departures, approaches, both door cues, transfer details, expiration and automatic map recovery OK');

@@ -1,0 +1,86 @@
+--- a/src/main.js
++++ b/src/main.js
+@@ -1,3 +1,4 @@
++import {createFrameSampler,sampleText} from './local_frame_sample.js';
+ import './tram/style.css';
+ import './flow_browser.js';
+ import {installCorridor} from './tram/ops.js';
+@@ -142,7 +143,18 @@
+   audio.setVolume('voice', settings.volVoice);
+ }
+ 
++let localFrameSampler;
++function perfSample(action){
++  if(!localFrameSampler){
++    let storage;try{storage=window.localStorage;}catch{}
++    localFrameSampler=createFrameSampler({activeHost:()=>ui?.layers.settings?null:(game||explore||metro),version:import.meta.env.VITE_GAME_VERSION,storage});
++  }
++  if(action==='arm'||action==='gpu')localFrameSampler.arm(action==='gpu');else if(action==='cancel')localFrameSampler.cancel();
++  return{armed:localFrameSampler.armed,text:sampleText(localFrameSampler.latest)};
++}
+ const ui = renderer && new UI(uiRoot, settings, {
++  perfSample,
++  qualityContext:()=>({aa:renderer.getContext().getContextAttributes()?.antialias??null,wantAA:startQuality(settings)!=='low'}),
+   onStart: (cfg) => start(cfg),
+   onExplore: () => startExplore(),
+   onSpawnMap: source => {
+--- a/src/menu.js
++++ b/src/menu.js
+@@ -467,11 +467,13 @@
+       head.insertBefore(retry,done);
+       const persist=k=>{ retry.style.display=saveSettings(k)?.ok===false?'':'none'; };
+       retry.onclick=()=>persist('retry');
++      let refreshQualityHint=()=>{};
+       const changed = (k) => {
+         persist(k);
+         if (k === 'controlMode') this.applyControlMode();
+         if (k === 'showFps' && this.r) this.r.fps.style.display = s.showFps ? '' : 'none';
+         this.cb.onSettingsChanged?.(k, s[k], s);
++        if(k==='quality')refreshQualityHint();
+       };
+       const row = (label, ctl, desc) => { const r = h('div', 'set-row'); const l = h('div', 'set-label', `<b>${label}</b>${desc ? `<span>${desc}</span>` : ''}`); const c = h('div', 'set-ctl'); c.append(...[].concat(ctl)); r.append(l, c); body.appendChild(r); return r; };
+       const pick = (k, label, opts, desc, num) => {
+@@ -504,12 +506,34 @@
+           pick('shadowQuality', '阴影', [['auto', '跟随档位'], ['off', '关'], ['low', '低'], ['medium', '中'], ['high', '高'], ['ultra', '极致']], '实时阴影的分辨率和覆盖范围；关闭后车底改用接触阴影');
+           pick('reflections', '反射', [['auto', '跟随档位'], ['off', '关'], ['static', '静态'], ['live', '实时']], '车身漆面、玻璃和雨天路面对天空的反射');
+           toggle('clouds', '云层与星空', '关闭后天空只画渐变');
+-          range('resolution', '渲染分辨率', 0.5, 1.5, 0.05, pct, '低于 100% 可提高帧率。选中画质或更高档位后，重新打开网页可启用抗锯齿。');
++          const resRow=range('resolution','渲染分辨率',0.5,1.5,0.05,pct,'设置画面渲染倍率。');
++          refreshQualityHint=()=>{const d=resRow.querySelector('.set-label span'),ctx=this.cb.qualityContext?.();
++            if(!d)return;d.dataset.perfQualityHint='';let msg='设置画面渲染倍率。';
++            if(ctx?.aa!=null){msg+='本次启动的原生抗锯齿：'+(ctx.aa?'开':'关')+'。';
++              if(ctx.aa&&!ctx.wantAA)msg+='按当前设置，下次启动将不使用原生抗锯齿；本次仍开着。可先完成行程，再关闭并重新打开本文件。';
++              if(!ctx.aa&&ctx.wantAA)msg+='要启用当前档位的原生抗锯齿，请先完成行程后重新打开（依设备支持）。';}
++            d.textContent=msg;};refreshQualityHint();
+           // 修复轮 2（U06）：以前这个滑块只改其他车辆的显示距离（200–1200 m），建筑和道路不受影响，名不副实
+           range('viewScale', '视距', 0.5, 1.5, 0.05, pct, '在画质档位的基础上整体缩放：建筑细节范围、雾和最远可见距离、其他车辆的显示距离。调低可明显提高帧率');
+           toggle('mobileBoost', '移动端渲染加速', '分级绘制周围车辆，降低阴影和调试面板刷新频率。重新打开网页后生效。');
+           toggle('dynamicResolution', '动态分辨率', '持续低于 34 帧时，中画质及以上最低降至 80%，低画质最低降至 70%。流畅后逐步恢复，自动画质档除外。');
+           toggle('showFps', '显示帧率');
++          if(this.cb.perfSample){
++            const arm=h('button','gbtn perf-sample-arm'),view=h('button','gbtn perf-sample-view','上次结果');
++            const gpu=h('button','gbtn perf-sample-gpu','含 GPU 计时');gpu.type='button';gpu.title='每四帧尝试异步采样；不支持的设备仍保存帧间隔。';
++            const result=h('pre','perf-sample-result');result.hidden=true;result.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;font-size:.84em;line-height:1.5';
++            const refresh=()=>{const x=this.cb.perfSample();gpu.disabled=x.armed;arm.textContent=x.armed?'取消采样':'采样 30 秒';arm.setAttribute('aria-pressed',String(x.armed));result.textContent=x.text;};
++            arm.type=view.type='button';arm.onclick=()=>{const x=this.cb.perfSample();this.cb.perfSample(x.armed?'cancel':'arm');refresh();};
++            gpu.onclick=()=>{this.cb.perfSample('gpu');refresh();};
++            const copy=h('button','gbtn perf-sample-copy','复制结果');copy.type='button';copy.hidden=true;
++            copy.onclick=async()=>{refresh();let ok=false;
++              try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(result.textContent);ok=true;}}catch{}
++              if(!ok){const sel=window.getSelection?.();if(sel){const r=document.createRange();r.selectNodeContents(result);sel.removeAllRanges();sel.addRange(r);}try{ok=document.execCommand('copy');}catch{}}
++              copy.textContent=ok?'已复制':'请长按结果复制';};
++            view.onclick=()=>{refresh();result.hidden=!result.hidden;copy.hidden=result.hidden;copy.textContent='复制结果';view.setAttribute('aria-expanded',String(!result.hidden));};
++            refresh();view.setAttribute('aria-expanded','false');
++            row('本机帧耗',[arm,gpu,view],'关闭设置后，在游戏中采满 30 秒；暂停不计。无额外画面、只存本机。');body.append(result,copy);
++          }
+         },
+         声音: () => {
+           range('volMaster', '主音量', 0, 1, 0.05, pct);
+@@ -596,6 +620,7 @@
+             this.applyControlMode();
+             if (this.r?.fps) this.r.fps.style.display = s.showFps ? '' : 'none';
+             for (const k of keys) this.cb.onSettingsChanged?.(k, s[k], s);
++            if(keys.includes('quality'))refreshQualityHint();
+             if (this.cfg && this.lines) { const l = this.lines.find(x => x.id === this.cfg.lineId); if (l) this.cfg.busType = busFor(s, l); }
+             this.toast(keys.length ? `已恢复默认设置（${keys.length} 项有变化）` : '当前已经是默认设置', 'ok', 2600);
+             show('其他');

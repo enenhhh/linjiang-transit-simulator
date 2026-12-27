@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import * as THREE from 'three';
+import {Sky} from '../src/sky.js';
+const sky=new Sky(),scene=new THREE.Scene(),el=new EventTarget(),renderer={toneMapping:0,toneMappingExposure:1,outputColorSpace:'srgb',domElement:el};
+// Replace only the unavoidable WebGL PMREM generation in this unit test;
+// real shader texture equivalence is checked by the separate browser test.
+sky._envRenderer=renderer;
+sky._restoreEnv=()=>{sky._envSignature=null;sky._envT=1e9;};el.addEventListener('webglcontextrestored',sky._restoreEnv);
+let calls=0,disposed=0;
+sky.pmrem={fromScene(){calls++;return {texture:{id:calls},dispose(){disposed++}}},dispose(){}};
+sky._pmSize=128;
+const set=(time,detail,cloud=0)=>sky.set(new THREE.Color(0x9ebcdf),new THREE.Vector3(.1,.8,.2).normalize(),1,cloud,0,false,time,detail);
+set(0,false);
+assert(sky.updateEnv(renderer,scene,0,120,128,'clear'));
+const original=scene.environment;
+set(122,false);
+assert(!sky.updateEnv(renderer,scene,122,120,128,'clear'));assert.equal(calls,1);assert.equal(scene.environment,original);
+assert(sky.updateEnv(renderer,scene,122,120,128,'explicit-refresh'));assert.equal(calls,2);
+set(244,true);
+assert(sky.updateEnv(renderer,scene,122,120,128,'explicit-refresh'));assert.equal(calls,3);
+set(366,true);assert(sky.updateEnv(renderer,scene,122,120,128,'explicit-refresh'));assert.equal(calls,4);
+set(488,false);assert(sky.updateEnv(renderer,scene,122,120,128,'explicit-refresh'));assert.equal(calls,5);
+set(610,false,.5);assert(sky.updateEnv(renderer,scene,122,120,128,'explicit-refresh'));assert.equal(calls,6);
+el.dispatchEvent(new Event('webglcontextrestored'));assert(sky.updateEnv(renderer,scene,0,120,128,'explicit-refresh'));assert.equal(calls,7);
+sky.updateEnv(renderer,scene,0,0,0,'off');assert.equal(scene.environment,null);
+assert(sky.updateEnv(renderer,scene,0,120,128,'on'));assert.equal(calls,8);
+sky.dispose(scene);assert.equal(scene.environment,null);console.log({calls,disposed,cacheHits:sky._envCacheHits});

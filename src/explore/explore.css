@@ -1,0 +1,467 @@
+/* 游览模式 HUD（xp-*） */
+.xp-ui { position: absolute; inset: 0; z-index: 18; pointer-events: none; color: #e8f3ff;
+  font-family: "Noto Sans SC Variable", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --xp-bg: rgba(8, 14, 22, .82); --xp-line: rgba(255, 255, 255, .12); --xp-acc: #29d3ff; }
+.xp-info { display: contents; }
+.xp-ui button { pointer-events: auto; font-family: inherit; }
+.xp-ui [hidden] { display: none !important; }
+.xp-btn { border: 1px solid var(--xp-line); background: var(--xp-bg); color: #e8f3ff; border-radius: 10px; padding: 7px 11px; font-size: 13px; font-weight: 700; cursor: pointer; }
+.xp-btn:hover { border-color: rgba(41, 211, 255, .5); }
+.xp-btn.primary { background: linear-gradient(160deg, rgba(41, 211, 255, .38), rgba(41, 211, 255, .16)); border-color: rgba(41, 211, 255, .6); }
+.xp-btn.warn { border-color: rgba(255, 120, 80, .45); color: #ffc2ae; }
+.xp-btn.big { width: 100%; padding: 12px 14px; font-size: 15px; }
+.xp-btn.pressed { background: rgba(41, 211, 255, .45); }
+
+.xp-banner { position: absolute; left: 50%; top: calc(var(--sat, 0px) + 12px); transform: translateX(-50%); max-width: min(720px, 80vw);
+  padding: 8px 18px; border-radius: 999px; background: rgba(10, 30, 44, .9); border: 1px solid rgba(41, 211, 255, .45); font-size: 14px; font-weight: 700;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .35); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xp-top { position: absolute; left: 50%; top: calc(var(--sat, 0px) + 56px); transform: translateX(-50%); width: min(580px, 70vw); }
+.xp-top:empty { display: none; }
+
+.xp-tr { position: absolute; right: calc(var(--sar, 0px) + 12px); top: calc(var(--sat, 0px) + 12px); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.xp-map { position: relative; width: 196px; height: 196px; border-radius: 14px; overflow: hidden; border: 1px solid var(--xp-line); box-shadow: 0 4px 18px rgba(0, 0, 0, .35); }
+.xp-map canvas { width: 100%; height: 100%; display: block; }
+.xp-map-n { display: none; }
+.xp-tr-btns { display: flex; gap: 6px; }
+
+.xp-right { position: absolute; right: calc(var(--sar, 0px) + 12px); top: calc(var(--sat, 0px) + 252px); width: 260px; display: flex; flex-direction: column; gap: 8px; }
+.xp-right:empty { display: none; }
+.xp-card { background: var(--xp-bg); border: 1px solid var(--xp-line); border-radius: 12px; padding: 9px 11px; font-size: 12px; display: flex; flex-direction: column; gap: 5px; pointer-events: auto; }
+.xp-card h3 { margin: 0; font-size: 14px; display: flex; align-items: center; gap: 6px; }
+.xp-card h3 em { margin-left: auto; font-style: normal; font-size: 11px; color: #9fb6cc; font-weight: 600; }
+.xp-card .row { display: flex; align-items: center; gap: 7px; padding: 4px 6px; border-radius: 8px; background: rgba(255, 255, 255, .04); border: 1px solid transparent; cursor: pointer; }
+.xp-card .row.on { border-color: rgba(255, 145, 0, .7); background: rgba(255, 145, 0, .12); }
+.xp-card .row i { width: 9px; height: 9px; border-radius: 3px; background: var(--c, #29d3ff); flex: none; }
+.xp-card .row b { flex: 1 1 auto; }
+.xp-card .row span { color: #9fb6cc; }
+.xp-card .row kbd, .xp-pr kbd { display: inline-block; min-width: 18px; padding: 1px 5px; margin-right: 6px; border-radius: 5px; background: #e8f3ff; color: #08121c; font: 800 11px/16px sans-serif; text-align: center; }
+.xp-card .note { color: #9fb6cc; }
+.xp-card .hl { color: #ffb74d; font-weight: 700; }
+.xp-ride-stops { display: flex; gap: 4px; flex-wrap: wrap; }
+.xp-ride-stops span { padding: 1px 6px; border-radius: 6px; background: rgba(255, 255, 255, .05); color: #9fb6cc; font-size: 11px; }
+.xp-ride-stops span.cur { background: rgba(41, 211, 255, .16); color: #6fe3ff; border: 1px solid rgba(41, 211, 255, .4); }
+.xp-ride-stops span.done { opacity: .45; }
+
+.xp-prompt { position: absolute; left: 50%; bottom: calc(var(--sab, 0px) + 120px); transform: translateX(-50%); display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 80vw; }
+.xp-pr { padding: 7px 14px; border-radius: 10px; background: var(--xp-bg); border: 1px solid var(--xp-line); font-size: 14px; font-weight: 700; white-space: nowrap; }
+.xp-pr.dim { opacity: .7; font-weight: 600; font-size: 13px; }
+.xp-toasts { position: absolute; left: 50%; bottom: calc(var(--sab, 0px) + 172px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 5px; }
+.xp-toast { padding: 6px 14px; border-radius: 10px; background: rgba(10, 18, 28, .92); border: 1px solid var(--xp-line); font-size: 13px; animation: xpIn .2s ease; }
+.xp-toast.warn { border-color: rgba(255, 120, 80, .6); }
+@keyframes xpIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.xp-sig { position: absolute; left: 50%; bottom: calc(var(--sab, 0px) + 66px); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 5px 12px 5px 6px;
+  border-radius: 999px; background: var(--xp-bg); border: 1px solid rgba(255, 70, 60, .6); font-size: 13px; }
+.xp-sig b { color: #ff7062; }
+.xp-sig span { font-family: "Rajdhani", "Bahnschrift", sans-serif; font-size: 16px; font-weight: 700; color: #ff7062; min-width: 26px; }
+.xp-sig.walk { border-color: rgba(60, 220, 120, .7); }
+.xp-sig.walk b, .xp-sig.walk span { color: #5cf09a; }
+.xp-sig-man { width: 26px; height: 26px; border-radius: 50%; background: #c0261d; position: relative; }
+.xp-sig.walk .xp-sig-man { background: #1f9b4e; }
+.xp-sig-man::after { content: ''; position: absolute; left: 9px; top: 4px; width: 8px; height: 18px; border-radius: 4px 4px 2px 2px; background: #fff; box-shadow: 0 -2px 0 -1px #fff; }
+
+.xp-status { position: absolute; left: calc(var(--sal, 0px) + 14px); bottom: calc(var(--sab, 0px) + 14px); min-width: 150px; padding: 8px 14px 9px; border-radius: 14px;
+  background: var(--xp-bg); border: 1px solid var(--xp-line); display: flex; flex-direction: column; gap: 2px; }
+.xp-mode { display: flex; align-items: center; gap: 6px; font-size: 12px; color: #9fb6cc; letter-spacing: 1px; }
+.xp-mode i { width: 8px; height: 8px; border-radius: 50%; background: #5cf09a; }
+.xp-mode i.ic-bike { background: #ffc400; } .xp-mode i.ic-car { background: #29d3ff; } .xp-mode i.ic-bus { background: #ff9100; } .xp-mode i.ic-metro { background: #e53935; }
+.xp-speed { display: flex; align-items: baseline; gap: 5px; }
+.xp-speed b { font-family: "Rajdhani", "Bahnschrift", "DIN Alternate", sans-serif; font-size: 34px; line-height: 1; color: #6fe3ff; }
+.xp-speed span { font-size: 11px; color: #9fb6cc; }
+.xp-sub { font-size: 12px; color: #cfe0ee; max-width: 260px; }
+.xp-sub:empty { display: none; }
+
+.xp-drive { position: absolute; left: calc(var(--sal, 0px) + 178px); bottom: calc(var(--sab, 0px) + 14px); display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 14px; background: var(--xp-bg); border: 1px solid var(--xp-line); }
+.xp-gear { font-family: "Rajdhani", "Bahnschrift", sans-serif; font-size: 30px; color: #ffc94a; min-width: 22px; text-align: center; }
+.xp-ind { font-size: 20px; color: #24402c; } .xp-ind.on { color: #3cff6a; }
+.xp-hb { font-style: normal; color: #ff5a4a; font-weight: 800; font-size: 13px; }
+
+.xp-help { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(760px, 92vw); max-height: 86vh; overflow: auto; pointer-events: auto; cursor: pointer;
+  background: rgba(8, 14, 22, .97); border: 1px solid var(--xp-line); border-radius: 16px; padding: 16px 20px; font-size: 13px; line-height: 1.7; z-index: 6; }
+.xp-help h3 { margin: 6px 0 4px; font-size: 14px; color: #6fe3ff; }
+.xp-help .cols { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 18px; }
+.xp-help kbd { display: inline-block; min-width: 18px; padding: 0 5px; margin-right: 6px; border-radius: 4px; background: #e8f3ff; color: #08121c; font: 800 11px/17px sans-serif; text-align: center; }
+/* 修复轮 2（U07 样式部分）：暂停页用全局的 .title / .menu-col / .btn，和公交、地铁的暂停页一个样子（以前是单独一套青色卡片） */
+.xp-pause { position: absolute; inset: 0; background: rgba(6, 8, 12, .62); display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: auto; z-index: 4; overflow: auto;
+  font-family: var(--font-ui); padding: calc(var(--sat, 0px) + 12px) 16px calc(var(--sab, 0px) + 12px); }
+.xp-pause[hidden] { display: none; }
+.xp-pause .menu-col { margin-top: 20px; }
+@media (max-height: 520px) {
+  .xp-pause .title { font-size: 28px; letter-spacing: 3px; }
+  .xp-pause .menu-col { margin-top: 10px; gap: 7px; display: grid; grid-template-columns: 1fr 1fr; min-width: min(420px, 90vw); }
+  .xp-pause .menu-col .btn { font-size: 15px; padding: 9px 14px; margin: 0; }
+  .xp-pause .menu-col .btn.primary { grid-column: 1 / 3; }
+}
+
+/* 触屏 */
+.xp-joy, .xp-actions, .xp-pedals { display: none; }
+.xp-ui.touch .xp-joy { display: block; position: absolute; left: calc(var(--sal, 0px) + 20px); bottom: calc(var(--sab, 0px) + 110px); width: 124px; height: 124px; border-radius: 50%;
+  background: rgba(8, 14, 22, .45); border: 1px solid var(--xp-line); pointer-events: auto; touch-action: none; }
+.xp-joy .knob { position: absolute; left: 50%; top: 50%; width: 50px; height: 50px; margin: -25px 0 0 -25px; border-radius: 50%; background: rgba(41, 211, 255, .25); border: 1px solid rgba(41, 211, 255, .6); }
+.xp-ui.touch .xp-actions { display: flex; position: absolute; right: calc(var(--sar, 0px) + 16px); bottom: calc(var(--sab, 0px) + 16px); flex-direction: column-reverse; gap: 8px; align-items: flex-end; }
+.xp-ui.touch .xp-actions .act { min-width: 108px; height: 48px; border-radius: 14px; font-size: 15px; }
+.xp-ui.touch .xp-pedals:not([hidden]) { display: flex; position: absolute; right: calc(var(--sar, 0px) + 140px); bottom: calc(var(--sab, 0px) + 16px); gap: 10px; }
+.xp-pedal { pointer-events: auto; touch-action: none; width: 74px; height: 110px; border-radius: 14px; border: 1px solid var(--xp-line); background: rgba(8, 14, 22, .7); color: #e8f3ff; font-weight: 800; }
+.xp-pedal.throttle { height: 130px; } .xp-pedal.pressed { background: rgba(41, 211, 255, .4); }
+.xp-ui.touch .xp-prompt { bottom: calc(var(--sab, 0px) + 250px); }
+.xp-ui.touch .xp-status { bottom: calc(var(--sab, 0px) + 10px); padding: 5px 10px; min-width: 110px; }
+.xp-ui.touch .xp-speed b { font-size: 26px; }
+.xp-ui.touch .xp-drive { display: none; }
+@media (max-width: 760px), (max-height: 520px) {
+  .xp-map { width: 128px; height: 128px; }
+  .xp-right { top: calc(var(--sat, 0px) + 180px); width: 220px; }
+  .xp-banner { font-size: 12px; }
+}
+
+/* ---------- 地铁：导航指引 / 广播字幕 / 车内 LED ---------- */
+.xp-guide { position: absolute; left: 50%; top: calc(var(--sat, 0px) + 112px); transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+  padding: 7px 14px 7px 8px; border-radius: 22px; background: rgba(10, 30, 52, 0.82); border: 1px solid rgba(110, 190, 255, 0.45); color: #e8f4ff; font-size: 14px; pointer-events: none; max-width: 80vw; }
+.xp-guide b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xp-guide span { color: #9fd0ff; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.xp-guide-arrow { width: 28px; height: 28px; flex: none; border-radius: 50%; background: #1e88e5; position: relative; transition: transform 0.15s linear; }
+.xp-guide-arrow::after { content: ''; position: absolute; left: 50%; top: 4px; transform: translateX(-50%); border: 7px solid transparent; border-bottom: 14px solid #fff; border-top: 0; }
+.xp-guide.warn { border-color: rgba(255, 170, 80, 0.7); } .xp-guide.warn .xp-guide-arrow { background: #ef6c00; }
+.xp-guide.hot { border-color: rgba(120, 230, 140, 0.8); } .xp-guide.hot .xp-guide-arrow { background: #2e7d32; }
+.xp-cap { position: absolute; left: 50%; bottom: calc(var(--sab, 0px) + 214px); transform: translateX(-50%); max-width: min(860px, 86vw); text-align: center;
+  padding: 8px 16px; border-radius: 8px; background: rgba(0, 0, 0, 0.62); color: #fff; pointer-events: none; line-height: 1.45; }
+.xp-cap b { display: block; font-size: 16px; font-weight: 600; }
+.xp-cap span { display: block; font-size: 12.5px; color: #c9d6e2; }
+
+.xp-metro-led { display: flex; align-items: baseline; gap: 10px; justify-content: center; padding: 6px 14px; border-radius: 6px; background: #07090c; border: 1px solid #2a2f36;
+  color: #ffb21e; font-size: 15px; box-shadow: inset 0 0 12px rgba(255, 150, 20, 0.12); }
+.xp-metro-led b { color: #ff8f00; font-size: 12px; } .xp-metro-led span { font-size: 19px; font-weight: 700; color: #ffc94a; }
+.xp-metro-led em { font-style: normal; font-size: 12px; color: #d89a3a; } .xp-metro-led i { font-style: normal; color: #7fe08a; font-size: 13px; }
+.xp-metro-led u { text-decoration: none; color: #8fc9ff; font-size: 12px; }
+
+/* ---------- 道路导航（第 11 轮）：顶部转向横幅 + 底部行程条，样子参考手机导航 App ---------- */
+.xp-nav { position: absolute; left: 50%; top: calc(var(--sat, 0px) + 10px); transform: translateX(-50%); width: min(400px, 46vw); pointer-events: none;
+  border-radius: 16px; overflow: hidden; background: linear-gradient(180deg, #14784a, #0f6a41); box-shadow: 0 8px 26px rgba(0, 0, 0, .45), inset 0 0 0 1px rgba(255, 255, 255, .12); color: #fff; }
+.xp-nav.lost { background: linear-gradient(180deg, #a35a12, #8a4a0c); }
+.xp-nav.arrive { background: linear-gradient(180deg, #1d5fc4, #184fa6); }
+.xp-nav-main { display: flex; align-items: center; gap: 10px; padding: 9px 14px 8px 10px; }
+.xp-nav-ic { flex: none; width: 50px; height: 50px; display: grid; place-items: center; }
+.xp-nav-ic svg { width: 46px; height: 46px; }
+.xp-nav-dist { flex: none; display: flex; align-items: baseline; gap: 3px; min-width: 76px; }
+.xp-nav-dist b { font: 700 34px/1 "Rajdhani", "Bahnschrift", "DIN Alternate", system-ui, sans-serif; letter-spacing: .5px; font-variant-numeric: tabular-nums; }
+.xp-nav-dist em { font-style: normal; font-size: 14px; opacity: .9; }
+.xp-nav-road { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; }
+.xp-nav-road small { font-size: 12px; opacity: .82; white-space: nowrap; }
+.xp-nav-road strong { font-size: 19px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xp-nav-then { padding: 4px 14px 5px; font-size: 12px; background: rgba(0, 0, 0, .22); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.xp-nav-then:empty { display: none; }
+.xp-navbar { position: absolute; left: 50%; bottom: calc(var(--sab, 0px) + 12px); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 14px;
+  border-radius: 999px; background: rgba(250, 252, 255, .96); color: #14202c; box-shadow: 0 6px 22px rgba(0, 0, 0, .4); pointer-events: auto; max-width: 70vw; }
+.xp-navbar-info { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.xp-navbar-info b { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.xp-navbar-info b i { font-style: normal; font-size: 11px; font-weight: 500; margin-left: 1px; color: #5a6b7c; }
+.xp-navbar-info span { font-size: 11px; color: #5a6b7c; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 34vw; }
+.xp-navbar-btn { border: 0; border-radius: 999px; padding: 8px 13px; font-size: 13px; font-weight: 600; background: #e7eef6; color: #1b2c3d; cursor: pointer; white-space: nowrap; }
+.xp-navbar-btn.stop { background: #e5484d; color: #fff; }
+.xp-ui.has-nav .xp-banner { top: calc(var(--sat, 0px) + 96px); }
+.xp-ui.has-nav .xp-top { top: calc(var(--sat, 0px) + 100px); }
+.xp-ui.has-nav .xp-guide { top: calc(var(--sat, 0px) + 150px); }
+.xp-ui.has-nav .xp-sig { bottom: calc(var(--sab, 0px) + 74px); }
+.xp-ui.touch.has-nav .xp-navbar { padding: 4px 4px 4px 12px; bottom: calc(var(--sab, 0px) + 8px); }
+.xp-ui.touch.has-nav .xp-navbar-info span { max-width: 22vw; }
+@media (max-width: 900px), (max-height: 520px) {
+  .xp-nav { width: min(330px, 40vw); border-radius: 13px; }
+  .xp-nav-main { padding: 6px 10px 6px 7px; gap: 7px; }
+  .xp-nav-ic { width: 38px; height: 38px; } .xp-nav-ic svg { width: 34px; height: 34px; }
+  .xp-nav-dist { min-width: 58px; } .xp-nav-dist b { font-size: 26px; } .xp-nav-dist em { font-size: 12px; }
+  .xp-nav-road strong { font-size: 15px; } .xp-nav-road small { font-size: 10.5px; }
+  .xp-nav-then { font-size: 10.5px; padding: 3px 10px; }
+  .xp-navbar-info b { font-size: 14px; } .xp-navbar-btn { padding: 6px 10px; font-size: 12px; }
+  .xp-ui.has-nav .xp-banner { top: calc(var(--sat, 0px) + 74px); }
+  .xp-ui.has-nav .xp-top { top: calc(var(--sat, 0px) + 76px); }
+}
+
+/* =====================================================================================
+   修复轮 2（D11）：手机横屏（844×390 为基准）
+   ===================================================================================== */
+@media (max-height: 520px) {
+  /* 右侧面板（候车信息等）限高、可滚动；它出现时，右下角的操作按钮挪到它左边，不再压住面板最后一行 */
+  .xp-right { top: calc(var(--sat, 0px) + 180px); max-height: calc(100vh - 180px - var(--sat, 0px) - var(--sab, 0px) - 10px); overflow-y: auto; touch-action: pan-y; pointer-events: auto; }
+  .xp-ui.touch.has-right .xp-actions { right: calc(var(--sar, 0px) + 12px + 220px + 10px); }
+  .xp-ui.touch.has-right .xp-pedals:not([hidden]) { right: calc(var(--sar, 0px) + 12px + 220px + 10px + 124px); }
+  .xp-card { padding: 7px 9px; gap: 4px; } .xp-card h3 { font-size: 13px; } .xp-card h3 em { font-size: 10.5px; }
+  .xp-ui.touch .xp-joy { bottom: calc(var(--sab, 0px) + 90px); width: 112px; height: 112px; }
+  .xp-ui.touch .xp-prompt { bottom: calc(var(--sab, 0px) + 76px); max-width: 46vw; }
+  .xp-ui.touch .xp-toasts { bottom: calc(var(--sab, 0px) + 122px); }
+  .xp-pr { padding: 5px 11px; font-size: 13px; }
+  .xp-help { max-height: 92vh; padding: 10px 14px; font-size: 12px; line-height: 1.6; }
+  .xp-help h3 { margin: 2px 0; font-size: 13px; }
+}
+
+/* style.css 里有全局的 .touch { display: none }（公交 HUD 的触屏控件用）。游览 HUD 的根节点也带 touch 这个类名，
+   只有 body.touch-on 时才被 body.touch-on .touch 重新显示；两处判定万一不一致，整个游览界面会消失。这里兜底。 */
+.xp-ui.touch { display: block; }
+.xp-ui.touch .xp-actions .act.primary { background: rgba(10, 44, 62, .92); border-color: rgba(41, 211, 255, .75); color: #e8f8ff; }
+.xp-metro-led{background:linear-gradient(105deg,#06172f,#12477f);border-color:#45779e;align-items:center;white-space:nowrap;overflow:hidden;padding:5px 8px;gap:8px;box-shadow:0 4px 14px #00142666}
+.xp-metro-led strong{font-size:14px;color:white;border-radius:4px;background:var(--line);padding:5px 8px}
+.xp-metro-led b{color:#ffdc81}
+.xp-metro-led span{color:white;font-size:21px}
+.xp-metro-led em{color:#badcff;overflow:hidden;text-overflow:ellipsis}
+.xp-metro-led i{color:#86faca}
+@media(max-width:760px){.xp-metro-led em{display:none}.xp-metro-led span{font-size:17px}.xp-metro-led u{overflow:hidden;text-overflow:ellipsis}}
+
+
+/* 手机横屏：把状态信息按文档流叠放，字幕按内容撑高，禁止压住到站栏。 */
+.xp-ui.touch .xp-help { touch-action: pan-y; overscroll-behavior: contain; }
+.xp-ui.touch .xp-actions [data-hold] { touch-action: none; -webkit-touch-callout: none; }
+.xp-ui.touch .xp-actions [data-hold].pressed { background: #066975; border-color: #75fff3; }
+.xp-ui.touch .xp-tr-btns .xp-btn { min-height: 40px; }
+.xp-ui.touch .xp-info {
+  position: absolute; top: calc(var(--sat) + 10px); left: calc(var(--sal) + 12px); right: calc(var(--sar) + 228px);
+  display: flex; flex-direction: column; gap: 5px; align-items: center; max-width: 680px; margin-inline: auto;
+}
+.xp-ui.touch .xp-info > * { position: static; transform: none; max-width: 100%; }
+.xp-ui.touch .xp-info .xp-top { width: 100%; }
+.xp-ui.touch .xp-info .xp-cap { width: fit-content; background: rgba(1, 8, 18, .88); padding: 6px 12px; }
+.xp-ui.touch .xp-info .xp-cap b { font-size: 15px; }
+.xp-ui.touch .xp-info .xp-cap span { font-size: 12px; }
+.xp-ui.touch .xp-info .xp-cap span:empty { display: none; }
+.xp-ui.touch.has-nav .xp-info { top: calc(var(--sat) + 108px); }
+.xp-ui.touch.has-nav .xp-info .xp-top { align-self: stretch; }
+.xp-ui.touch .xp-info .xp-guide { padding-block: 4px; }
+.xp-ui.touch .xp-info .xp-banner { flex-shrink: 0; }
+.xp-ui.touch.is-driving .xp-prompt { display: none; } /* 下车已有独立按钮 */
+.xp-ui.touch.is-driving .xp-drive { display: flex; gap: 5px; padding: 5px 9px; left: calc(var(--sal) + 160px); }
+@media (max-height: 600px) {
+  .xp-ui.touch { --xp-map-size: clamp(86px, 30vh, 126px); --xp-car-btn: clamp(56px, 8.8vw, 82px); }
+  .xp-ui.touch .xp-tr { top: calc(var(--sat) + 8px); right: calc(var(--sar) + 10px); gap: 4px; }
+  .xp-ui.touch .xp-map { width: var(--xp-map-size); height: var(--xp-map-size); }
+  .xp-ui.touch .xp-right {
+    top: calc(var(--sat) + var(--xp-map-size) + 58px);
+    max-height: calc(100% - var(--sat) - var(--sab) - var(--xp-map-size) - 66px);
+    width: 220px; overflow-y: auto; touch-action: pan-y; pointer-events: auto;
+  }
+  .xp-ui.touch .xp-actions { gap: 6px; bottom: calc(var(--sab) + 10px); right: calc(var(--sar) + 10px); }
+  .xp-ui.touch .xp-actions .act { height: 44px; }
+  .xp-ui.touch.has-right .xp-actions { right: calc(var(--sar) + 242px); }
+  .xp-ui.touch.has-right .xp-prompt {
+    left: calc(var(--sal) + 140px); right: calc(var(--sar) + 356px); max-width: none; transform: none;
+  }
+  .xp-ui.touch .xp-pr { white-space: normal; text-align: center; max-width: 100%; }
+  .xp-ui.touch .xp-info { right: calc(var(--sar) + 197px); }
+  .xp-ui.touch .xp-info .xp-cap { padding: 5px 10px; line-height: 1.35; }
+  .xp-ui.touch .xp-info .xp-cap b { font-size: 14px; }
+  .xp-ui.touch .xp-info .xp-cap span { font-size: 11px; }
+  .xp-ui.touch .xp-info .xp-guide { font-size: 13px; }
+  .xp-ui.touch .xp-info .xp-metro-led { gap: 6px; padding-block: 4px; }
+  /* 停车 5 键、行车 4 键都只占两行，固定喇叭和挡位的位置，避免下车键出现后误触。 */
+  .xp-ui.touch.is-driving .xp-actions {
+    display: grid; grid-template-columns: repeat(3, var(--xp-car-btn)); grid-template-rows: 44px 44px;
+    grid-template-areas: 'hazard horn camera' 'gear gear exit';
+  }
+  .xp-ui.touch.is-driving .xp-actions .act { min-width: 0; padding: 2px 5px; font-size: 14px; border-radius: 11px; }
+  .xp-ui.touch.is-driving [data-a=exit] { grid-area: exit; }
+  .xp-ui.touch.is-driving [data-a=camera] { grid-area: camera; }
+  .xp-ui.touch.is-driving [data-a=gearR] { grid-area: gear; }
+  .xp-ui.touch.is-driving [data-a=hornTap] { grid-area: horn; }
+  .xp-ui.touch.is-driving [data-a=hazard] { grid-area: hazard; }
+  .xp-ui.touch.is-driving .xp-pedals:not([hidden]) {
+    right: calc(var(--sar) + 3 * var(--xp-car-btn) + 32px); bottom: calc(var(--sab) + 10px); gap: 8px; align-items: end;
+  }
+  .xp-ui.touch.is-driving .xp-pedal { width: clamp(52px, 8.6vw, 74px); height: clamp(86px, 27vh, 112px); }
+  .xp-ui.touch.is-driving .xp-pedal.throttle { height: clamp(94px, 30vh, 124px); }
+  .xp-ui.touch.has-nav .xp-navbar { top: calc(var(--sat) + 90px); bottom: auto; }
+  .xp-ui.touch.has-nav .xp-info { top: calc(var(--sat) + 137px); }
+}
+@media (max-height: 355px) {
+  .xp-ui.touch .xp-info .xp-cap span { display: none; } /* 极矮屏优先完整中文 */
+  .xp-ui.touch .xp-info { gap: 3px; }
+  .xp-ui.touch .xp-tr { top: calc(var(--sat) + 4px); }
+  .xp-ui.touch .xp-map { width: 88px; height: 88px; }
+  .xp-ui.touch .xp-joy { width: 98px; height: 98px; }
+}
+
+/* 车站灯箱放大图：内容区独立缩放，避免触发浏览器页面缩放/游戏暂停。 */
+.xp-sheet[open] {
+  position: fixed; margin: auto; width: min(1440px, 100%); height: min(1100px, 100%);
+  max-width: 100%; max-height: 100%; box-sizing: border-box; padding: 0; border: none;
+  background: #fff; color: #f4faff; pointer-events: auto; overflow: hidden;
+  display: grid; grid-template-rows: auto minmax(0,1fr) auto; font: inherit; touch-action: none;
+}
+.xp-sheet::backdrop { background: #081b31d1; }
+.xp-sheet header, .xp-sheet footer, .xp-sheet nav { display: flex; align-items: center; gap: 8px; }
+.xp-sheet header, .xp-sheet footer { padding: 11px max(12px, env(safe-area-inset-right)) 11px max(12px, env(safe-area-inset-left)); background: #102c44; }
+.xp-sheet header { border-bottom: 3px solid #249ab1; }
+.xp-sheet strong { font-size: clamp(16px,2.1vw,24px); }
+.xp-sheet header span { margin-right: auto; font-weight: bold; font-size: clamp(13px,1.8vw,18px); }
+.xp-sheet header i { margin-left: -2px; margin-right: 10px; font-style: normal; font-size: 13px; font-weight: 600; color: #a2d9e8; }
+.xp-sheet header span:before { content: ''; display: inline-block; width: .5em; height: .5em; margin: 0 7px 0 10px; border: 2px solid #fff; background: #ef4934; border-radius: 50%; }
+.xp-sheet button {
+  height: 42px; min-width: 42px; box-sizing: border-box; padding: 0 10px;
+  border-radius: 8px; background: #244961; border: 0; font-weight: 700; color: white; cursor: pointer; font-size: 15px;
+}
+.xp-sheet button:active { opacity: .7; }
+.xp-sheet button:focus-visible { outline: 2px solid #69e0fe; }
+.xp-sheet button[data-do=close] { font: 26px Arial,sans-serif; }
+.xp-sheet section { min-height: 0; min-width: 0; position: relative; }
+.xp-sheet canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.xp-sheet canvas:active { cursor: grabbing; }
+.xp-sheet section div { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: 14px; display: flex; flex-direction: column; gap: 4px; }
+.xp-sheet section button { font-size: 19px; padding: 0; background: #15334cf5; box-shadow: 0 2px 8px #13345632; }
+.xp-sheet footer { background: #edf3f6; color: #27485c; border-top: 1px solid #d1dfe6; justify-content: space-between; padding-bottom: max(9px, env(safe-area-inset-bottom)); }
+.xp-sheet footer small { font-size: clamp(11px,1.32vw,15px); font-weight: 600; }
+.xp-sheet nav button { border-radius: 6px; background: var(--lc); text-shadow: 0 1px 3px #002c4c80; padding: 0; font: 700 18px Arial,sans-serif; }
+.xp-sheet nav button[aria-pressed=true] { outline: 2px solid #16364c; outline-offset: 2px; }
+@media (max-height: 545px), (max-width: 870px) {
+ .xp-sheet header, .xp-sheet footer { padding-block: 6px; gap: 6px; }
+ .xp-sheet button { height: 35px; min-width: 35px; padding-inline: 7px; }
+ .xp-sheet nav { gap: 6px; }
+ .xp-sheet nav button { font-size: 16px; padding-inline: 0; }
+}
+@media (max-width: 680px) {
+ .xp-sheet header strong, .xp-sheet header i { display:none; }
+ .xp-sheet header span:before { margin-left: 0; }
+ .xp-sheet footer { flex-direction: column; padding-bottom: max(7px, env(safe-area-inset-bottom)); }
+ .xp-sheet nav { width: 100%; justify-content: space-between; }
+ .xp-sheet nav button { height: 32px; min-width: 0; max-width: 41px; flex: 1; }
+}
+
+/* 同一物理站台只展示当前候车区；切到别区不取消已选择的线路。 */
+.xp-stop-card { min-width: 0; }
+.xp-stop-card h3 em, .xp-stop-card .row b, .xp-stop-card .row span { flex: none; white-space: nowrap; }
+.xp-stop-card .row { color: inherit; width: 100%; text-align: left; font-size: inherit; gap: 5px; min-height: 29px; }
+.xp-stop-card .row small { color: #bfd3e7; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 11px; }
+.xp-stop-card .row[aria-disabled] { color: #aaaeb6; cursor: default; }
+.xp-stop-card .row[aria-disabled] span { color: #ffc292; }
+.xp-zone-tabs { display: flex; gap: 5px; }
+.xp-zone-tabs button { flex: 1; min-width: 0; border-radius: 6px; border: 1px solid #ffffff30; background: #ffffff0a; padding: 5px 0; color: #c9d8ea; font-size: 11px; font-weight: 700; cursor: pointer; }
+.xp-zone-tabs button[aria-pressed="true"] { background: var(--zc); color: #fff; border-color: #ffffff85; }
+@media (max-height: 450px) {
+  .xp-ui .xp-stop-card { gap: 3px; padding: 6px; }
+  .xp-ui .xp-stop-card .row { min-height: 24px; padding: 2px 5px; font-size: 11.5px; }
+}
+/* Passenger mode: preserve a stable bottom-right action rail across stop/seat changes. */
+@media (orientation:landscape) and (max-height:600px) {
+ .xp-ui.touch.xp-riding {--ride-key:clamp(63px,12vw,92px)}
+ .xp-ui.touch.xp-riding .xp-actions {display:grid;grid-template-columns:repeat(3,var(--ride-key));right:calc(var(--sar) + 10px);bottom:calc(var(--sab) + 10px);gap:5px}
+ .xp-ui.touch.xp-riding .xp-actions .act {grid-row:1;min-width:0;padding:0 2px;font-size:13px;border-radius:12px}
+ .xp-ui.touch.xp-riding .xp-actions [data-a=interact] {grid-column:3}
+ .xp-ui.touch.xp-riding .xp-actions [data-a=bike] {grid-column:2;color:#ffdb94;border-color:#e8ab50;background:#382714e6}
+ .xp-ui.touch.xp-riding .xp-actions [data-a=stair] {grid-column:1}
+ .xp-ui.touch.xp-riding .xp-status {max-width:calc(100vw - var(--sal) - var(--sar) - 3 * var(--ride-key) - 48px)}
+ .xp-ui.touch.xp-riding .xp-sub {font-size:11px}
+ .xp-ui.touch.xp-riding .xp-prompt {left:auto;right:calc(var(--sar) + 10px);bottom:calc(var(--sab) + 60px);transform:none;max-width:min(45vw,270px)}
+}
+@media(orientation:landscape) and (max-height:600px){
+ .xp-ui.touch.xp-riding .bus-pa-caption {top:auto;bottom:calc(var(--sab) + 86px);left:auto;right:calc(var(--sar) + 12px);transform:none;max-width:44vw}
+ .xp-ui.touch.xp-riding .xp-prompt:not([hidden]) ~ .bus-pa-caption {bottom:calc(var(--sab) + 118px)}
+}
+
+.xp-ui .xp-tr-btns [data-a=camera][hidden],.xp-ui.xp-front :is(.xp-map,.xp-joy,.xp-top){display:none!important}
+.xp-ui .xp-tr-btns [data-a=camera]{color:#81f9ed;border-color:#53d9c78c}
+.xp-ui .xp-tr-btns [data-a=camera][aria-pressed=true]{background:#145450;color:white}
+@media(max-width:720px){.xp-ui.xp-riding .xp-tr-btns .xp-btn{font-size:12px;padding-inline:6px}}
+
+/* 2026122104 */
+.xp-right:has(.visit-panel) {
+  top: calc(12px + var(--sat,0px));
+  right: calc(12px + var(--sar,0px));
+  width: 194px;
+  max-height:calc(100dvh - 32px - var(--sat,0px));
+  overflow-y: auto;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+.xp-right .visit-panel {
+  gap: 4px;
+  pointer-events: auto;
+}
+.xp-right .visit-panel button.row {
+  font: inherit;
+  color: #fff;
+  text-align: left;
+  min-height: 34px;
+  padding: 5px 9px;
+  cursor: pointer;
+}
+.xp-right .visit-panel button:disabled {
+  color: #ffc056;
+}
+.xp-right .visit-panel button:not(:disabled):hover {
+  background: #276776;
+}
+@media (max-height:540px) {
+  .xp-right:has(.visit-panel) {
+    width: 161px;
+    right: calc(12px + var(--sar,0px));
+  }
+}
+.xp-ui:has(.visit-panel) .xp-tr .xp-map {
+  display: none;
+}
+.xp-ui:has(.visit-panel) .xp-right {
+  top: calc(63px + var(--sat,0px));
+  width: 190px;
+  max-height:calc(100% - 82px - var(--sat,0px) - var(--sab,0px));
+  overflow: auto;
+}
+.xp-ui.touch:has(.visit-panel) .xp-actions {
+  right: calc(216px + var(--sar,0px));
+}
+@media (max-height:430px) {
+  .xp-ui .xp-right .visit-panel button.row {
+    min-height: 32px;
+    padding: 3px 8px;
+  }
+}
+.xp-ui:has(.high-lift) .xp-right {
+  width: 226px;
+}
+.xp-ui.touch:has(.high-lift) .xp-actions {
+  right: calc(246px + var(--sar,0px));
+}
+.xp-right .high-lift {
+  padding: 9px;
+}
+.high-lift .lift-links,
+.high-lift .lift-keys,
+.high-lift .lift-pages {
+  display: grid;
+  gap: 4px;
+  grid-template-columns: repeat(4, 1fr);
+}
+.high-lift .lift-links {
+  grid-template-columns: repeat(3, 1fr);
+}
+.high-lift .lift-pages {
+  grid-template-columns: 44px 1fr 44px;
+  text-align: center;
+  align-items: center;
+  color: #ffda93;
+  font-weight: 700;
+}
+.xp-right .high-lift button {
+  border: 1px solid #ffffff38;
+  border-radius: 6px;
+  background: #254256;
+  color: #fff;
+  font-weight: 700;
+  font-size: 15px;
+  min-height: 36px;
+  padding: 0;
+  touch-action: manipulation;
+}
+.xp-right .high-lift .lift-links button {
+  font-size: 12px;
+  background: #155960;
+}
+.xp-right .high-lift button:disabled {
+  background: #102332;
+  color: #fdc25e;
+}
+@media (max-height:364px) {
+  .xp-right .high-lift button {
+    min-height: 31px;
+  }
+}
+.xp-ui .xp-wheel,.xp-ui.touch.is-driving .xp-joy{display:none}
+.xp-ui.touch.is-driving .xp-wheel{position:absolute;display:grid;place-items:center;pointer-events:auto;touch-action:none;border-radius:50%;width:clamp(112px,32vh,196px);aspect-ratio:1;left:calc(var(--sal,0px) + 16px);bottom:calc(var(--sab,0px) + 96px)}
+.xp-wheel .wheel-horn{pointer-events:auto;touch-action:none}
+.xp-wheel .wheel-horn.pressed{background:#125d79}
+.xp-ui.is-driving .xp-pedal.throttle{background:#105a49da;border-color:#59e7af}
+.xp-ui.is-driving .xp-pedal.brake{background:#792b31d9;border-color:#ff9898}
+.xp-ui.is-driving .xp-pedal.pressed{filter:brightness(1.6)}

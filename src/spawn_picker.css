@@ -1,0 +1,82 @@
+/* 城市漫游保留一键默认出生；选点是旁边独立的焦点目标，非按钮嵌套。 */
+.mm-explore-row {display:grid;grid-template-columns:minmax(0,1fr) 37%;gap:2px;align-items:center}
+.mm-explore-row .mm-item {min-width:0;gap:.55em;padding-right:4%;padding-left:9.1%}
+.mm-explore-row .mm-item-en,.mm-explore-row .mm-item i {display:none}
+.mm-spawn-entry {appearance:none;border:0;height:var(--hit);padding:0 5px;cursor:pointer;color:#83e4ff;
+  background:linear-gradient(100deg,#14354eeb,#124464f2);clip-path:polygon(7px 0,100% 0,calc(100% - 7px) 100%,0 100%);
+  font:800 clamp(12px,1.37vw,21px)/1 var(--font-cn);letter-spacing:.04em;white-space:nowrap}
+.mm-spawn-entry:is(:hover,:focus-visible) {background:var(--gold);color:#101829}
+@media(orientation:landscape) and (max-width:640px) {
+  .mm-explore-row .mm-item .ico {display:none}
+  .mm-explore-row .mm-item {padding-left:12%}
+}
+@media(orientation:portrait) {
+  .mm-spawn-entry {font-size:clamp(14px,2.1vh,21px)}
+}
+.spawn-picker {
+  --sp-gutter:clamp(9px,1.6vw,22px);--sp-rule:1px solid #a3d2ff27;
+  position:fixed;inset:0;margin:0;padding:var(--sat) var(--sar) var(--sab) var(--sal);
+  width:100%;height:100%;max-width:none;max-height:none;
+  border:0;background:#0c1828;color:#edf6ff;font:600 clamp(13px,1.2vw,17px)/1.4 var(--font-cn);
+  overflow:hidden;color-scheme:dark;touch-action:manipulation}
+.spawn-picker[open] {display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.spawn-picker::backdrop {background:#071222}
+.spawn-picker :is(header,footer) {display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:clamp(7px,1.6vh,16px) var(--sp-gutter);background:linear-gradient(110deg,#172e47,#102139)}
+.spawn-picker header {border-bottom:var(--sp-rule)}
+.spawn-picker header h2 {font-size:1.25em;letter-spacing:.07em;margin:0}
+.spawn-picker button,.spawn-picker input,.spawn-picker select {
+  font:inherit;color:inherit;background:#18344d;border:var(--sp-rule);border-radius:7px;
+  padding:.6em .85em;min-height:36px;cursor:pointer;white-space:nowrap}
+.spawn-picker button:disabled {opacity:.45;cursor:default}
+.spawn-picker button[aria-pressed=true] {border-color:#5cd7fa95;background:#073e58;color:#8de9ff}
+.spawn-picker button:active:not(:disabled) {filter:brightness(1.3)}
+.spawn-picker :is(button,input,select):focus-visible {outline:2px solid #ffcb65;outline-offset:-2px}
+@media(hover:hover) { .spawn-picker button:hover:not(:disabled) {border-color:#76d4fa} }
+.sp-core {display:grid;grid-template-columns:minmax(0,1fr) clamp(218px,29vw,350px);min-height:0}
+.sp-map {position:relative;min-height:0;overflow:hidden;background:#081625}
+.sp-map canvas {display:block;width:100%;height:100%;cursor:crosshair;position:absolute;inset:0}
+.sp-zoom {display:grid;gap:5px;position:absolute;right:var(--sp-gutter);top:var(--sp-gutter)}
+.sp-zoom button {padding:0;width:40px;height:39px;background:#142e48ef;font:700 20px/1 var(--font-ui)}
+.sp-zoom [data-sp=city] {font-size:12px}
+.sp-exits {position:absolute;display:flex;gap:4px;max-width:calc(100% - 24px);overflow:auto;bottom:10px;
+  left:50%;transform:translateX(-50%);scrollbar-width:thin;touch-action:pan-x}
+.sp-exits button {min-width:39px;padding:.45em .63em;background:#112943f5;min-height:35px}
+.sp-core aside {display:grid;grid-template-rows:auto auto minmax(0,1fr);gap:.65em;min-height:0;
+  padding:var(--sp-gutter) var(--sp-gutter) 0;border-left:var(--sp-rule);background:linear-gradient(#13283e,#0d1c2e)}
+.sp-core input {width:100%;cursor:text;user-select:text;-webkit-user-select:text;background:#091828;font-weight:500}
+.sp-core input::placeholder {color:#9eb3c9}
+.sp-filters {display:flex;gap:.36em}
+.sp-filters :is(button,select) {flex:1;min-width:0;padding:.5em .14em;text-align:center}
+.sp-filters select {flex:1.28;text-align-last:center}
+.sp-results {overflow:auto;scrollbar-width:thin;scrollbar-color:#335570 transparent;touch-action:pan-y}
+.sp-results p {margin:.7em .4em;color:#b5c8d9}
+.sp-results button {display:grid;text-align:left;width:100%;padding:.7em .55em;gap:.13em;
+  border:0;border-top:var(--sp-rule);border-radius:0;background:transparent;white-space:normal}
+.sp-results button.picked {background:#174058;box-shadow:inset 3px 0 #54d5f4;color:#9beaff}
+.sp-results span,.sp-status span {font-weight:500;font-size:.88em;color:#adc0d3}
+.sp-results .sp-more {text-align:center;color:#82ddff}
+.spawn-picker footer {border-top:var(--sp-rule)}
+.sp-status {min-width:0;display:grid;gap:2px}
+.sp-status b {font-size:1.12em;overflow-wrap:anywhere}
+.spawn-picker .sp-go {font-weight:850;font-size:1.12em;border:0;color:#191d26;
+  padding:.7em clamp(17px,3vw,48px);background:linear-gradient(110deg,#ffd678,#ffb339)}
+@media(orientation:landscape) and (max-height:490px) {
+  .spawn-picker {--sp-gutter:9px;font-size:13px}
+  .spawn-picker :is(header,footer) {padding-block:5px}
+  .spawn-picker :is(header button,input,.sp-filters button,.sp-filters select) {min-height:32px;padding-block:5px}
+  .sp-core aside {gap:6px}
+  .sp-results button {padding:.52em}
+  .sp-zoom button {height:33px;min-height:33px;width:36px}
+  .sp-exits {bottom:6px}
+}
+@media(orientation:portrait) {
+  .sp-core {grid-template-columns:100%;grid-template-rows:minmax(0,1.18fr) minmax(0,1fr)}
+  .sp-core aside {border-left:0;border-top:var(--sp-rule)}
+  .sp-results {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;column-gap:5px}
+  .sp-results button {overflow-wrap:anywhere;align-content:start}
+  .sp-results p {grid-column:1/-1}
+  .sp-exits button {padding:.35em;min-width:35px}
+  .spawn-picker header h2 {font-size:1.1em}
+  .spawn-picker :is(header button,.sp-go) {padding-inline:.7em}
+}

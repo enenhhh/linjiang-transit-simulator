@@ -1,0 +1,91 @@
+// Build single HTML first. UI uses a deterministic vector of realtime snapshots
+// from actual line geometry; operations integration separately tests the producer.
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import { chromium } from 'playwright';
+const roll = process.env.CITYPASS_SHOTS;
+if (roll) await mkdir(roll, { recursive:true });
+const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined,
+  args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] });
+try {
+  const p = await browser.newPage({ viewport: { width:844, height:390 }, deviceScaleFactor:1.25, isMobile:true, hasTouch:true, offline:true });
+  p.setDefaultTimeout(120000);
+  const errors = [], remote = [];
+  p.on('pageerror', e => errors.push(e.message));
+  p.on('request', r => { if (/^https?:/.test(r.url())) remote.push(r.url()); });
+  const url = process.env.BUSSIM_HTML ? pathToFileURL(process.env.BUSSIM_HTML) : new URL('../dist_single/index.html', import.meta.url);
+  url.search = 'debug';
+  await p.goto(url.href);
+  await p.waitForFunction(() => window.__bussim?.city && document.querySelector('.mm-quick'));
+  const fx = await p.evaluate(async () => {
+    const app = window.__bussim;
+    app.garage.stop();
+    Object.assign(app.settings, {quality:'low',resolution:.65,shadows:false,reflections:'off',clouds:false, timeMode:'fixed', timeOfDay:10});
+    app.ui.closeMenu();
+    await app.startExplore();
+    app.renderer.setAnimationLoop(null);
+    const G = app.explore, { city, phone } = G, line = city.lines.find(l => l.name === '1路');
+    const geo = city.routeGeometry(line), back = city.routeGeometry(line, true);
+    const st = city.stops[geo.stopAt[3].stopId];
+    const dest = city.stops[geo.stopAt[8].stopId];
+    const b = (id, fleetId, i, rev = false) => {
+      const route = rev ? back : geo, slot = route.stopAt[i];
+      const point = route.points.find(p => p.s >= slot.s - 35) || route.points.at(-1);
+      return { id, fleetId, lineId:line.id, s: Math.max(0, slot.s - 35), x:point.x,z:point.z,nextStopId:slot.stopId,
+        stopIdx:i, v:7, state:'drive', inService:true, rev };
+    };
+    phone.opts.getLocation = () => ({x:st.x,z:st.z,h:st.h});
+    phone.opts.getBusClock = () => 36000 + 60;
+    phone.opts.getBusTimetable = () => [21600, 36000, 36300, 36900, 75600];
+    phone.opts.getBuses = () => [b(1,'1001',2), b(2,'1002',0), {...b(3,'9911',2),inService:false}, b(4,'1004',1,true)];
+    phone.openTab('lines');
+    return {lineId:line.id, origin:st.name, originId:st.id,dest:dest.name,destId:dest.id};
+  });
+  const tap = (sel) => p.locator(sel).tap();
+  const shot = (name) => roll && p.screenshot({path:roll+'/'+name+'.png',animations:'disabled'});
+  await tap('[data-line-id="'+fx.lineId+'"]');
+  assert.match(await p.locator('.tp-waiting-at').innerText(), new RegExp(fx.origin));
+  assert.match(await p.locator('.tp-arrival-grid').innerText(), /1001[\s\S]*1002/);
+  assert(!/9911|1004/.test(await p.locator('.tp-live-vehicles').innerText()), 'deadhead and opposite direction excluded');
+  await shot('01-live-landscape');
+  await tap('[data-vehicle-list] > summary');
+  assert.equal(await p.locator('.tp-vehicle-row').count(),2);
+  await tap('.tp-vehicle-row:first-child');
+  await p.waitForFunction(() => window.__bussim.explore.phone._vehicleMapId === 1 && document.querySelector('.tp-page-map.is-active'));
+  await tap('[data-tab="lines"]');
+  await tap('[data-act="ring-dir"]');
+  await p.waitForFunction(() => window.__bussim.explore.phone._ringRev);
+  assert(!/1001|1002/.test(await p.locator('.tp-live-vehicles').innerText()));
+  await tap('[data-act="ring-dir"]');
+  await tap('[data-timetable] > summary');
+  assert.equal(await p.locator('.tp-hour-group time.is-next').textContent(),'10:05');
+  assert(await p.locator('[data-timetable]').evaluate(e => e.open));
+  await p.locator('.tp-timetable').scrollIntoViewIfNeeded();
+  await shot('02-timetable-landscape');
+  await tap('[data-tab="nav"]');
+  await p.locator('[data-origin]').fill(fx.origin);
+  await tap('[data-suggest-stop="'+fx.originId+'"]');
+  await p.locator('[data-dest]').fill(fx.dest);
+  await tap('[data-suggest-stop="'+fx.destId+'"]');
+  assert(!await p.locator('.tp-preview').isVisible());
+  await shot('03-nav-schemes');
+  await tap('[data-act="preview-map"]');
+  assert(await p.locator('.tp-preview').isVisible());
+  assert(await p.locator('.tp-option').count() > 0);
+  await p.waitForFunction(() => window.__bussim.explore.phone._previewView?._view);
+  await shot('03-nav-landscape');
+  await tap('[data-act="preview-plans"]');
+  await tap('[data-sort="transfer"]');
+  assert.equal(await p.locator('[data-sort="transfer"]').getAttribute('aria-pressed'),'true');
+  await tap('[data-act="swap-trip"]');
+  assert(await p.locator('[data-origin]').inputValue().then(s => s.includes(fx.dest)));
+  assert(await p.locator('[data-dest]').inputValue().then(s => s.includes(fx.origin)));
+  await p.setViewportSize({width:1140,height:690});
+  await p.waitForFunction(()=>{const c=document.querySelector('.tp-preview-canvas');return c.clientWidth && c.width===Math.round(c.clientWidth*devicePixelRatio);});
+  await p.locator('.tp-plan-card').scrollIntoViewIfNeeded();
+  await shot('04-nav-itinerary');
+  assert.deepEqual(errors, []);
+  assert.deepEqual(remote, []);
+  console.log('CityPass offline touch: line detail and schedule, maps from real geometry, selectable direction and origin, live vehicle filtering, ordering and swap, layout photo set.');
+} finally { await browser.close(); }

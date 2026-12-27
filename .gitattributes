@@ -1,0 +1,9 @@
+# 统一换行符：所有文本文件入库和检出都用 LF（修复轮 2 · S35）
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.wav binary
+*.woff2 binary
+*.mp3 binary
+*.webp binary
+*.woff binary

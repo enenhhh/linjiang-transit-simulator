@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {roadTurnTarget as v, bendAngle, surfaceGrip,pathCurvature} from '../src/turn_reference.js';
+const S=Math.PI/2, normal=(t,p=.5,w=1,limit=18)=>v(t,S,.018,p,w,2,limit)*3.6;
+assert(Math.abs(normal('right')-17.5)<1e-8);assert(Math.abs(normal('left')-22.5)<1e-8);
+assert(normal('right',1)>normal('right',0));assert(normal('left',.5,.75)<normal('left'));
+assert(v('right',.62,.012,.5,1,2,18)*3.6>23);assert(v('right',1.9,.22,.8,1,2,18)*3.6<15);
+assert.equal(normal('right',1,1,2.5),9);assert.equal(v('left',S,.12,.5,0,2,18),0);
+assert.equal(v('straight',0,0,.5,1,2,18),null);assert.equal(surfaceGrip('rain',1),.75);
+assert.equal(surfaceGrip('clear',.5),.5);assert.equal(surfaceGrip('clear',0),0);
+const e={dir:{x:1,z:0}},w={dir:{x:0,z:1}};assert(Math.abs(bendAngle(e,1,w,1)-S)<.0001);
+assert.equal(pathCurvature([{x:0,z:0},{x:0,z:15},{x:0,z:30}],0,0),0);
+console.log('OK: dry references, shallow widening, types, driver variety, grip, tight bends, zero grip and legal limit');

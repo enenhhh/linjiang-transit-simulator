@@ -1,0 +1,15 @@
+node_modules/
+dist/
+dist_single/
+coverage/
+test-results/
+playwright-report/
+tests/artifacts/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+*.pem
+*.p12
+*.key

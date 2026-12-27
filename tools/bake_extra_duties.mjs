@@ -1,0 +1,12 @@
+import {buildCity} from '../src/city.js';
+import {BusDepotOperations} from '../src/bus_depot_ops.js';
+import {DEPOT_ROADS} from '../src/baked/depot_roads.js';
+import {siteStamp} from '../src/bus_depot_roads.js';
+import * as V from '../src/vehicles.js';
+import fs from 'node:fs';
+const c=buildCity(),sites=c.busDepots.map(siteStamp),courses={};
+console.log('same sites',JSON.stringify(sites)===JSON.stringify(DEPOT_ROADS.sites));
+c.recordDutyRoad=(key,row)=>{courses[key]=row;console.log(Object.keys(courses).length,key,row.length)};
+console.time('ops');const ops=new BusDepotOperations(c,c.busDepots,V,4);console.timeEnd('ops');
+console.log(ops.roster.length);
+fs.writeFileSync('src/baked/duty_supplement.js','export const EXTRA_DUTIES='+JSON.stringify({sites,courses})+';\n');

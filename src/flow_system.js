@@ -1,0 +1,227 @@
+import { FlowEvents } from './flow_events.js';
+// A trip ledger survives camera changes. Quantities travel with an OD cohort;
+// passenger meshes, a timetable visit and a rendered vehicle are not three passengers.
+import {createFlowNetwork,buildFlowNetworkDataSteps,hydrateFlowNetwork} from './flow_network.js';
+import {createFlowDemand,buildFlowCatchmentsSteps} from './flow_demand.js';
+import {pickFlowPath} from './flow_choice.js';
+const DAY=86400, instances=new WeakMap();
+let workerFactory;
+export function installFlowWorker(factory){workerFactory=factory;}
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const sum=(m,k,d)=>{const n=(m.get(k)||0)+d;if(n)m.set(k,n);else m.delete(k);};
+const lower=(a,v)=>{let l=0,h=a.length;while(l<h){const m=(l+h)>>>1;if(a[m]<v)l=m+1;else h=m;}return l;};
+const secDay=t=>Math.floor(t/DAY), hour=t=>Math.floor((t%DAY+DAY)%DAY/3600);
+class Heap {
+ constructor(){this.a=[];this.next=0;}
+ push(t,tag,d){if(!Number.isFinite(t))return;const e={t,tag,d,n:this.next++},a=this.a;let i=a.length;a.push(e);while(i){const j=(i-1)>>1;if(!this.less(e,a[j]))break;a[i]=a[j];i=j;}a[i]=e;}
+ less(a,b){return a.t<b.t || (a.t===b.t&&a.n<b.n);}
+ pop(){const a=this.a,x=a[0],v=a.pop();if(a.length){let i=0;while(2*i+1<a.length){let j=i*2+1;if(j+1<a.length&&this.less(a[j+1],a[j]))j++;if(!this.less(a[j],v))break;a[i]=a[j];i=j;}a[i]=v;}return x;}
+}
+const emptyDay=()=>({boardings:0,waitSum:0,denied:0,deniedEvents:0,alighted:0,tripStarts:0,board:new Map(),stops:new Map(),dirs:new Map(),hours:new Array(24).fill(0),transfers:new Map(),completedTransfers:new Map(),ops:new Map()});
+const emptyLive=()=>({generated:0,planning:0,walking:0,waiting:0,bus:0,metro:0,completed:0,abandoned:0,reroutes:0,visits:0,extraDwellSec:0,physicalStops:0,physicalDwellSec:0});
+const normStop=(s,mode='bus')=>s==null?null:typeof s==='string'&&s.includes(':')?s:mode+':'+s;
+export class CityFlow {
+ constructor(city,opts={}){this.city=city;this.opts=opts;this.net=opts.net||null;this.demand=opts.demand||null;this.ready=false;this.physicalMetro=false;this.now=null;this.target=null;this.q=new Map();this.queueCounts=new Map();this.byStop=new Map();this.runs=new Map();this.heap=new Heap();this.live=emptyLive();this.daily=emptyDay();this.day=null;this.pending=new Map();this.fallback=[];this.walkingId=0;this.serial=0;this.batch=[];this.clockHint=null;this.workSeq=0;this.statsCache=null;this.aggregateLine=new Map();this.lastVisits=new Map();this.abandonReasons={access:0,noRoute:0,replanNoRoute:0,patience:0,withdrawal:0};this.planPerf={batches:0,routes:0,workerErrors:0,fallback:0,lateRoutes:0};}
+ // Precompile the 100k existing lots after the menu appears; coalesce overlapping
+ // requests and yield between batches rather than stall a driving frame.
+ prepare(){if(this.ready)return Promise.resolve(this);if(this.preparing)return this.preparing;
+  const breathe=()=>new Promise(r=>setTimeout(r,0));
+  const run=async(g)=>{let v;do{const deadline=performance.now()+4;do{v=g.next();}while(!v.done&&performance.now()<deadline);if(!v.done)await breathe();}while(!v.done);return v.value;};
+  return this.preparing=(async()=>{await breathe();if(!this.net)this.net=hydrateFlowNetwork(await run(buildFlowNetworkDataSteps(this.city)));
+   if(!this.demand){const catchments=this.opts.catchments??await run(buildFlowCatchmentsSteps(this.city,this.net));this.demand=createFlowDemand(this.city,this.net,{...this.opts,catchments});}
+   this._init();return this;})().finally(()=>{this.preparing=null;});
+ }
+ _init(){if(this.ready)return;this.net??=createFlowNetwork(this.city);this.demand??=createFlowDemand(this.city,this.net,this.opts);this.ready=true;
+  this.busLines=new Map();for(const s of this.net.services){const k=this._lineKey(s);if(!this.busLines.has(k))this.busLines.set(k,s.name||String(s.line));}
+  if(!this.opts.sync&&workerFactory&&typeof Worker!=='undefined'){try{const w=workerFactory(this.city,this.net);if(w){this.worker=w;w.onmessage=e=>{if(e.data.error){this._loseWorker();return;}const a=e.data.results;if(!a)return;for(const [id,path] of a){const p=this.pending.get(id);if(p){this.pending.delete(id);this._accept(p,path);}}this._wake();};w.onerror=()=>this._loseWorker();}}catch{this._loseWorker();}}
+ }
+  setEventDay(eventDay = 'auto') {
+    if ((this.opts.eventDay ?? 'auto') !== eventDay) {
+      this.opts.eventDay = eventDay;
+      if (this.demand?.catchments) {
+        this.demand = createFlowDemand(this.city, this.net, {
+          ...this.opts,
+          catchments: this.demand.catchments,
+        });
+      }
+    }
+  }
+ setDemandScale(value){if(!Number.isFinite(Number(value)))return;const scale=clamp(Number(value),0,3);if((this.opts.scale??1)===scale)return;this.opts.scale=scale;if(this.demand?.catchments)this.demand=createFlowDemand(this.city,this.net,{...this.opts,catchments:this.demand.catchments});}
+ // A slow worker must not cause commuters to miss buses in the simulated past.
+ // Hold the logical event queue at the request epoch; leave rendering/loading free.
+ _wake(){if(this.wakeQueued||this.opts.sync||this.pending.size||this.now==null||this.target<=this.now)return;
+  this.wakeQueued=true;setTimeout(()=>{this.wakeQueued=false;this.pump();this._wake();},0);}
+ _loseWorker(){this.worker?.terminate();this.worker=null;this.planPerf.workerErrors++;for(const [id] of this.pending)this.fallback.push(id);}
+ _lineKey(s){return s.mode+':'+s.line;}
+ _queueKey(stop,svc){return stop+'!'+svc;}
+ _schedule(t,tag,d){this.heap.push(t,tag,d);}
+ _start(t){this._init();this.sampledSince=t;this.now=t;this.target=t;this.day=secDay(t);this.nextDemand=t;
+   for(const s of this.net.services){if(!s.departures?.length||!s.stops?.length)continue;
+    const dur=s.arrivals?.at(-1)||0;for(let day=secDay(t)-1;day<=secDay(t);day++){const base=day*DAY,ds=s.departures;
+      for(let i=lower(ds,t-base-dur-1);i<ds.length&&ds[i]+base<t;i++){const dep=base+ds[i];const ix=lower(s.arrivals,t-dep);if(ix<s.stops.length)this._startService(s,dep,ix,dep+s.arrivals[ix]);}}
+    this._nextDeparture(s,t);
+   }
+   if(this.demand.dayKind && this.opts.dailyTrips!==0){this.events=new FlowEvents(this.demand);this.events.sample(this.demand,t);
+     // 从白天中途进入时，恢复刚开始步行去站台的一批出行。只在首次启动取样一次。
+     // 仅使用当天已生成的真实起讫点，不在首站或车厢中直接填充乘客。
+     if(this.demand.catchments && t%DAY>=6*3600 && t%DAY<23.5*3600){
+       this.demand.step(t-240,t,o=>this.add({...o,initialWalk:t-o.departSec}));
+       this._flush();
+     }
+   }
+ }
+ _nextDeparture(s,t){let best=Infinity;const d=secDay(t);for(let j=d-1;j<=d+1;j++){const base=DAY*j,i=lower(s.departures,t-base);if(i<s.departures.length)best=Math.min(best,base+s.departures[i]);}if(Number.isFinite(best))this._schedule(best,'departure',s);}
+ bindBusOps(ops){if(!ops?.byKey||this.busOps===ops)return;this.busOps=ops;for(const r of this.runs.values())if(!r.physical&&r.mode==='bus'&&r.departure!=null){const v=this._fleet(this.net.serviceById.get(r.service),r.departure);if(v){r.cap=v.maxPassengers;r.seats=v.seats;r.fleetId=v.fleetId;}}}
+ _fleet(s,departure){const ops=this.busOps;if(!ops||s?.mode!=='bus')return null;const p=ops.byKey.get(+s.line*2+Number(s.dir<0));if(!p)return null;
+  for(let j=secDay(departure);j>=secDay(departure)-1;j--){const t=departure-j*DAY,i=lower(p.table,t);if(p.table[i]!==t)continue;
+   const b=p.blocks[i],v=ops.overrides?.get(p.key+':'+(j*p.table.length+i))||b?.plan?.assignment?.[b.index];const spec=v&&ops.factory?.BUS_TYPES?.[v.typeKey];if(spec)return{maxPassengers:spec.maxPassengers,seats:spec.seats,fleetId:v.fleetId};}return null;}
+ _startService(s,dep,ix,t){if(s.mode==='metro'&&this.physicalMetro)return;const id=s.id+'@'+dep;
+  if(this.runs.has(id))return;const v=this._fleet(s,dep);const r=this._run(id,s,{capacity:v?.maxPassengers,seats:v?.seats});r.fleetId=v?.fleetId;r.departure=dep;r.index=ix-1;this._schedule(t,'remote',{r,ix,gen:r.gen});}
+ _run(id,s,o){let r=this.runs.get(id);if(!r){r={id,service:s.id,line:s.line,name:s.name,mode:s.mode,dir:s.dir,cap:o.capacity||s.capacity||(s.mode==='metro'?1000:72),seats:o.seats??s.seats??(s.mode==='metro'?250:25),load:0,loads:new Map(),index:-1,gen:0,seen:new Map(),physical:false};this.runs.set(id,r);}return r;}
+ _byNow(t){let a=Number(t);if(!Number.isFinite(a))return this.now??0;if(this.now!=null&&a>=0&&a<DAY){let b=Math.floor(this.now/DAY)*DAY+a;if(b<this.now-DAY/2)b+=DAY;else if(b>this.now+DAY/2)b-=DAY;a=b;}return a;}
+ syncClock(t,dt=0){if(!Number.isFinite(t))return this.now??0;const v=this._byNow(t);if(this.clockHint==null||Math.abs(v-this.clockHint)>0.0001){this.clockHint=v;this.advanceTo(Math.max(this.target??v,v));}else if(dt>0)this.advanceTo((this.target??v)+dt);return this.now;}
+ advanceTo(raw){if(!Number.isFinite(raw))return this.now;const t=this._byNow(raw);if(this.now==null)this._start(t);this.target=Math.max(this.target,t);if(!this.opts.sync)this.pump();else this._drain(this.target,Infinity);return this.now;}
+ pump(budget=this.opts.frameBudget??1.7){if(this.now==null)return;const deadline=performance.now()+budget;this._drain(this.target,deadline);this._fallback(deadline);}
+ _drain(to,deadline){
+  let iterations=0;while(this.now<=to){
+   if(!this.opts.sync&&this.pending.size){this._flush();break;}
+   if((iterations++&7)===0&&performance.now()>deadline)break;
+   const e=this.heap.a[0], next=Math.min(this.nextDemand,e?.t??Infinity);
+   if(next>to){
+    this.now=to;
+    if(secDay(to)!==this.day){this.day=secDay(to);this.daily=emptyDay();}
+    break;
+   }this.now=Math.max(this.now,next);
+   const day=secDay(this.now);if(day!==this.day){this.day=day;this.daily=emptyDay();}
+   if(this.nextDemand<=next){const end=this.nextDemand;this.nextDemand=end+15;
+    if(this.lastDemand!=null)this.demand.step(this.lastDemand,end,g=>this.add(g));if(this.lastDemand!=null)this.events?.sample(this.demand,end);this.lastDemand=end;this._flush();continue;}
+   this.heap.pop();switch(e.tag){
+    case 'departure':this._startService(e.d,e.t,0,e.t);this._nextDeparture(e.d,e.t+0.01);break;
+    case 'remote':this._remote(e.d);break;
+    case 'walk':this._arriveWalk(e.d);break;
+    case 'egress':this.live.walking-=e.d.n;this.live.completed+=e.d.n;e.d.state='done';break;
+    case 'expire':if(e.d.g.state==='wait'&&e.d.g.n>0&&e.d.g.token===e.d.token)this._expire(e.d.g);break;
+   }
+  }
+ }
+ _remote({r,ix,gen}){if(r.gen!==gen||r.physical||!this.runs.has(r.id))return;const s=this.net.serviceById.get(r.service);if(!s)return;
+   if(!this.q.has(this._queueKey(s.stops[ix],s.id))&&!r.load){r.index=ix;const b=this._opsBucket(s);b.calls++;b.capSum+=r.cap;this.live.visits++;
+  const k=this._queueKey(s.stops[ix],s.id),prev=this.lastVisits.get(k);if(prev!=null&&this.now>prev){b.headSec+=this.now-prev;b.headSamples++;}this.lastVisits.set(k,this.now);}
+   else {this._exchange(r,s,{stop:s.stops[ix],stopIndex:ix,now:this.now,terminal:ix===s.stops.length-1},false);}
+   if(ix+1<s.stops.length){const base=Math.max(6,s.travelSec?.[ix]??(s.arrivals[ix+1]-s.arrivals[ix]));const extra=Math.max(0,(r.lastDwell||0)-(s.mode==='metro'?22:10))*(this.opts.timeScale??4);
+    r.lastDwell=0;this._schedule(this.now+base+extra,'remote',{r,ix:ix+1,gen});}
+   else{this._retire(r,s.stops[ix]);}
+ }
+ add(o){const n=Math.floor(o.count);if(n<=0||!Number.isFinite(n))return;
+  const g={id:++this.serial,n,from:o.from,to:o.to,at:o.from,born:o.departSec??this.now,plannedAt:this.now,purpose:o.purpose,profile:o.profile||{},orig:o.originZone??o.from,dest:o.destinationZone??o.to,attempt:0,legs:null,leg:0,token:0,deniedDay:-Infinity};
+  this.live.generated+=n;this.daily.tripStarts+=n;
+  g.initialWalk=o.initialWalk||0;g.access=o.accessM||0;g.egress=o.egressM||0;g.accessChoices=o.accessChoices;g.egressChoices=o.egressChoices;
+  if(o.direct){this.live.planning+=n;this._accept(g,{from:g.from,to:g.to,access:0,egress:15,legs:[o.direct]});}
+  else this._request(g);}
+ _job(g){return {initialWalk:g.initialWalk||0,from:g.at,to:g.to,profile:g.profile,access:g.access,egress:g.egress,accessChoices:g.accessChoices,egressChoices:g.egressChoices};}
+ _request(g,avoid){g.state='plan';this.live.planning+=g.n;g.plannedAt=this.now;this.planPerf.routes++;
+  if(this.opts.sync){this._accept(g,pickFlowPath(this.net,this._job(g),this.now,this._crowd(),avoid));return;}
+  const id=++this.workSeq;g.avoid=avoid;this.pending.set(id,g);if(this.worker)this.batch.push([id,this._job(g),avoid]);else this.fallback.push(id);}
+ _crowd(){if(this.crowdAt!=null&&this.now-this.crowdAt<30)return this.crowd;const c={};for(const [k,a] of this.aggregateLine)c[k]=a;this.crowdAt=this.now;return this.crowd=c;}
+ _flush(){if(this.worker&&this.batch.length){const jobs=this.batch.splice(0);try{this.worker.postMessage({jobs,now:this.now,crowding:this._crowd()});this.planPerf.batches++;}catch{this._loseWorker();}}}
+ _fallback(until){if(this.worker){this._flush();return;}let n=0;while(n<this.fallback.length&&performance.now()<until){const id=this.fallback[n++],g=this.pending.get(id);if(!g)continue;this.pending.delete(id);this.planPerf.fallback++;this._accept(g,pickFlowPath(this.net,this._job(g),this.now,this._crowd(),g.avoid));}if(n)this.fallback.splice(0,n);}
+ _accept(g,result){this.live.planning-=g.n;const legs=result?.legs;
+  g.accessChoices=null;g.egressChoices=null;
+  if(result?.walkOnly){g.state='walk';this.live.walking+=g.n;this._schedule(Math.max(this.now,g.born)+Math.max(0,(result.access+result.egress)/1.3-(g.initialWalk||0)),'egress',g);return;}
+  if(!legs?.length){this.abandonReasons[result?.why==='access'?'access':g.attempt?'replanNoRoute':'noRoute']+=g.n;g.state='abandon';this.live.abandoned+=g.n;return;}
+  g.at=result.from;g.to=result.to;g.access=result.access;g.egress=result.egress;
+  if(this.now-g.plannedAt>30)this.planPerf.lateRoutes+=g.n;
+  g.legs=legs;g.leg=0;this._walk(g);}
+ _walk(g){const leg=g.legs[g.leg];g.state='walk';g.at=leg.from;this.live.walking+=g.n;
+  this._schedule(Math.max(this.now,g.born)+Math.max(0,(leg.walkSec||0)+(g.access||0)/1.3-(g.initialWalk||0)),'walk',g);g.initialWalk=0;g.access=0;}
+ _arriveWalk(g){this.live.walking-=g.n;const l=g.legs[g.leg];g.state='wait';g.since=this.now;g.token++;g.key=this._queueKey(l.from,l.service);
+  let q=this.q.get(g.key);if(!q)this.q.set(g.key,q=new Set());q.add(g);sum(this.queueCounts,g.key,g.n);sum(this.byStop,l.from,g.n);this.live.waiting+=g.n;
+  this._schedule(this.now+(g.profile.maxWaitSec||1800),'expire',{g,token:g.token});}
+ _dequeue(g,n){sum(this.queueCounts,g.key,-n);sum(this.byStop,g.at,-n);this.live.waiting-=n;
+  if(n===g.n){const q=this.q.get(g.key);q?.delete(g);if(q&&!q.size)this.q.delete(g.key);g.token++;}}
+ _expire(g){this._dequeue(g,g.n);if(g.at===g.to){g.state='done';this.live.completed+=g.n;return;}
+  if(g.attempt++<1){this.live.reroutes+=g.n;this._request(g,g.legs[g.leg].service);this._flush();}else{this.abandonReasons.patience+=g.n;g.state='abandon';this.live.abandoned+=g.n;}}
+ waiting(stop,svc){const k=normStop(stop);return !svc?(this.byStop.get(k)||0):(this.queueCounts.get(this._queueKey(k,svc))||0);}
+ waitingByLine(stop,line){return this.waiting(stop,'bus:'+line+':1')+this.waiting(stop,'bus:'+line+':-1');}
+ _service(o){if(!this.net)return;return this.net.serviceById.get(o.service??(o.mode==='metro'?'metro:'+o.line+':'+(o.dir===-1?-1:1)+':'+(o.express?'express':'local'):'bus:'+o.line+':'+(o.dir===-1?-1:1)));}
+ _view(r){if(!r)return {vehicle:null,onboard:0,seated:0,standing:0,destinations:[]};return {vehicle:r.id,onboard:r.load,seated:Math.min(r.seats,r.load),standing:Math.max(0,r.load-r.seats),destinations:[...r.loads].map(([stop,a])=>({stop,count:a.reduce((s,g)=>s+g.n,0)}))};}
+ claimVehicle(o){if(this.now==null&&Number.isFinite(o.now))this.advanceTo(o.now);else this._init();const s=this._service(o);if(!s||o.vehicle==null)return this._view();const r=this._run(String(o.vehicle),s,o);if(r.service!==s.id){const former=this.net.serviceById.get(r.service);const at=normStop(o.stop,s.mode)||former?.stops[Math.max(0,r.index)]||s.stops[0];for(const a of r.loads.values())for(const g of a){this.live[r.mode]-=g.n;this._rerouteFrom(g,at);}r.load=0;r.loads.clear();Object.assign(r,{service:s.id,line:s.line,name:s.name,mode:s.mode,dir:s.dir,index:-1});}if(!r.physical){r.physical=true;r.gen++;}if(Number.isFinite(o.capacity))r.cap=o.capacity;if(Number.isFinite(o.seats))r.seats=o.seats;
+  if(r.index<0 && Number.isInteger(o.stopIndex)&&o.stopIndex>0)r.index=Math.min(s.stops.length-1,o.stopIndex-1);if(o.departure!=null)r.departure=o.departure;return this._view(r);}
+ stopCall(o){if(this.now==null)this.advanceTo(o.now??0);const s=this._service(o);if(!s||o.vehicle==null)return {...this._view(),boarded:0,alighted:0,denied:0,waiting:0,dwell:0};
+  this.claimVehicle(o);const r=this.runs.get(String(o.vehicle));const e=o.eventId==null?null:String(o.eventId)+'/'+(o.phase||'both');
+  if(e&&r.seen.has(e))return {...this._view(r),boarded:0,alighted:0,denied:0,dwell:0,waiting:this.waiting(o.stop,s.id),duplicate:true};
+  if(e){r.seen.set(e,true);if(r.seen.size>96)r.seen.delete(r.seen.keys().next().value);}return this._exchange(r,s,o,true);}
+ _exchange(r,s,o,view){const stop=normStop(o.stop,s.mode);const ix=o.stopIndex??s.stops.indexOf(stop);r.index=ix;
+  const boardOk=o.boardAllowed!==false&&o.phase!=='alight'&&!o.terminal,alightOk=o.alightAllowed!==false&&o.phase!=='board';let a=0,b=0,d=0;
+  if(alightOk){const targets=o.terminal?[...r.loads.keys()]:[...r.loads.keys()].filter(id=>id===stop || (ix>=0 && r.loads.get(id).every(g=>g.legs[g.leg].alightIndex<ix)));let limit=o.alightLimit??Infinity;
+   for(const id of targets){const ls=r.loads.get(id);if(!ls)continue;
+    while(ls.length&&limit>0){let g=ls[0];const n=Math.min(limit,g.n);if(n===g.n)ls.shift();else{g.n-=n;g={...g,n};}limit-=n;a+=n;r.load-=n;this.live[s.mode]-=n;g.lastMode=s.mode;
+     if(id!==stop){this._rerouteFrom(g,stop);}else if(++g.leg<g.legs.length){sum(this.daily.transfers,s.mode+'→'+(this.net.serviceById.get(g.legs[g.leg].service)?.mode??'?'),n);this._walk(g);}
+     else {g.state='walk';this.live.walking+=n;this._schedule(this.now+(g.egress||0)/1.3+(g.legs.at(-1)?.egressSec||0),'egress',g);}
+    }if(!ls.length)r.loads.delete(id);}}
+  const key=this._queueKey(stop,s.id),q=this.q.get(key),usable=Math.max(0,r.cap-(o.reserved||0)),alimit=o.boardLimit??Infinity;
+  if(boardOk&&q){for(const g of q){const l=g.legs[g.leg];if(l.boardIndex!=null&&ix>=0&&l.boardIndex!==ix)continue;
+    const n=Math.min(g.n,usable-r.load,alimit-b);if(n<=0)break;
+    this._dequeue(g,n);let rider=g;if(n<g.n){g.n-=n;rider={...g,n};}
+    if(rider.lastMode)sum(this.daily.completedTransfers,rider.lastMode+'→'+s.mode,n);rider.lastMode=null;rider.state='on';let ls=r.loads.get(l.to);if(!ls)r.loads.set(l.to,ls=[]);ls.push(rider);r.load+=n;this.live[s.mode]+=n;b+=n;
+    this.daily.waitSum+=Math.max(0,this.now-g.since)*n;}
+   if(o.countDenied!==false && r.load>=usable){for(const g of q){if(g.legs[g.leg].boardIndex!=null&&ix>=0&&g.legs[g.leg].boardIndex!==ix)continue;
+     this.daily.deniedEvents+=g.n;if(g.deniedDay!==this.day){g.deniedDay=this.day;d+=g.n;}}}}
+  const base=s.mode==='metro'?20:5,doors=Math.max(1,o.doors|| (s.mode==='metro'?18:2)),dwell=base+(s.mode==='metro'?1.35:1.6)*Math.max(a/doors,b/Math.max(1,doors-(s.mode==='bus'?1:0)))+Math.min(6,Math.max(0,r.load/Math.max(1,r.cap)-.8)*20);
+  r.lastDwell=dwell;const newVisit=!o.continuation&&(!view||!o.visitId||r.visitId!==o.visitId);
+  const bucket=this._opsBucket(s);
+  if(newVisit){this.live.visits++;r.visitId=o.visitId;bucket.calls++;bucket.paxSum+=r.load;bucket.capSum+=r.cap;
+   bucket.peakLoad=Math.max(bucket.peakLoad,r.load/Math.max(1,r.cap));const prev=this.lastVisits.get(key);
+   if(prev!=null&&this.now>prev){const head=this.now-prev;bucket.headSec+=head;bucket.headSamples++;}this.lastVisits.set(key,this.now);}
+  // 同一站的逐人交换只更新初次登记的样本，不增加停站次数。
+  // 保留每个比例的计数，让下客也能撤回暂时的峰值。
+  if (view && o.visitId && !o.continuation) {
+    if (newVisit) r.sample={bucket,load:r.load,day:this.day};
+    const sample=r.sample;
+    if (sample && sample.day===this.day) {
+      const stats=sample.bucket, cap=Math.max(1,r.cap);
+      const counts=this._loadCounts??=new WeakMap();
+      let hist=counts.get(stats);
+      if (!hist) {hist=new Map(); counts.set(stats,hist);}
+      if (!newVisit) {
+        sum(hist,sample.load/cap,-1);
+        stats.paxSum+=r.load-sample.load;
+        sample.load=r.load;
+      }
+      sum(hist,r.load/cap,1);
+      stats.peakLoad=Math.max(...hist.keys());
+    }
+  }
+  if(!view){this.live.extraDwellSec+=dwell-base;bucket.remoteDwellSec+=dwell;}bucket.denied+=d;
+  if(a||b){this.daily.boardings+=b;this.daily.alighted+=a;const k=this._lineKey(s);sum(this.daily.board,k,b);sum(this.daily.stops,stop,b);sum(this.daily.dirs,[k,s.dir,hour(this.now)].join('/'),b);this.daily.hours[hour(this.now)]+=b;this.aggregateLine.set(s.id,.9*(this.aggregateLine.get(s.id)||0)+.1*r.load/Math.max(1,r.cap));}
+  this.daily.denied+=d;return view?{...this._view(r),boarded:b,alighted:a,denied:d,waiting:this.waiting(stop,s.id),dwell}:null;}
+ _opsBucket(s){const k=this._lineKey(s)+'/'+s.dir+'/'+hour(this.now);let b=this.daily.ops.get(k);
+  if(!b)this.daily.ops.set(k,b={calls:0,paxSum:0,capSum:0,peakLoad:0,denied:0,headSec:0,headSamples:0,remoteDwellSec:0,physicalDwellSec:0,physicalStops:0});return b;}
+ recordDwell(o){const r=this.runs.get(String(o.vehicle)),s=this.net?.serviceById.get(o.service??r?.service);
+  if(!r||!s||!o.visitId||!Number.isFinite(o.seconds)||o.seconds<0||r.lastDwellVisit===o.visitId)return false;
+  r.lastDwellVisit=o.visitId;const b=this._opsBucket(s);b.physicalDwellSec+=o.seconds;b.physicalStops++;this.live.physicalStops++;this.live.physicalDwellSec+=o.seconds;
+  this.live.extraDwellSec+=Math.max(0,o.seconds-(o.base??(s.mode==='metro'?20:5)));return true;}
+ _rerouteFrom(g,stop){g.at=stop;g.attempt++;if(g.at===g.to){this.live.completed+=g.n;g.state='done';}else if(g.attempt<=2){this.live.reroutes+=g.n;this._request(g);}else{this.abandonReasons.withdrawal+=g.n;g.state='abandon';this.live.abandoned+=g.n;}}
+ _retire(r,stop){for(const a of r.loads.values())for(const g of a){this.live[r.mode]-=g.n;this._rerouteFrom(g,stop);}r.loads.clear();r.load=0;r.gen++;this.runs.delete(r.id);}
+ withdraw(vehicle,stop,now){const r=this.runs.get(String(vehicle));if(r)this._retire(r,normStop(stop,r.mode)??this.net.serviceById.get(r.service)?.stops[Math.max(0,r.index)]);this._flush();}
+ releaseVehicle(o){const r=this.runs.get(String(o.vehicle));if(!r)return;const s=this.net.serviceById.get(r.service),ix=clamp(o.resumeHere&&Number.isInteger(o.nextStopIndex)?o.nextStopIndex:Math.max(r.index+1,Number.isInteger(o.nextStopIndex)?o.nextStopIndex:0),0,s.stops.length);
+  if(o.terminated||ix>=s.stops.length){this.withdraw(r.id,o.stop??s.stops[Math.max(0,r.index)],o.now);return;}
+  r.physical=false;r.gen++;this._schedule(Math.max(ix===0?r.departure??0:0,Math.max(this.now,this._byNow(o.now??this.now))+(o.resumeHere?1:Math.max(1,s.travelSec[Math.max(0,ix-1)]||1))),'remote',{r,ix,gen:r.gen});}
+ setPhysicalMetro(on){if(this.physicalMetro===!!on)return;this.physicalMetro=!!on;if(on){for(const r of [...this.runs.values()])if(r.mode==='metro'&&!r.physical)this.withdraw(r.id,null,this.now);}}
+ snapshot(){const d=this.daily,l=this.live,stops=this.net?.stops||[],modeNames=this.busLines||new Map();const vehicles=[],lines=new Map();let n=0,cap=0;
+  for(const [k,name] of modeNames)lines.set(k,{id:k,name,boardings:d.board.get(k)||0,onboard:0,capacity:0});
+  for(const r of this.runs.values()){const k=r.mode+':'+r.line,v={id:r.id,fleetId:r.fleetId||null,mode:r.mode,line:k,onboard:r.load,capacity:r.cap,seats:r.seats};vehicles.push(v);n+=r.load;cap+=r.cap;const ln=lines.get(k);if(ln){ln.onboard+=r.load;ln.capacity+=r.cap;}}
+  return {now:this.now,sampledSince:this.sampledSince??null,waiting:l.waiting,onboardBus:l.bus,onboardMetro:l.metro,boardings:d.boardings,denied:d.denied,deniedEvents:d.deniedEvents,meanWait:d.boardings?d.waitSum/d.boardings:0,loadFactor:cap?n/cap:0,
+   lines:[...lines.values()].sort((a,b)=>b.boardings-a.boardings),stops:stops.map(s=>({id:s.id,name:s.name,x:s.x,z:s.z,waiting:this.byStop.get(s.id)||0,boardings:d.stops.get(s.id)||0})),
+   hours:d.hours.map((boardings,hour)=>({hour,boardings})),directions:[...new Set([...d.dirs.keys(),...d.ops.keys()])].map(k=>{const [line,dir,h]=k.split('/'),b=d.ops.get(k)||{};return{line,dir:+dir,hour:+h,boardings:d.dirs.get(k)||0,...b,meanHeadway:b.headSamples?b.headSec/b.headSamples:null};}),
+   vehicles,live:{...l},abandonReasons:{...this.abandonReasons},transfers:Object.fromEntries(d.transfers),completedTransfers:Object.fromEntries(d.completedTransfers),planner:{...this.planPerf,backlog:this.pending.size},day:this.day,behind:Math.max(0,(this.target??0)-(this.now??0))};
+ }
+}
+export function getCityFlow(city,t,opts={}){if(!city||typeof city!=='object')throw Error('客流缺少城市');let f=instances.get(city);if(!f){f=new CityFlow(city,opts);instances.set(city,f);}if(Number.isFinite(t))f.advanceTo(t);return f;}
+// A deliberate new menu game is a new operating day/scenario (possibly at an
+// earlier clock). Camera, station/spawn moves and view distance do NOT call this.
+export function beginFlowSession(city,timeScale){
+ const f=getCityFlow(city);if(f.now==null){if(Number.isFinite(timeScale))f.opts.timeScale=timeScale;return f;}
+ f.worker?.terminate();f.worker=null;f.target=f.now;const fresh=new CityFlow(city,{...f.opts,net:f.net,timeScale:timeScale||f.opts.timeScale,catchments:f.demand?.catchments});
+ instances.set(city,fresh);return fresh;
+}
