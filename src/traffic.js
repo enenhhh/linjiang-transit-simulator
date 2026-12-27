@@ -418,6 +418,85 @@ function busStopAccel(v, d, bc = 1.2, holdGap = 1.2) {
 function polyLen(pts) { const c = [0]; for (let i = 1; i < pts.length; i++) c.push(c[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z)); return c; }
 // 每条轨迹有自己的累计里程表；换线路/车道时连表一起换。缓存的是固定线段的
 // 朝向、俯仰，而非车辆姿态。里程、车头偏移、扫掠路径仍逐帧逐点插值。
+// 物理步内批量求同一路径的有序点。查找提示只往前推进，距离、角度、
+// 采样间隔与逐点 polyAt 完全相同。原提示在目标右侧时保留原查找方向，
+// 包括累计里程相等（重复顶点）时选左段还是右段的规则。
+function turnSweep(path, out, begin, last, start, stride, front) {
+  const { pts, cum } = path, end = cum.length - 2, length = cum[end + 1];
+  const hint = clamp(path.pi || 0, 0, end);
+  const angles = cum._angles || (cum._angles = []);
+  const li = path.latExtra || 0, lo = path.latExtraOut || 0;
+  const tail = stride === 3, entered = start === null;
+  let i = hint, pos = begin, sd = start;
+  let past = false, x, z, sn, cs;
+  for (; pos <= last; pos += 2) {
+    // 车头预判从轮廓前沿逐点相加，车身占用保留原 sd - ts - hl 的次序。
+    const at = tail ? pos : entered ? front + pos : sd;
+    const s = Math.min(at, length);
+    if (!past) {
+      if (s < cum[hint]) i = segmentOf(cum, s, hint);
+      else {
+        if (i < hint) i = hint;
+        while (i < end && cum[i+1] < s) i++;
+      }
+      const seg = cum[i+1] - cum[i] || 1e-6;
+      const t = clamp((s - cum[i]) / seg, 0, 1), a = pts[i], b = pts[i+1];
+      const ang = angles[i] || (angles[i] = segmentAngles(pts, i, seg));
+      x = a.x + (b.x - a.x) * t;
+      z = a.z + (b.z - a.z) * t;
+      if (s === length) past = true;
+      if (!tail || past || lo || li) {
+        const h = ang.h0 + ang.dh * t;
+        sn = Math.sin(h); cs = Math.cos(h);
+      }
+    }
+    let px = x, pz = z;
+    if (at > length) { px += sn * (at - length); pz += cs * (at - length); }
+    if (lo || li) {
+      const k = smooth(clamp(at / length, 0, 1)), off = li * (1 - k) + lo * k;
+      px -= cs * off; pz += sn * off;
+    }
+    if (tail) out.push(px, pz, pos - path.ts - front);
+    else out.push(px, pz, pos, sn, cs);
+    if (!entered) sd += 2;
+  }
+}
+
+// 公交无内侧转弯曲线时，在一次连续采样内复用几何段游标。跨圈、
+// 内侧车道换算和不规则提示由原始 _busXZ 处理。
+function busSweep(traffic, b, out, H, hl, body) {
+  const { pts, cum } = b.geo, hint = clamp(b.pi || 0, 0, cum.length - 2);
+  const first = body ? 1 : 0, offset = b.laneStep || 0, meet = b._meetOffset || 0;
+  if (b._jc || (cum._period && (b.s < 0 || b.s + hl + H >= cum._period - 1e-7))) {
+    for (let d = first; d <= H; d += 2) {
+      const s = body ? b.s + hl + d : closurePosition(b, hl + d);
+      const q = traffic._busXZ(b, s, d >= 1, traffic._q, true);
+      if (body) out.push(q.x, q.z, d);
+      else out.push(q.x, q.z, d, Math.sin(q.h), Math.cos(q.h));
+    }
+    return;
+  }
+  const end = cum.length - 2, angles = cum._angles || (cum._angles = []);
+  let i = hint;
+  for (let d = first; d <= H; d += 2) {
+    const s = body ? b.s + hl + d : b.s + (hl + d);
+    if (s < cum[hint] || i + 6 < end && cum[i+6] < s) i = segmentOf(cum, s, hint);
+    else {
+      if (i < hint) i = hint;
+      while (i < end && cum[i+1] < s) i++;
+    }
+    const seg = cum[i+1] - cum[i] || 1e-6, t = clamp((s - cum[i]) / seg, 0, 1);
+    const a = pts[i], p = pts[i+1];
+    let x = a.x + (p.x - a.x) * t, z = a.z + (p.z - a.z) * t;
+    const off = d ? offset + meet : b.laneOffset || 0;
+    if (body && !off) { out.push(x,z,d); continue; }
+    const ang = angles[i] || (angles[i] = segmentAngles(pts, i, seg, !!cum._period));
+    const h = ang.h0 + ang.dh * t, sn = Math.sin(h), cs = Math.cos(h);
+    if (off) { x -= cs * off; z += sn * off; }
+    if (body) out.push(x,z,d); else out.push(x,z,d,sn,cs);
+  }
+}
+
 function segmentOf(cum, s, hint) {
   const end = cum.length - 2;
   let i = clamp(hint, 0, end);
@@ -1330,7 +1409,7 @@ export class Traffic {
       } else for (let d = 2; d <= 10; d += 2) c.push(o.x + fx * (hl + d), o.z + fz * (hl + d), d);   // 停着的玩家：正前方一小段（只给“右转横穿公交道”的判断用，其它规则不理会静止车的预测轨迹）
     } else if (r.mode === 'turn' && r.pts) {
       const L = r.cum[r.cum.length - 1], end = L + 8;
-      for (let sd = r.ts + hl + 1; sd <= end; sd += 2) { this._turnPos(r, sd, q, true); c.push(q.x, q.z, sd - r.ts - hl); }
+      turnSweep(r, c, r.ts + hl + 1, end, null, 3, hl);
     } else if (o.kind === 'bus' && r._yard) {
       // The previous road geometry is no longer valid inside a yard. A bus
       // stopped before its give-way line must never make road traffic stop
@@ -1345,7 +1424,7 @@ export class Traffic {
       }
     } else if (o.kind === 'bus' && r.geo && r.state === 'drive') {
       const H = clamp(v * 5, 10, 72);
-      for (let d = 1; d <= H; d += 2) { const p = this._busXZ(r, r.s + hl + d, true, q, true); c.push(p.x, p.z, d); }
+      busSweep(this, r, c, H, hl, true);
     }
     // 预测圆心的精确包围盒；同一障碍物在本帧通常会被多辆车同时询问。
     let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
@@ -1362,7 +1441,7 @@ export class Traffic {
     const P = this._op; P.length = 0;
     const hl = a.len * 0.5, q = this._q;
     if (a.mode === 'turn') {
-      for (let d = 0; d <= H; d += 2) { this._turnPos(a, a.ts + hl + d, q, true); P.push(q.x, q.z, d, Math.sin(q.h), Math.cos(q.h)); }
+      turnSweep(a, P, 0, H, null, 5, a.ts + hl);
       return P;
     }
     const fx = Math.sin(a.h), fz = Math.cos(a.h);
@@ -1381,7 +1460,7 @@ export class Traffic {
       if (dc._pts) {
         const tmp = this._tmpA; tmp.pts = dc._pts; tmp.cum = dc._cum; tmp.pi = 0;
         tmp.latExtra = a.latExtra || 0; tmp.latExtraOut = a.bike ? (a.latExtra || 0) : 0;
-        for (let sd = Math.max(0, d - dJ); d <= H; d += 2, sd += 2) { this._turnPos(tmp, sd, q, true); P.push(q.x, q.z, d, Math.sin(q.h), Math.cos(q.h)); }
+        turnSweep(tmp, P, d, H, Math.max(0, d - dJ), 5, hl);
       }
     }
     return P;
@@ -4757,7 +4836,7 @@ export class Traffic {
     // 防御性让行：前方轨迹上有已经进了路口的车或玩家要横穿时，停在冲突区前（不再用 14s 忽略强闯）
     {
       const H = clamp((b.v * b.v) / 3 + 10, 14, 50), Pp = this._op, hl = b.len * 0.5; Pp.length = 0;
-      for (let dd = 0; dd <= H; dd += 2) { const q = this._busXZ(b, closurePosition(b,hl + dd), dd >= 2, this._q, true); Pp.push(q.x, q.z, dd, Math.sin(q.h), Math.cos(q.h)); }
+      busSweep(this, b, Pp, H, hl, false);
       const vehicleGap = this._pathYieldP(b, Pp, H, nextLine && nextLine.d < H ? nextLine.L.node : b.roadNode);
       const py = Math.min(vehicleGap, this._bendCrossGap(b, bend, Pp, H));
       // 弯内近距离的同向前车可能偏出车头的直线探针，此时也不能补油蠕行。
