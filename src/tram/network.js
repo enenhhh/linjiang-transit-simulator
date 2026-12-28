@@ -1,5 +1,6 @@
 import {T1,stops,limits,clamp,pose,pos,advance,createTrain,endIndex,SPEC} from './ops.js';
 import { TramView } from './view.js';
+import {tramPedStopGap} from './ped_access.js';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const MARGIN = 4.5;
 const stopPoints=stops.map(st=>pos(st.s));
@@ -61,6 +62,8 @@ export class TramNetwork {
  // Reserve the conflict area before the tram reaches its service braking point.
  // Vehicles already committed clear first. Locks are renewed only while progressing.
  reserve(train, ctx) {
+    const accessGap=tramPedStopGap(this.city,this.traffic.cwOcc,train);
+    if(accessGap<ctx.block){ctx.block=accessGap;ctx.hardBlock=Math.min(ctx.hardBlock??Infinity,accessGap);ctx.reason='行人过街';}
     const remaining = (stops[train.i].s - train.s) * train.dir;
     train.priority = null;
     for (const o of limits) {
@@ -187,7 +190,7 @@ export class TramNetwork {
      const obs=t.obs;
      if(obs?.block<ctx.block){
       ctx.block=obs.block;ctx.reason=obs.reason;
-      ctx.hardBlock=Math.max(0,obs.face-(t.risk==='ped'?.9:.45));
+      ctx.hardBlock=Math.min(ctx.hardBlock??Infinity,Math.max(0,obs.face-(t.risk==='ped'?.9:.45)));
       if(t.v<.5&&obs.block<1)t.waitClear=this.time+1.15;
       obs.block=Math.max(0,obs.block-t.v*left);obs.face=Math.max(0,obs.face-t.v*left)
      }

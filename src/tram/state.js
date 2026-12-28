@@ -202,7 +202,7 @@ export class TramState{
       horn: '警铃 (H)',
       space: '紧急制动 / 缓解 (空格)',
       pause: '暂停',
-      route: '线路与换乘 (M)',
+      route: '线路与周边交通 (M)',
     };
     for (const n of this.el.querySelectorAll('button')) {
       const o = s[n.dataset.tram];
@@ -254,8 +254,8 @@ export class TramState{
   const r=this.q('.t1-route'),t=this.t;
   this.routeOpen=show;r.hidden=!show;if(!show)return;
   const rows=stops.map((st,i)=>{
-   const info=tramStationInfo(this.G.city,i),m=info?.metro?.[0],bus=info?.bus?.flatMap(b=>b.lines)||[];
-   return '<div class="'+(i===t.i?'here':(i-t.i)*t.dir<0?'past':'')+'"><b>'+pad(i+1)+'</b><strong>'+st.name+'</strong><span>'+(m?'附近地铁 '+m.name+' '+m.label+' · '+m.m+' m<br>':'')+[...new Set(bus)].join('　')+'</span></div>';
+   const info=tramStationInfo(this.G.city,i),m=info?.metro?.[0],bus=info?.bus?.flatMap(b=>b.lines)||[],walk=info?.walks?.[0];
+   return '<div class="'+(i===t.i?'here':(i-t.i)*t.dir<0?'past':'')+'"><b>'+pad(i+1)+'</b><strong>'+st.name+'</strong><span>'+(walk?'步行接驳 '+walk.name+' · '+Math.round(walk.m)+' m<br>':'')+(m?'附近地铁 '+m.name+' '+m.label+' · '+m.m+' m<br>':'')+[...new Set(bus)].join('　')+'</span></div>';
   });
   if(t.dir<0)rows.reverse();
   r.innerHTML='<header><b>T1　江南文体线</b>'+L('route','关闭')+'</header><small>周边公交 · 地铁出入口（直线距离）</small>'+rows.join('');

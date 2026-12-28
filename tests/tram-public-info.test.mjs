@@ -22,7 +22,7 @@ assert.equal(tramVisibleETA({live:[t]},5,1),null);
 assert.equal(tramVisibleETA({live:[t]},7,1).at,false);
 const unknown={seed:-1,tram:T1,stops:[],metro:{stations:[]}};
 assert.equal(tramStationInfo(unknown,6).walkingVerified,false);
-assert.deepEqual(tramStationInfo(unknown,6).metro,[]);
+assert.deepEqual(tramStationInfo(unknown,6).metro,[]);assert.deepEqual(tramStationInfo(unknown,6).walks,[]);
 const map=tramPublicMap(unknown,{live:[t]},6,1);
 assert.equal(map.stations.length,19);assert.equal(map.markers.length,1);
 assert.equal(tramPublicMap(unknown,{},6,-1).points,map.points);

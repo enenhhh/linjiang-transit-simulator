@@ -1,4 +1,5 @@
 import {T1,stops,limits,pos,pose,clamp} from './ops.js';
+import {ACCESS_WIDTH,ACCESS_Y} from './ped_access.js';
 import {THREE,MB,C,group,finish,white,dark,ink,red,steel,gold,aqua,screen,text,person,dispose,buildTrain,updateTrain} from './model.js';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const at=(p,u,y)=>[p.x+Math.cos(p.h)*u,y,p.z-Math.sin(p.h)*u];
@@ -40,7 +41,7 @@ function section(scene,lo,hi){
  }
  return finish(scene,m)
 }
-function station(scene,i){
+function station(scene,i,access){
  const st=stops[i],p=pos(st.s),r=group(scene),m=new MB(),B=(...a)=>m.box(...a);
  r.position.set(p.x,0,p.z);r.rotation.y=p.h;
  B(0,.257,0,3.48,.45,38,C(0xb8bfbb));
@@ -63,6 +64,24 @@ function station(scene,i){
  for(let z=-12;z<=12;z+=4){
   B(0,1.92,z,.19,2.92,.19,dark);
   for(const j of [-1,1])m.beam([0,2.69,z],[1.48*j,3.37,z],.069,.09,steel)
+ }
+ if(access){
+  const loc=(p0,y)=>{const dx=p0.x-p.x,dz=p0.z-p.z;return [dx*Math.cos(p.h)-dz*Math.sin(p.h),y,dx*Math.sin(p.h)+dz*Math.cos(p.h)]};
+  const a=loc(access.a,ACCESS_Y-.047),b=loc(access.b,ACCESS_Y-.047);
+  // Continuous real walkway in safe center between the two tracks, top .12m.
+  m.beam(a,b,ACCESS_WIDTH,.094,C(0xb8bfbb));
+  const d=Math.hypot(b[0]-a[0],b[2]-a[2]),ux=(b[0]-a[0])/d,uz=(b[2]-a[2])/d,side=(v,r,y)=>[a[0]+ux*v+uz*r,y,a[2]+uz*v-ux*r];
+  m.beam(side(0,0,ACCESS_Y+.006),side(d,0,ACCESS_Y+.006),.25,.013,gold);
+  for(const k of [-1,1])m.beam(side(0,.69*k,ACCESS_Y+.012),side(d,.69*k,ACCESS_Y+.012),.07,.018,white);
+  // Complete the zebra's existing median section through the rails. Paint
+  // remains below the rail head and is only in the pre-existing rectangle.
+  const c=access.cw,fx=Math.sin(c.h),fz=Math.cos(c.h),rx=Math.cos(c.h),rz=-Math.sin(c.h);
+  for(let lateral=-4.15;lateral<=4.151;lateral+=.85){if(Math.abs(lateral)<1.0)continue;
+   const x=c.x+rx*lateral,z=c.z+rz*lateral;
+   const q=v=>loc({x:x+fx*v,z:z+fz*v},.071);
+   m.beam(q(-c.width/2),q(c.width/2),.41,.008,white);
+  }
+  m.beam(side(d-.36,-.66,ACCESS_Y+.025),side(d-.36,.66,ACCESS_Y+.025),.29,.014,gold);
  }
  const tag=screen(896,216),line=screen(200,160),info=screen(1024,212);
  tag.draw(c=>{c.fillStyle='#0a3446';c.fillRect(0,0,896,216);c.fillStyle='#de4529';c.fillRect(0,0,188,216);text(c,'T1',94,109,111,'white','center');text(c,st.name,536,87,87,'#fff','center');text(c,'LINJIANG TRAM    /    '+String(i+1).padStart(2,'0'),536,167,33,'#a5d9d7','center')});
@@ -163,7 +182,7 @@ export class TramView{
    }
    for(const [i,pt] of stations.entries()){
     const d=dist(pt,p);let o=this.stations.get(i);
-    if(d<330&&!o){o=station(this.scene,i);this.stations.set(i,o)}
+    if(d<330&&!o){o=station(this.scene,i,n.city.tramPedAccess?.find(a=>a.station===i));this.stations.set(i,o)}
     if(o&&d>410){dispose(o.r);this.stations.delete(i)}
     else if(o)stationInfo(o,n,i)
    }

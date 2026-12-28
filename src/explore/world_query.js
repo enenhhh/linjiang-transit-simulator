@@ -6,6 +6,7 @@ import { clamp, toLocal, circleObb } from './util.js';
 import { edgeSample, roadBarriers, heightOverlap } from '../road_vehicle.js';
 import { KIOSK } from '../metro/render_track.js';
 import { TOWER, towerHeading } from '../metro/walk.js';
+import {tramPedSurface} from '../tram/ped_access.js';
 
 export const SIDEWALK_Y = 0.15;     // 人行道顶面（city_roads.js walk.box 高 0.15）
 export const BRIDGE_WALK_Y = 0.2;   // 桥上人行道（bridgeDeck 高 0.2）
@@ -141,6 +142,7 @@ export class WorldQuery {
    * road 也包含路口铺装与斑马线；walk 为人行道/路口转角；rail 为桥栏杆（不可通行）
    */
   surface(x, z, y = 0, edgeHint = null) {
+    const tramWalk=tramPedSurface(this.city,x,z,y);if(tramWalk)return tramWalk;
     if(y < 3) for(const site of this.visits) {
       if(site.highrise || Math.abs(x-site.x)>160 || Math.abs(z-site.z)>160) continue;
       const local = site.local({x,z}), radius = site.tv ? 60 : site.wood ? 27 : 37;

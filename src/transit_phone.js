@@ -784,10 +784,13 @@ export class TransitPhone {
     const time=this._trams?.seconds??this._hour()*3600, tt=tramPublicTimes(norm.i,this._tramDir,time),eta=tramVisibleETA(this._trams,norm.i,this._tramDir);
     const when=tt.terminal?'终点站 · 仅下客':tt.next==null?'今日计划已发完':serviceClock(tt.next)+' 计划到站';
     const live=tt.terminal?'':eta?(eta.at?(eta.open?'车辆已到站 · 正在开门':'车辆停站中'):'预计 '+Math.max(1,Math.ceil(eta.sec/60))+' 分钟'):'暂无到站预报';
-    const bus=tramBusRefs(norm).map(b=>esc(b.name)+' · '+esc(b.lines.join(' / '))+' · '+fmtDist(b.m)+(b.count>1?' · '+b.count+'站台':'')).join('<br>');
+    const actual=new Set(norm.walks.map(w=>w.id));
+    const connections=tramBusRefs({bus:norm.walks}).map(b=>esc(b.name)+' · '+esc(b.lines.join(' / '))+' · 步行 '+Math.round(b.m)+' m'+(b.count>1?' · '+b.count+'站台':'')).join('<br>');
+    const bus=tramBusRefs({bus:norm.bus.filter(b=>!actual.has(b.id))}).map(b=>esc(b.name)+' · '+esc(b.lines.join(' / '))+' · '+fmtDist(b.m)+(b.count>1?' · '+b.count+'站台':'')).join('<br>');
     const metro=norm.metro.map(m=>esc(m.name+' '+m.label)+' · '+esc(m.lines.join(' / ')+'号线')+' · '+fmtDist(m.m)).join('<br>');
     return `<article class="tp-tram-card tp-tram-info"><strong>${pad2(norm.id)} · ${esc(norm.name)}</strong><small>往 ${esc(tt.towards)} · ${esc(norm.road)} · ${(norm.chainage/1000).toFixed(2)} km</small>
        <div class="tp-tram-eta"><b>${esc(when)}</b><span>${esc(live)}${tt.terminal?'':' · 首 '+serviceClock(tt.first)+' / 末 '+serviceClock(tt.last)}</span></div>
+       ${connections?`<div class="tp-tram-ref"><b>步行接驳公交</b><span>${connections}</span></div>`:''}
        ${bus||metro?`<div class="tp-tram-ref"><b>周边交通 <small>直线距离</small></b>${bus?`<small>公交站</small><span>${bus}</span>`:''}${metro?`<small>地铁出入口</small><span>${metro}</span>`:''}</div>`:''}</article>`;
   }
   _renderTramLine() {

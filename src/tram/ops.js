@@ -1,5 +1,6 @@
 // Surface rail uses the road world's seconds. Chainage always increases towards 奥体中心.
 import {T1} from './line.js';
+import {installTramPedAccess} from './ped_access.js';
 import { NOTCH_MIN, NOTCH_MAX, notchLever } from '../metro/notches.js';
 export {T1};
 export const stops=T1.stops, clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
@@ -283,4 +284,5 @@ export function installCorridor(city){
   }
   for(const cw of city.crosswalks)if(cw.edge===id){cw.median=e.median;cw.len=hw*2}
  }
+ installTramPedAccess(city);
 }
