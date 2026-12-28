@@ -238,13 +238,12 @@ export class TramState{
       this.notice('已换端　往 ' + terminal(train).name);
     }
     if (event === 'depart' || event === 'near' || event === 'open') {
-      const transfer = tramStationInfo(s.city,train.i),
-        c =
+      const c =
           event === 'depart'
             ? '下一站，' + name
             : event === 'near'
               ? name + '，即将到站'
-              : name + '，到了。' + (transfer?.metro?.length ? '附近有地铁车站，步行接驳尚未核验。' : '');
+              : name + '，到了。';
       s.ann?.say?.(c, {
         flush: true,
         priority: 2,
@@ -259,7 +258,7 @@ export class TramState{
    return '<div class="'+(i===t.i?'here':(i-t.i)*t.dir<0?'past':'')+'"><b>'+pad(i+1)+'</b><strong>'+st.name+'</strong><span>'+(m?'附近地铁 '+m.name+' '+m.label+' · '+m.m+' m<br>':'')+[...new Set(bus)].join('　')+'</span></div>';
   });
   if(t.dir<0)rows.reverse();
-  r.innerHTML='<header><b>T1　江南文体线</b>'+L('route','关闭')+'</header><small>附近公交、地铁仅为直线参考　·　步行接驳尚未核验</small>'+rows.join('');
+  r.innerHTML='<header><b>T1　江南文体线</b>'+L('route','关闭')+'</header><small>周边公交 · 地铁出入口（直线距离）</small>'+rows.join('');
   r.scrollTop=Math.max(0,r.querySelector('.here').offsetTop-126)
  }
  action(action, event = {}) {

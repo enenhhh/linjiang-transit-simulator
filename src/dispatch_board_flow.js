@@ -95,10 +95,10 @@ export function mountFlowTab(board,city) {
     return getCityFlow(city).snapshot();
   }
   panel.innerHTML='<div class="of-top"><div><span class="of-kicker">LINJIANG / PASSENGER OBSERVATORY</span><h3>全城客流</h3></div><span class="of-stamp"></span></div><p class="of-note"></p><div class="of-metrics"></div>'+
-    '<div class="of-pair"><section class="of-section"><header><div><span class="of-eyebrow">01 / TREND</span><h4>分时客运量</h4></div><span>人次 / 小时</span></header><div class="of-segments of-ranges"></div><div class="of-chart"></div><p class="of-caption">曲线统计本运营日各小时的实际上车人次；当前小时尚未结束，未来时段不画预测线。</p></section>'+
+    '<div class="of-pair"><section class="of-section"><header><div><span class="of-eyebrow">01 / TREND</span><h4>分时客运量</h4></div><span>人次 / 小时</span></header><div class="of-segments of-ranges"></div><div class="of-chart"></div><p class="of-caption">当日分时上车人次</p></section>'+
     '<section class="of-section"><header><div><span class="of-eyebrow">02 / DENSITY</span><h4>城市客流热力图</h4></div></header><div class="of-map-actions"><div class="of-segments of-heat"></div><div class="of-legend">'+bins.map(([n,c])=>'<i style="--cf:'+c+'">'+n+'+</i>').join('')+'</div></div><div class="of-map"></div><p class="of-caption of-map-info"></p></section></div>'+
     '<div class="of-pair"><section class="of-section"><header><div><span class="of-eyebrow">03 / RANKING</span><h4>客流排行</h4></div></header><div class="of-rank-tools"><div class="of-segments of-types"></div><input type="search" class="of-find" aria-label="搜索客流排行榜" placeholder="搜索线路 / 站点 / 车号"></div><div class="of-rank"></div><button type="button" class="of-more" hidden>再看 12 条</button></section>'+
-    '<section class="of-section"><header><div><span class="of-eyebrow">04 / SERVICE DETAIL</span><h4>线路分向明细</h4></div><span>上车人次</span></header><div class="of-selects"><select class="of-dline" aria-label="分向线路"></select><select class="of-dhour" aria-label="统计时段">'+opt('','全天合计')+Array.from({length:24},(_,h)=>opt(h,hr(h)+'–'+hr(h+1))).join('')+'</select></div><div class="of-directions"></div><p class="of-caption">分向和分时数字均来自停站上下客记录，不是按时刻表估算。</p><h5>全市今日换乘动向</h5><div class="of-transfers"></div><p class="of-caption">记录下车后开始下一段换乘的人次，未把步行途中算作已经登车。</p></section></div>';
+    '<section class="of-section"><header><div><span class="of-eyebrow">04 / SERVICE DETAIL</span><h4>线路分向明细</h4></div><span>上车人次</span></header><div class="of-selects"><select class="of-dline" aria-label="分向线路"></select><select class="of-dhour" aria-label="统计时段">'+opt('','全天合计')+Array.from({length:24},(_,h)=>opt(h,hr(h)+'–'+hr(h+1))).join('')+'</select></div><div class="of-directions"></div><p class="of-caption">各方向上车人次</p><h5>全市今日换乘动向</h5><div class="of-transfers"></div><p class="of-caption">各交通方式间的换乘人次</p></section></div>';
   function metrics() {
     show('.of-metrics').innerHTML=measure.map(([key,label,unit,tip])=>{
       let val=fmt(key==='transferStarts'?Object.values(snap.transfers||{}).reduce((a,b)=>a+b,0):snap[key]); if(key==='meanWait')val=snap.boardings?minTime(snap[key]||0):'—';
@@ -151,9 +151,9 @@ export function mountFlowTab(board,city) {
     snap=getSnap();const running=Number.isFinite(snap.now);
     mode.textContent=running?'实况快照':'未采样';
     show('.of-stamp').textContent=running?'第 '+(1+Math.floor(snap.now/86400))+' 天 · '+hr(hourIndex(snap.now)).slice(0,3)+String(Math.floor(snap.now/60)%60).padStart(2,'0'):'尚未进入运营';
-    show('.of-note').textContent=running?'冻结于最近一次模拟时刻。只统计有实际行程的模拟乘客；玩家占一位但不计入。首次进城前的数据不倒推；换乘再次上车另计人次。':'尚未开始客流采样。进入驾驶、模拟乘坐或城市漫游后，可在暂停菜单查看实况。只统计有行程的模拟乘客；玩家占一位但不计入，开局前的客运量不倒推。';
+    show('.of-note').textContent=running?'统计截至上次运营时刻 · 换乘另计上车人次。':'进入城市后开始统计客流。';
     if(running && (snap.behind>5 || snap.planner?.backlog>0)){
-      const pending=[];if(snap.behind>5)pending.push('账本待推进 '+fmt(snap.behind)+' 游戏秒');if(snap.planner?.backlog>0)pending.push(fmt(snap.planner.backlog)+' 组行程正在规划');
+      const pending=[];if(snap.behind>5)pending.push('统计延迟 '+fmt(snap.behind)+' 秒');if(snap.planner?.backlog>0)pending.push(fmt(snap.planner.backlog)+' 组行程正在规划');
       show('.of-note').append('（'+pending.join('；')+'）');
     }
     metrics();curve();map();rankings();prepDirections();directions();

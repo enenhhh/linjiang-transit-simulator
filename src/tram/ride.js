@@ -79,10 +79,10 @@ export function tramRideSetup(ui, { h: element, draw, scrollHint }) {
     description.textContent =
       station.name + ' → ' + stops[end].name + '　·　' + Math.abs(end - cfg.index) + ' 站';
     const connections = element('span');
-    connections.textContent = (nearMetro
-      ? '附近地铁 ' + nearMetro.name + ' ' + nearMetro.label + ' · ' + nearMetro.m + ' m（直线）'
-      : nearBus ? '附近公交 ' + nearBus.name + ' · ' + nearBus.lines.join(' / ') + ' · ' + nearBus.m + ' m（直线）' : '暂无已核验附近站点') + ' · 步行接驳尚未核验';
-    info.replaceChildren(description, connections, element('span', '', '点选线路上的站点可更换上车站。'));
+    connections.textContent = nearMetro
+      ? '周边地铁 ' + nearMetro.name + ' ' + nearMetro.label + ' · ' + nearMetro.m + ' m（直线）'
+      : nearBus ? '周边公交 ' + nearBus.name + ' · ' + nearBus.lines.join(' / ') + ' · ' + nearBus.m + ' m（直线）' : '';
+    info.replaceChildren(description, ...(connections.textContent ? [connections] : []), element('span', '', '点选线路上的站点可更换上车站。'));
     panel._scrollTipUpd?.();
     if (map) {
       map.onTap = hit => {

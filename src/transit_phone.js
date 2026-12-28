@@ -783,13 +783,12 @@ export class TransitPhone {
     if(!norm)return '';
     const time=this._trams?.seconds??this._hour()*3600, tt=tramPublicTimes(norm.i,this._tramDir,time),eta=tramVisibleETA(this._trams,norm.i,this._tramDir);
     const when=tt.terminal?'终点站 · 仅下客':tt.next==null?'今日计划已发完':serviceClock(tt.next)+' 计划到站';
-    const live=tt.terminal?'':eta?(eta.at?(eta.open?'实际车辆已开门':'实际车辆停站中'):'在途车辆预报约 '+Math.max(1,Math.ceil(eta.sec/60))+' 分钟'):'暂无该方向实际在途预报';
-    const bus=tramBusRefs(norm).map(b=>esc(b.name)+' · '+esc(b.lines.join(' / '))+' · '+fmtDist(b.m)+(b.count>1?' · '+b.count+'站台':'')).join('<br>')||'260米直线范围内无已核验候车点';
-    const metro=norm.metro.map(m=>esc(m.name+' '+m.label)+' · '+esc(m.lines.join(' / ')+'号线')+' · '+fmtDist(m.m)).join('<br>')||'260米直线范围内无已核验开放入口';
+    const live=tt.terminal?'':eta?(eta.at?(eta.open?'车辆已到站 · 正在开门':'车辆停站中'):'预计 '+Math.max(1,Math.ceil(eta.sec/60))+' 分钟'):'暂无到站预报';
+    const bus=tramBusRefs(norm).map(b=>esc(b.name)+' · '+esc(b.lines.join(' / '))+' · '+fmtDist(b.m)+(b.count>1?' · '+b.count+'站台':'')).join('<br>');
+    const metro=norm.metro.map(m=>esc(m.name+' '+m.label)+' · '+esc(m.lines.join(' / ')+'号线')+' · '+fmtDist(m.m)).join('<br>');
     return `<article class="tp-tram-card tp-tram-info"><strong>${pad2(norm.id)} · ${esc(norm.name)}</strong><small>往 ${esc(tt.towards)} · ${esc(norm.road)} · ${(norm.chainage/1000).toFixed(2)} km</small>
        <div class="tp-tram-eta"><b>${esc(when)}</b><span>${esc(live)}${tt.terminal?'':' · 首 '+serviceClock(tt.first)+' / 末 '+serviceClock(tt.last)}</span></div>
-       <div class="tp-tram-warn">步行接驳尚未核验，不参与城市通导航${norm.auditRelease?' · '+norm.auditRelease+' 场景实查':''}</div>
-       <div class="tp-tram-ref"><b>附近公交 · 直线参考</b><span>${bus}</span><b>附近地铁 · 直线参考</b><span>${metro}</span></div></article>`;
+       ${bus||metro?`<div class="tp-tram-ref"><b>周边交通 <small>直线距离</small></b>${bus?`<small>公交站</small><span>${bus}</span>`:''}${metro?`<small>地铁出入口</small><span>${metro}</span>`:''}</div>`:''}</article>`;
   }
   _renderTramLine() {
     this._lineListEl.hidden=false;this._lineDetailEl.hidden=true;
@@ -1019,7 +1018,7 @@ export class TransitPhone {
     if (hubs.length && !this._dest && !this._destInput.value.trim()) {
       this._navResultEl.innerHTML = `<div class="tp-rail-title"><b>铁路枢纽</b><small>选站规划到站前广场</small></div>
         <div class="tp-rail-grid">${hubs.map(h => this._railLink(h)).join('')}</div>
-        <div class="tp-rail-note">地铁出站后步行接驳 · 暂不提供铁路购票与乘车</div>`;
+        <div class="tp-rail-note">地铁出站后步行接驳 · 前往站前广场</div>`;
       return;
     }
     this._navResultEl.innerHTML = `<div class="tp-empty tp-empty-nav">
