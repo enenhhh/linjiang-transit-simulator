@@ -251,6 +251,21 @@ export class FlowBusPassengers extends PassengerSystem {
         }
     }
   }
+ // Queue inside the platform until the rider is abreast of the actual door.
+ // Continue through the same opening in reverse for alighting riders.
+ _platformPath(bus,state,index){
+   const path=doorPath(bus,index),st=this.city.stops[state.stop];
+   if(!st?.brt||state.depotPoint)return path;
+   const s=Math.sin(st.h),c=Math.cos(st.h),p=path.threshold;
+   const side=-(p.x-st.x)*c+(p.z-st.z)*s;
+   if(side>=-1.55)return path;
+   const step=-1-side;
+   path.portal={x:p.x-c*step,z:p.z+s*step,y:(st.y||0)+.35};
+   path.run=step-.45;
+   path.approach={x:p.x-c*.45,z:p.z+s*.45,y:(p.y||0)+.08};
+   path.axis=st.h;
+   return path;
+ }
  // Local door animation is presentation only until feet cross the threshold. A
  // front door that closes halfway cancels the pending transfer without moving a rider.
  _tickDoors(bus, state, dt) {
@@ -269,7 +284,7 @@ export class FlowBusPassengers extends PassengerSystem {
       )
         continue;
       let U = state.exiting[L];
-      const Y = doorPath(bus, L);
+      const Y = this._platformPath(bus,state,L);
       if (!U && assigned < stopping) {
         assigned++;
         state.exiting[L] = U = {
@@ -291,8 +306,9 @@ export class FlowBusPassengers extends PassengerSystem {
       state.exiting[L] = null;
       if ($ != null && $.alighted) {
         Object.assign(U, {
-          t: 3.8,
-          v: 1.15,
+          // Walk straight out through the gate before the 1.8 s closing stroke.
+          t: Y.portal ? (Y.run+1.1)/1.55 : 3.8,
+          v: Y.portal ? 1.55 : 1.15,
           id: 'walk:' + state.visit + ':' + state.serial,
           umb: false,
         });
@@ -328,18 +344,25 @@ export class FlowBusPassengers extends PassengerSystem {
       state.feed = [];
       return;
     }
-    const path = doorPath(bus, 0),
+    const path = this._platformPath(bus,state,0),
       lead = state.entering ? 1 : 0,
-      sin = Math.sin(bus.h ?? 0),
-      cos = Math.cos(bus.h ?? 0),
+      sin = Math.sin(path.axis ?? bus.h ?? 0),
+      cos = Math.cos(path.axis ?? bus.h ?? 0),
       approach = path.approach,
       queuePoint = rank => {
-        const offset = rank * 0.63,
+        // Bend the queue at the rail. Several riders can follow along
+        // the crossing at the existing spacing and walking speed.
+        if(path.portal && rank*.63 < path.run){
+          const d=rank*.63;
+          return {x:approach.x-cos*d,z:approach.z+sin*d,
+            y:approach.y+(path.portal.y-approach.y)*d/path.run,across:true};
+        }
+        const anchor=path.portal||approach,offset = rank * 0.63-(path.run||0),
           bend = offset > 3.15 ? 0.56 : 0;
         return {
-          x: approach.x - sin * offset - cos * bend,
-          z: approach.z - cos * offset + sin * bend,
-          y: path.threshold.y + 0.08,
+          x: anchor.x - sin * offset - cos * bend,
+          z: anchor.z - cos * offset + sin * bend,
+          y: anchor.y ?? path.threshold.y + 0.08,
         };
       },
       feed = (state.feed ??= []),
@@ -371,7 +394,7 @@ export class FlowBusPassengers extends PassengerSystem {
             local = candidate;
           }
         }
-        const pt = local && nearestSq < 13 ** 2 ? local : target,
+        const pt = local && nearestSq < 13 ** 2 ? local : path.portal && target.across ? path.portal : target,
           view = {
             x: pt.x,
             z: pt.z,
@@ -382,7 +405,8 @@ export class FlowBusPassengers extends PassengerSystem {
             phase: 0,
             sourceId: local?.id,
           },
-          pushBack = Math.max(0, -0.15 - ((view.z - approach.z) * sin - (view.x - approach.x) * cos));
+          edge = path.portal || approach,
+          pushBack = Math.max(0, -0.15 - ((view.z - edge.z) * sin - (view.x - edge.x) * cos));
         view.x -= cos * pushBack;
         view.z += sin * pushBack;
         feed.push(view);
@@ -402,14 +426,15 @@ export class FlowBusPassengers extends PassengerSystem {
     let previous = entering;
     for (let i = 0; i < feed.length; i++) {
       const rider = feed[i],
-        target = queuePoint(i + progress),
+        slot = queuePoint(i + progress),
+        target = slot.across && !rider.aligned ? path.portal : slot,
         gap = Math.hypot(rider.x - previous.x, rider.z - previous.z),
         spacing = 0.55;
       const speed =
         (target.x - rider.x) * (previous.x - rider.x) + (target.z - rider.z) * (previous.z - rider.z) > 0
             ? Math.min(1.74, Math.max(0, (gap - spacing) / dt))
             : 1.74;
-      walkToward(rider, target, speed || 0, dt);
+      if(walkToward(rider, target, speed || 0, dt) && target===path.portal)rider.aligned=true;
       rider.moving = speed > 0 && rider.moving;
       if (rider.moving) {
         rider.phase += dt * 6;
@@ -421,12 +446,13 @@ export class FlowBusPassengers extends PassengerSystem {
     entering.phase += dt * 6;
     let remaining = dt;
     for (; entering.step <= 2;) {
-      const goal = entering.step === 0 ? queuePoint(0) : entering.step === 1 ? path.threshold : path.inside,
+      const align = entering.step===0 && path.portal && !entering.aligned;
+      const goal = align ? path.portal : entering.step === 0 ? queuePoint(0) : entering.step === 1 ? path.threshold : path.inside,
         walkingSpeed = entering.step === 2 ? 1.72 : 1.95,
         distance = Math.hypot(entering.x - goal.x, entering.z - goal.z, entering.y - goal.y);
       if (!walkToward(entering, goal, walkingSpeed, remaining)) return;
       remaining = Math.max(0, remaining - distance / walkingSpeed);
-      entering.step++;
+      if(align)entering.aligned=true;else entering.step++;
     }
     const result = this._call(bus, state, 'board', 1);
     state.entering = null;
@@ -497,7 +523,7 @@ export class FlowBusPassengers extends PassengerSystem {
         const m = p.bus,
           g = Math.sin(m.h || 0),
           A = Math.cos(m.h || 0),
-          y = doorPath(m, 0).approach,
+          y = this._platformPath(m,p,0).approach,
           x = r.get(p.stop) ?? [];
         x.push({
           f: g,

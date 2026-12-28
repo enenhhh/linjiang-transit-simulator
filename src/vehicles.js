@@ -1,3 +1,4 @@
+import { localDoors } from './door_geometry.js';
 import {personGeometry} from './indoor_people.js';
 import { cabinMotion } from './bus_cabin.js';
 import {citizenRider} from './city_cyclist.js';
@@ -930,8 +931,7 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
 
   // ---- 门位置（-x 侧）。 ----
   const dW = T.doorW || (typeKey === 'b8' ? 1.0 : 1.2);
-  const doorZ = T.doorAt ? T.doorAt.slice() : [zF - 0.95];
-  if (!T.doorAt && T.doors >= 2) doorZ.push(typeKey === 'b8' ? rAx + 1.35 : (fAx + rAx) / 2 - 0.2);
+  const doorZ = localDoors(T);
   const doorGaps = doorZ.map(z => [z - dW / 2, z + dW / 2]);
   const wheelGaps = axles.map(a => [a - wr - 0.12, a + wr + 0.12]);
   const zs = zR + 0.08, ze = zF - 0.08; // 侧墙范围

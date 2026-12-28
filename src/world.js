@@ -817,6 +817,7 @@ export class World {
   // ---------- 站台：随区块构建（每区块一张小图集）----------
   _shelters() {
     this.signMats = new Set(); this.arrivalBoardAtlases = new Set();
+    this._brtGates=new Map(); this._movingGates=new Set();
     this._arrivalSnapshot = { arrivals: new Map(), tod: 12, weather: 'clear', simT: 0, timeScale: 4 };
     this.shelterFrameMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.2 });
     this.shelterGlassMat = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, opacity: 0.35, roughness: 0.1, depthWrite: false });
@@ -837,6 +838,17 @@ export class World {
     const oldDispose = grp.userData.dispose;
     grp.userData.dispose = () => { this.arrivalBoardAtlases.delete(arrivals); arrivals.dispose(); oldDispose?.(); };
     if(staged)yield;const G=yield* buildSheltersSteps(this.city,atlas,stops,arrivals,staged);
+    if(G.gates.length){
+      for(const gate of G.gates)this._brtGates.set(gate.stop.id,gate);
+      const dispose=grp.userData.dispose;
+      grp.userData.dispose=()=>{
+        for(const g of G.gates){
+          if(this._brtGates.get(g.stop.id)===g)this._brtGates.delete(g.stop.id);
+          this._movingGates.delete(g);
+        }
+        dispose();
+      };
+    }
     const metroGuide = entranceSignMesh(G.metroSigns);
     if (metroGuide) { metroGuide.userData.ownMat = true; grp.add(metroGuide); }
     const fm = new THREE.Mesh(G.frame, this.shelterFrameMat); fm.castShadow = true; fm.receiveShadow = true;
@@ -854,6 +866,20 @@ export class World {
     }finally{
       if(!completed){for(const t of atlas.textures)if(!grp.children.some(o=>o.material?.map===t))t.dispose();}
     }
+  }
+  syncPlatformGates(buses,player,stop,doorT){
+    if(!this._brtGates?.size)return;
+    for(const gate of this._movingGates)gate.reset();
+    for(const b of buses){
+      if(b.curStop==null||!(b.doorT>0)||b.depotBoarding)continue;
+      const gate=this._brtGates.get(b.curStop);
+      if(gate){this._movingGates.add(gate);gate.add(b);}
+    }
+    if(player&&stop!=null&&doorT.some(t=>t>0)){
+      const gate=this._brtGates.get(stop);
+      if(gate){this._movingGates.add(gate);gate.add(player,doorT);}
+    }
+    for(const gate of this._movingGates)if(!gate.commit())this._movingGates.delete(gate);
   }
   updateArrivalBoards(snapshot) {
     if (!snapshot) return;

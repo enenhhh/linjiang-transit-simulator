@@ -684,6 +684,7 @@ export class ExploreGame {
     const pl = this.state.playerObstacle();
     this.traffic.update(dt, { player: pl, depotBoarding:true, timeOfDay: this.tod, weather: this.weather, grip: this.weather === 'rain' ? 0.7 : 1, audio: this.audio, passengers: this.passengers, onEvent: (e) => this.state.onTrafficEvent?.(e) });
     this.world.syncDepotVisuals(dt);
+    this.world.syncPlatformGates(this.traffic.buses);
     this.passengers.update(dt, { timeOfDay: this.tod, weather: this.weather, player: pos, buses: this.traffic.buses, onEvent: (e) => this.state.onPaxEvent?.(e) });
     this._arrivalBoardT = (this._arrivalBoardT || 0) - dt;
     if (this._arrivalBoardT <= 0) {

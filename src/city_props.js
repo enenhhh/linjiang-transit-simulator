@@ -1,3 +1,4 @@
+import { platformGate } from './brt_gates.js';
 import { stopZones } from './stop_zones.js';
 import { buildZoneFront } from './stop_zone_render.js';
 // 街道设施：行道树、路灯、站台、信号灯（返回放置数据 + 合并几何）
@@ -161,6 +162,7 @@ export function buildShelters(city, atlas, stopList = city.stops, arrivalAtlas =
 }
 export function* buildSheltersSteps(city, atlas, stopList = city.stops, arrivalAtlas = null, staged=true) {
   const g = new GeoBuilder(), glass = new GeoBuilder();
+  const gates=[];
   const signs = atlas.textures.map(() => new GeoBuilder());
   const arrivalSigns = (arrivalAtlas?.textures || []).map(() => new GeoBuilder());
   const metroSigns = [];
@@ -175,7 +177,7 @@ export function* buildSheltersSteps(city, atlas, stopList = city.stops, arrivalA
       // BRT 站台：加长抬高站台（两端坡道）+ 通长悬挑雨棚 + 半高安全门 + 闸机/售检票亭 + 站廊玻璃 + BRT 标识牌
       const teal = hex('#00897b'), tealD = hex('#00695c'), white = hex('#f2f5f4'), steelW = hex('#dfe5e8'), yellow = hex('#f5c518'), slab = hex('#c9c5ba'), dark = hex('#3b474d');
       const e = city.edges[st.edge], U = e && city.usableLength ? city.usableLength(e) : 999;
-      const HL = Math.max(10, Math.min(17, Math.min(st.s ?? 999, U - (st.s ?? 0)) - 4));        // 半长：离路口近的站自动缩短
+      const HL = Math.max(10, Math.min(layout.split ? 19.5 : 17, Math.min(st.s ?? 999, U - (st.s ?? 0)) - 4));        // 半长：离路口近的站自动缩短
       const B = (a, b, y0, w, hh, len, col, opt) => { const q = P(a, b); g.box(q[0], y0, q[1], w, hh, len, h, col, opt); };
       const GL = (a, b, y0, w, hh, len, col) => { const q = P(a, b); glass.box(q[0], y0, q[1], w, hh, len, h, col); };
       // 5×7 点阵「BRT」。face=-1：字面朝来车方向（法线 -f，沿 +r 排字）；face=+1：法线 +f；face=0：朝车行道（法线 -r，沿 -f 排字）
@@ -210,17 +212,9 @@ export function* buildSheltersSteps(city, atlas, stopList = city.stops, arrivalA
       B(0, 2.26, 0.35, 0.1, 0.12, HL * 2 - 2.4, tealD); B(0, 2.26, 3.15, 0.1, 0.1, HL * 2 - 2.4, tealD);
       for (const a of [-HL * 0.45, HL * 0.3]) { B(a, 2.12, 1.05, 0.08, 1.45, 2.6, white); B(a, 2.11, 2.5, 0.1, 0.24, 2.6, teal); }
       // 半高安全门：对着车门的位置留口，其余为玻璃栏板
-      const gaps = []; for (let a = 3; a <= HL - 4; a += 6) gaps.push(a); for (let a = -3; a >= -(HL - 4); a -= 6) gaps.push(a);
+      const gaps = []; for (let a = 3; a <= Math.min(13, HL - 4); a += 6) gaps.push(a); for (let a = -3; a >= -Math.min(13, HL - 4); a -= 6) gaps.push(a);
       gaps.sort((x, y) => x - y);
-      let cur = -(HL - 0.4);
-      const panel = (a0, a1) => { if (a1 - a0 < 0.3) return; GL((a0 + a1) / 2, -1.55, 0.38, 0.05, 1.15, a1 - a0, hex('#b5e6df')); B((a0 + a1) / 2, -1.55, 1.53, 0.07, 0.06, a1 - a0, steelW); };
-      for (const a of gaps) {
-        panel(cur, a - 1.2); cur = a + 1.2;
-        for (const o of [-1.2, 1.2]) B(a + o, -1.55, 0.35, 0.14, 1.5, 0.14, tealD);
-        B(a, -1.55, 1.85, 0.1, 0.12, 2.54, teal);                         // 门楣（在车门高度之上的导向灯带）
-        for (const o of [-1.2, 1.2]) B(a + o, -1.55, 1.5, 0.08, 0.4, 0.08, tealD);
-      }
-      panel(cur, HL - 0.4);
+      gates.push(platformGate(st,HL,gaps,g,glass,tealD,teal,steelW));
       // 两端：售检票亭 + 闸机
       for (const sg of [-1, 1]) {
         const a = sg * (HL - 1.3);
@@ -272,10 +266,11 @@ export function* buildSheltersSteps(city, atlas, stopList = city.stops, arrivalA
       }
     }
   }
-  const out={frame:null,glass:null,signs:[],arrivalScreens:[],metroSigns}, made=[];let done=false;
+  const out={gates,frame:null,glass:null,signs:[],arrivalScreens:[],metroSigns}, made=[];let done=false;
   const finish=function*(b){if(staged){yield;return yield* b.buildSteps();}return b.build();};
   try{
     out.frame=yield* finish(g);made.push(out.frame);out.glass=yield* finish(glass);made.push(out.glass);
+    for(const gate of gates)gate.bind(out.frame,out.glass);
     for(const b of signs){const x=yield* finish(b);out.signs.push(x);made.push(x);}
     for(const b of arrivalSigns){const x=yield* finish(b);out.arrivalScreens.push(x);made.push(x);}
     done=true;return out;

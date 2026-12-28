@@ -1,3 +1,4 @@
+import { doorPoint } from './door_geometry.js';
 import { SimTickClock } from './sim_tick_clock.js';
 import { depotDisplay } from './depot_boarding.js';
 import { continuation, driveAnchor, firstBusPlatform, playerYardRoute, reachedDriveTarget } from './player_bus_duty.js';
@@ -399,8 +400,7 @@ export class Game {
   }
   doorWorld(i) {
     const v = this.mesh.userData.doorLocal[i] || this.mesh.userData.doorLocal[0];
-    const h = this.phys.h, c = Math.cos(h), s = Math.sin(h);
-    return vehiclePoint(this.phys, v.x, v.y || 0, v.z);
+    return doorPoint(this.phys,this.type,i,v.z,this._art,v.x,v.y);
   }
   setRearCam(on) {
     if (on) {
@@ -833,6 +833,7 @@ export class Game {
     const player = { x: P.x, y: P.y, pitch: P.pitch, height: P.height, z: P.z, h: P.h, speed: P.speed, lateralVel: P.lateralVel, len: P.length, wid: P.width, indicator: inp.indicator };
     this.traffic.update(dt, { player, depotBoarding:true, timeOfDay: this.tod, weather: this.weather, grip, audio: this.audio, passengers: this.passengers, onEvent: (ev) => this.onTrafficEvent(ev) });
     this.world.syncDepotVisuals(dt);
+    this.world.syncPlatformGates(this.traffic.buses,this.bus,this.docked?.stopId,this.doorT);
     this.passengers.update(dt, { timeOfDay: this.tod, weather: this.weather, player, buses: [this.bus, ...this.traffic.getBuses()], onEvent: (ev) => this.onPaxEvent(ev) });
     this._arrivalBoardT = (this._arrivalBoardT || 0) - dt;
     if (this._arrivalBoardT <= 0) {

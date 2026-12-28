@@ -1,3 +1,4 @@
+import { localDoors, doorPoint } from './door_geometry.js';
 import {sampleDemand} from './traffic_demand.js';
 import {personGeometry} from './indoor_people.js';
 import {localService} from './bus_infill.js';
@@ -4413,15 +4414,13 @@ export class Traffic {
       speedFactor: 0.95, stopDecel: 1.5, turnV: 6.2, laneOffset: initialOffset, laneStep: initialOffset, _latV: 0,
       decision: null, honkCd: 0, flash: 0, blockT: 0, panic: 0, artic: T.artic || null, art: 0,
     };
-    if (T.doorAt) b.doorLocalZ = T.doorAt.slice(); // 未加载网格时也必须在正确的门上下客。
+    // Separate the actual door geometry from the existing braking target.
+    // LOD changes must not change a doorway while passengers are using it.
+    const openings=localDoors(T);
+    if (T.doorAt) b.doorLocalZ = T.doorAt.slice();
     b._assignedFleetVehicle=vehicle;
     b.wrapId = vehicle?.wrapId ?? fleetBusWrap(line,b.id,T);
-    b.doorWorldPos = (i) => {
-      const dz = (b.doorLocalZ && b.doorLocalZ[i] != null) ? b.doorLocalZ[i] : (i === 0 ? b.len / 2 - 1.2 : -b.len * 0.1);
-      const dx = -b.wid / 2 - 0.3;                         // 右侧（局部 -x）
-      const fx = Math.sin(b.h), fz = Math.cos(b.h), rx = -fz, rz = fx;
-      return { x: b.x + fx * dz + rx * (-dx), y: (b.y || 0) + Math.sin(b.pitch || 0) * dz, z: b.z + fz * dz + rz * (-dx) };
-    };
+    b.doorWorldPos = i => doorPoint(b,T,i,openings[i]??openings[0],b.art);
     const g = this._routeGeo(line.id, rev);
     b.geo = g; b.stopIdx = g.stopAt.findIndex(st => st.s > s + 1); if (b.stopIdx < 0) b.stopIdx = g.stopAt.length;
     // 在线路中途生成的运营公交预填充合理初始在车乘客，避免满城跑的公交车厢空空如也
