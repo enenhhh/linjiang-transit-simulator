@@ -781,8 +781,9 @@ export class TransitPhone {
   _tramStopCard() {
     const norm=tramStationInfo(this.city,this._tramIndex);
     if(!norm)return '';
-    const time=this._trams?.seconds??this._hour()*3600, tt=tramPublicTimes(norm.i,this._tramDir,time),status=tramArrivalStatus(this._trams,norm.i,this._tramDir,time);
-    const when=tt.terminal?'终点站 · 仅下客':status.kind==='pending'?'车辆延误 · 始发待发':status.kind==='planned'?serviceClock(status.plannedAt)+' 计划到站':status.kind==='closed'?'今日运营结束':tramArrivalLabel(status);
+    const time=this._trams?.seconds??this._hour()*3600, tt=tramPublicTimes(norm.i,this._tramDir,time,this._trams?.serviceScale,this._trams),status=tramArrivalStatus(this._trams,norm.i,this._tramDir,time);
+    const tramClock=t=>(t>=86400?'次日 ':'')+serviceClock(t);
+    const when=tt.terminal?'终点站 · 仅下客':status.kind==='pending'?'车辆延误 · 始发待发':status.kind==='planned'?tramClock(status.plannedAt)+' 计划到站':status.kind==='closed'?'今日运营结束':tramArrivalLabel(status);
     const pending=status.pendingCount?(status.kind==='pending'?'计划 '+serviceClock(status.pendingDeparture%86400)+' 始发，'+status.pendingCount+' 班待发':'另 '+status.pendingCount+' 班待发'):'';
     const live=tt.terminal?'':pending||(status.kind==='planned'?'暂无实时车辆':status.kind==='closed'?'请留意次日首班':status.kind==='open'?'车门已开，可上车':'实际车辆动态');
     const actual=new Set(norm.walks.map(w=>w.id));
@@ -791,7 +792,7 @@ export class TransitPhone {
     const bus=tramBusRefs({bus:norm.bus.filter(b=>!actual.has(b.id))}).map(b=>esc(b.name)+' · '+esc(b.lines.join(' / '))+' · '+fmtDist(b.m)+(b.count>1?' · '+b.count+'站台':'')).join('<br>');
     const metro=norm.metro.map(m=>esc(m.name+' '+m.label)+' · '+esc(m.lines.join(' / ')+'号线')+' · '+fmtDist(m.m)).join('<br>');
     return `<article class="tp-tram-card tp-tram-info"><strong>${pad2(norm.id)} · ${esc(norm.name)}</strong><small>往 ${esc(tt.towards)} · ${esc(norm.road)} · ${(norm.chainage/1000).toFixed(2)} km</small>
-       <div class="tp-tram-eta"><b>${esc(when)}</b><span>${esc(live)}${tt.terminal?'':' · 首 '+serviceClock(tt.first)+' / 末 '+serviceClock(tt.last)}</span></div>
+       <div class="tp-tram-eta"><b>${esc(when)}</b><span>${esc(live)}${tt.terminal?'':' · 首 '+tramClock(tt.first)+' / 末 '+tramClock(tt.last)}</span></div>
        ${connections?`<div class="tp-tram-ref"><b>步行接驳公交</b><span>${connections}</span></div>`:''}
        ${metroConnections?`<div class="tp-tram-ref"><b>步行接驳地铁</b><span>${metroConnections}</span></div>`:''}
        ${bus||metro?`<div class="tp-tram-ref"><b>周边交通 <small>直线距离</small></b>${bus?`<small>公交站</small><span>${bus}</span>`:''}${metro?`<small>地铁出入口</small><span>${metro}</span>`:''}</div>`:''}</article>`;
@@ -802,9 +803,10 @@ export class TransitPhone {
     const t=this.city.tram,all=t.stops.map((s,i)=>({s,i})),q=this._filter.value.trim().toLowerCase();
     const ordered=this._tramDir===1?all:all.slice().reverse(),rows=ordered.filter(({s})=>!q||('t1 '+t.name+' '+s.name).toLowerCase().includes(q));
     const svc=tramPublicTimes(this._tramDir===1?0:t.stops.length-1,this._tramDir,this._trams?.seconds??this._hour()*3600);
+    const tripMinutes=Math.round((this._tramDir===1?t.stops.at(-1).a:t.stops[0].b)*(this._trams?.serviceScale||1)/60);
     const content=`<article class="tp-tram-card" data-tram-page><header><b class="tp-tram-badge">T1</b><div><strong>${esc(t.name)}</strong><small>${t.stops.length}站 · ${(t.len/1000).toFixed(2)}km · 每方向${svc.times.length}班 / 日</small></div></header>
     <div class="tp-tram-actions"><button data-act="tram-dir" type="button" class="tp-action-ghost">${IC.transfer}换向</button><button data-act="tram-map" type="button" class="tp-action-ghost">${IC.map}线路地图</button></div>
-    <p>${esc(svc.origin)} → ${esc(svc.towards)}<br><small>始发计划 ${serviceClock(svc.first)}–${serviceClock(svc.last)} · 峰时5分钟，其他8–10分钟</small></p>
+    <p>${esc(svc.origin)} → ${esc(svc.towards)}<br><small>始发计划 ${serviceClock(svc.first)}–${serviceClock(svc.last)} · 峰时5分钟，其他8–10分钟<br>全程计划 ${tripMinutes} 运营分钟</small></p>
     </article>${this._tramStopCard()}<div class="tp-tram-stops">${rows.length?rows.map(({s,i})=>`<button type="button" data-act="tram-stop" data-index="${i}" aria-pressed="${this._tramIndex===i}" class="tp-tram-stop${this._tramIndex===i?' is-current':''}"><i>${pad2(s.id)}</i><b>${esc(s.name)}</b><small>${(s.s/1000).toFixed(2)} km</small></button>`).join(''):'<div class="tp-empty">无匹配T1站点</div>'}</div>`;
     if(content!==this._tramRenderHTML||!this._lineListEl.querySelector('[data-tram-page]')){
       const scroll=this._linePageEl.scrollTop;this._lineListEl.innerHTML=content;this._tramRenderHTML=content;this._linePageEl.scrollTop=scroll;

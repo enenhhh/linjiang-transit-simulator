@@ -6,7 +6,7 @@ import {TramState} from '../src/tram/state.js';
 import {OnFootState} from '../src/explore/state_foot.js';
 const far={x:1e6,z:1e6,y:0},dt=1/60;
 const net=()=>{const n=new TramNetwork({city:{nodes:[]},signals:{},cwOcc:new Map(),extraObstacles:[],obstacles:[]});n.view.update=()=>{};return n};
-const step=(n,sec,tod=8)=>{for(let i=0;i<sec*60;i++){n.traffic.extraObstacles.length=0;n.tick(dt,far,tod)}};
+const step=(n,sec,tod=8)=>{for(let i=0;i<sec*60;i++){n.traffic.extraObstacles.length=0;n.tick(dt,far,tod);n.syncSchedule(n.absoluteSeconds+dt)}};
 const key=(d,minute=480,day=0)=>'tram:T1:'+d+'@'+(minute*60+day*86400);
 assert.equal(T1.departures.length,142);
 for(const d of [1,-1]){
@@ -98,10 +98,10 @@ for(const focal of [false,true]){
 for(const [scale,lighting,from,span]of [[1,1,28790,60],[4,4,28790,60],[4,1,28790,60],[4,4,86390,30]]){
  const n=net(),clock=new BusServiceClock();let ledger,last=0;
  for(let k=0;k<=span*60;k++){
-  const tod=(from+k*dt*lighting)%86400/3600;ledger=clock.step(dt,tod,scale,true);n.tick(dt,far,tod);
-  assert(n.absoluteSeconds>=last);last=n.absoluteSeconds;
+  const tod=(from+k*dt*lighting)%86400/3600;ledger=clock.step(dt,tod,scale,true);n.tick(dt,far,tod);n.syncSchedule(ledger);
+  assert.equal(n.absoluteSeconds,ledger);assert(n.absoluteSeconds>=last);last=n.absoluteSeconds;
  }
- assert(Math.abs(ledger-last-(scale-1)*span)<.05);assert.equal(n.serviceDay,Math.floor((from+span)/86400));
+ assert.equal(ledger,last);assert(Math.abs(last-from-scale*span)<1e-6);assert.equal(n.serviceDay,Math.floor((from+scale*span)/86400));
  if(from===28790)for(const d of [1,-1])assert.equal(n.live.filter(t=>t.tripId===key(d)).length,1);
  console.log('clock',JSON.stringify({scale,lighting,from,span,ledger,absolute:last,drift:ledger-last,day:n.serviceDay}));
 }
@@ -118,7 +118,7 @@ for(const cancel of [true,false]){
  const initial=t.s,id=t.tripId;let count=0;
  if(cancel)s.player.x+=50;
  while(s.mode==='onFoot'&&count++<3600&&foot.tramRequest){
-  foot._waitForTram();n.traffic.extraObstacles.length=0;n.tick(dt,s.player,8);
+  foot._waitForTram();n.traffic.extraObstacles.length=0;n.tick(dt,s.player,8);n.syncSchedule(n.absoluteSeconds+dt);
  }
  if(cancel){assert.equal(foot.tramRequest,null);assert(!n.focal);assert.equal(s.mode,'onFoot')}
  else{

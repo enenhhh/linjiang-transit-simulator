@@ -18,11 +18,32 @@ export function tramBusRefs(info){
  for(const b of info?.bus||[]){const key=JSON.stringify([b.name,[...b.lines].sort()]);const g=groups.get(key);if(g){g.m=Math.min(g.m,b.m);g.count++;}else groups.set(key,{...b,count:1});}
  return [...groups.values()].sort((a,b)=>a.m-b.m);
 }
-export function tramPublicTimes(i,dir,seconds){
+const offsetAt=(i,dir)=>dir>0?stops[i].a:stops[i].b;
+export function tramPublicTimes(i,dir,seconds,scale=1,net=null){
  if(!Number.isInteger(i)||i<0||i>=stops.length||![1,-1].includes(dir))return null;
- const at=dir>0?stops[i].a:stops[i].b,now=((Number(seconds)%86400)+86400)%86400;
+ const at=offsetAt(i,dir)*scale,now=((Number(seconds)%86400)+86400)%86400;
  const times=T1.departures.map(m=>m*60+at),terminal=i===endIndex(dir);
- return {times,first:times[0],last:times.at(-1),next:terminal?null:times.find(t=>t>=now)??null,terminal,towards:stops[endIndex(dir)].name,origin:stops[endIndex(-dir)].name};
+ // In a session that changed speed, keep published offsets for requests
+ // already made. Today's unrequested slots follow the new rate.
+ const base=(net?.serviceDay??0)*86400;
+ let next=null;
+ for(let j=0;j<times.length;j++){
+  const dep=T1.departures[j]*60;
+  if(net?.runs?.size){
+   const key='tram:T1:'+dir+'@';
+   const run=net.runs.get(key+(base+dep));
+   if(run)times[j]=dep+offsetAt(i,dir)*run.scheduleScale;
+  }
+  if(times[j]>=now&&(next==null||times[j]<next))next=times[j];
+  // At midnight a previous day's late trip can precede today's first.
+  if(dep+4*offsetAt(i,dir)>=86400+now){
+   const prior=net?.runs?.get('tram:T1:'+dir+'@'+(base+dep-86400));
+   const carry=dep+offsetAt(i,dir)*(prior?.scheduleScale??scale)-86400;
+   if(carry>=now&&(next==null||carry<next))next=carry;
+  }
+ }
+ return {times,first:times[0],last:times.at(-1),next:terminal?null:next,
+  terminal,towards:stops[endIndex(dir)].name,origin:stops[endIndex(-dir)].name};
 }
 export function tramVisibleETA(net,i,dir){
  if(!net||!Number.isInteger(i)||i===endIndex(dir))return null;
@@ -30,7 +51,22 @@ export function tramVisibleETA(net,i,dir){
  for(const t of net.live||[]){
   if(t.finished||t.dir!==dir)continue;
   const d=dir*(stops[i].s-t.s);if(d<-.2)continue;
-  const at=t.stopped===i,sec=at?0:Math.max(1,Math.round(d/9+Math.abs(t.i-i)*22));
+  const at=t.stopped===i;
+  // Predict from the actual section and remaining door cycle in physical
+  // seconds. A change in clock rate affects predictions, never train pose.
+  let remaining=0;
+  if(!at){
+   const j=t.i,here=stops[j],to=offsetAt(i,dir)-offsetAt(j,dir);
+   if(t.phase==='run'&&stops[j-dir]){
+    const prev=stops[j-dir],fraction=Math.min(1,Math.abs(here.s-t.s)/Math.abs(here.s-prev.s));
+    remaining=to+fraction*(offsetAt(j,dir)-offsetAt(j-dir,dir)-prev.wait);
+   }else{
+    const doors=t.phase==='closing'?t.door*1.65:t.phase==='ready'?0:
+      (1-t.door)*1.35+Math.max(0,t.hold)+1.65;
+    remaining=to-here.wait+doors;
+   }
+  }
+  const sec=at?0:Math.max(1,Math.round(remaining*(net.serviceScale||1)));
   const open=at&&t.phase==='open'&&t.door>.95,departing=at&&(t.phase==='ready'||t.phase==='closing');
   const item={sec,at,open,departing,id:t.id,tripId:t.tripId??null,
     held:t.phase==='run'&&t.v<.1&&(t.staticTime||0)>=30};
@@ -41,8 +77,7 @@ export function tramVisibleETA(net,i,dir){
 // One arrival decision serves the island display, the boarding prompt and City Transit.
  // A queued run is real service, but has no safe arrival countdown until it leaves the origin.
 export function tramArrivalStatus(net,i,dir,seconds=net?.seconds??0){
- const tt=tramPublicTimes(i,dir,seconds);
- if(!tt||tt.terminal)return {kind:'terminal',pendingCount:0,sec:null};
+ if(!Number.isInteger(i)||i<0||i>=stops.length||![1,-1].includes(dir)||i===endIndex(dir))return {kind:'terminal',pendingCount:0,sec:null};
  let pendingCount=0,pendingDeparture=Infinity;
  for(const run of net?.pending?.values?.()||[]){
   if(run.dir!==dir||run.state!=='pending')continue;
@@ -58,9 +93,9 @@ export function tramArrivalStatus(net,i,dir,seconds=net?.seconds??0){
  // or a pending dispatch can represent a departure that should already have left.
  const now=Number.isFinite(net?.absoluteSeconds)?net.absoluteSeconds:null;
  const day=now==null?null:Math.floor(now/86400)*86400;
- const offset=dir>0?stops[i].a:stops[i].b;
+ const offset=offsetAt(i,dir)*(net?.serviceScale||1);
  let next=null;
- if(day==null)next=tt.next;
+ if(day==null)next=tramPublicTimes(i,dir,seconds,net?.serviceScale).next;
  else {
   // 142 ordered departures per direction: binary-search the future origin slot.
   let lo=0,hi=T1.departures.length;

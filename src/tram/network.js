@@ -7,13 +7,23 @@ const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const DAY=86400;
 const MARGIN = 4.5;
 const stopPoints=stops.map(st=>pos(st.s));
+// Distant trains accumulate dt between physical updates. Reuse only the
+// track pose, never a visibility decision or a clearance check.
+function currentPose(t){
+ const a=t._chainPose;
+ if(a&&a.s===t.s&&a.dir===t.dir&&a.cross===t.cross)return a.point;
+ const point=pose(t);
+ t._chainPose={s:t.s,dir:t.dir,cross:t.cross,point};
+ return point
+}
 const minuteTime=(st,dir)=>dir>0?st.a:st.b;
 export class TramNetwork {
  constructor(traffic){
   this.traffic=traffic;this.city=traffic.city;this.locks=traffic.signals.tramLocks=new Map();
   this.live=[];this.time=0;this.serial=0;this.focal=null;this.view=new TramView(traffic.scene,this);
   this.queues=stops.map((s,i)=>[4+(i*7)%14,6+(i*3)%11]);this.sources=new Set();
-  this.pending=new Map();this.runs=new Map();this.retryAt=0;
+  this.pending=new Map();this.runs=new Map();this.retryAt=0;this.calls=[];
+  this.serviceScale=clamp(traffic.settings ? traffic.settings.timeScale||4 : 1,1,4);
  }
  nearby(p,d=23){let i=-1;for(let n=0;n<19;n++){const m=dist(p,stopPoints[n]);if(m<d){i=n;d=m}}return i}
  platform(p){
@@ -24,7 +34,7 @@ export class TramNetwork {
   return {i,y:m<19?.485:.48-.12*Math.ceil((m-19)/.48)}
  }
  // Local display time is derived from the session's T1 service day. Lighting
- // can change independently; only physics steps advance the service clock.
+ // can change independently. Traffic supplies the absolute operating time.
  get seconds(){return this.absoluteSeconds==null?undefined:this.absoluteSeconds%DAY}
  // Keep the existing test/initialisation API without resetting the service day.
  set seconds(local){this.absoluteSeconds=this.serviceDay*DAY+local}
@@ -71,27 +81,33 @@ export class TramNetwork {
   if(player)this.focal=t;
   return t
  }
- seed(tod){
+ seed(tod,scale=this.serviceScale){
   if(this.seeded)return;
   this.seeded=true;
-  this.absoluteSeconds??=Math.round(tod*3600);
-  // Only initial reconstruction can start between stations.
-  for(const dir of [1,-1])for(const m of T1.departures){
-   const age=this.seconds-m*60;
-   if(age<0||age>=minuteTime(stops[endIndex(dir)],dir))continue;
-   this.dispatch(m,dir,age)
+  this.absoluteSeconds??=((tod*3600%DAY)+DAY)%DAY;
+  this.serviceScale=clamp(scale,1,4);
+  // Day zero may open after midnight with services dispatched on day -1.
+  // Only initial reconstruction may place an entity between stops.
+  // Restore in chronological order across BOTH directions. A train about
+  // to finish must claim the shared approach before the opposite departure.
+  // Only the departure may have to queue at its own origin.
+  for(const day of [this.serviceDay-1,this.serviceDay])for(const m of T1.departures){
+   const dep=day*DAY+m*60,age=(this.absoluteSeconds-dep)/this.serviceScale;
+   if(age<0)break;
+   for(const dir of [1,-1])if(age<minuteTime(stops[endIndex(dir)],dir))
+    this.dispatch(m,dir,age,dep)
   }
  }
- dispatch(m,dir,age=0){
-  if(!T1.departures.includes(m)||(dir!==1&&dir!==-1))return;
-  const plannedDepartureSec=this.serviceDay*DAY+m*60;
+ dispatch(m,dir,age=0,plannedDepartureSec=this.serviceDay*DAY+m*60){
+  if(!T1.departures.includes(m)||(dir!==1&&dir!==-1)||
+     !Number.isInteger((plannedDepartureSec-m*60)/DAY))return;
   const serviceId='tram:T1:'+dir,tripId=serviceId+'@'+plannedDepartureSec;
   const existing=this.runs.get(tripId);
   if(existing){
    if(existing.state==='pending')return this._launch(existing,0);
    return;
   }
-  const run={tripId,serviceId,plannedDepartureSec,dir,state:'pending',
+  const run={tripId,serviceId,plannedDepartureSec,scheduleScale:this.serviceScale,dir,state:'pending',
     requestedAt:this.absoluteSeconds??plannedDepartureSec,attempts:0};
   this.runs.set(tripId,run);this.pending.set(tripId,run);
   return this._launch(run,age)
@@ -114,10 +130,16 @@ export class TramNetwork {
   }
   if(!this._clear(s,dir)){run.reason='occupied';return}
   const t=this._insert(i,dir,true,'scheduled');
-  Object.assign(t,{serviceId,tripId,plannedDepartureSec});
+  Object.assign(t,{serviceId,tripId,plannedDepartureSec,scheduleScale:run.scheduleScale});
   t.serviceStart=this.time-age;t.hold=Math.max(1,wait-elapsed-2);
   if(f>0){t.s=s;t.i+=dir;t.stopped=-1;t.phase='run';t.door=0;t.load=22+i;t.v=Math.min(5,Math.sqrt(1.8*Math.abs(next.s-s)))}
   this.pending.delete(tripId);this.sources.add(tripId);
+  // A newly admitted train is stationary at its origin. If this is a
+  // post-dispatch admission, include it in this step's local road hash too.
+  const road=this.traffic;
+  if(this.syncing && road.hash && road.player && dist(pose(t),road.player)<465){
+   this._submitBody(t,true)
+  }
   Object.assign(run,{state:'active',reason:null,entityId:t.entityId,
    materializedAt:this.absoluteSeconds??plannedDepartureSec,seedAge:age});
   return t
@@ -129,12 +151,13 @@ export class TramNetwork {
  complete(t){
   const run=this.runs.get(t.tripId);
   if(run?.state!=='active'||run.entityId!==t.entityId)return;
-  run.state='completed';run.endedAt=this.absoluteSeconds;
+  if(this.inTick)this.calls.push({run,name:'finish'});
+  else {run.state='completed';run.endedAt=this.absoluteSeconds}
   // A driver may turn back with the same car. Never present its new
   // direction as the previous scheduled trip or invent a return slot.
   if(t.dir!==run.dir){
    t.lastTripId=t.tripId;t.tripId=t.serviceId=t.plannedDepartureSec=null;
-   t.operation='turnback';t.serviceStart=this.time+t.hold;
+   t.scheduleScale=null;t.operation='turnback';t.serviceStart=this.time+t.hold;
   }
  }
  _rollDay(){
@@ -255,31 +278,84 @@ export class TramNetwork {
   }
   if(gap<ctx.block){ctx.block=gap;ctx.reason=t.risk==='ped'?'行人优先':'轨道占用'}
  }
- tick(dt,p,tod){
-  if(this.seconds==null)this.seed(tod);
-  const day=this.serviceDay;
-  this.time+=dt;this.absoluteSeconds+=dt;
+ _submitBody(t,late=false){
+  const road=this.traffic;
+  for(const u of [-10,0,10]){
+   const a={...pose(t,u),tram:true,kind:'tram',len:10,wid:2.56,speed:t.v,v:t.v,height:3.4};
+   road.extraObstacles.push(a);
+   if(late){
+    const q={...a,ref:a};road.hash.add(q);road.obstacles.push(q)
+   }
+  }
+ }
+ _commitCalls(now){
+  for(const {run,name,i,car} of this.calls){
+   if(name==='finish'){run.state='completed';run.endedAt=now;continue}
+   const planned=run.plannedDepartureSec+minuteTime(stops[i],run.dir)*run.scheduleScale;
+   const call=(run.stops??=[])[i]??={planned,plannedLeave:planned+stops[i].wait*run.scheduleScale};
+   if(name==='stop'){call.arrivedAt=now;call.delaySec=now-planned}
+   if(name==='open'){
+    call.openedAt??=now;
+    // Never compress physical boarding, braking or travel to make up delay.
+    if(car!==this.focal&&i!==endIndex(run.dir)&&car.phase==='open'){
+     // The arrival ledger keeps its published scale. Holds use the
+     // original physical timetable, even across a live speed change.
+     const remain=car.serviceStart+minuteTime(stops[i],run.dir)+stops[i].wait-this.time-2;
+     car.hold=Math.max(car.hold,Math.min(65,remain));car.initial=car.hold
+    }
+   }
+   if(name==='closed')call.closedAt=now;
+   if(name==='depart'){
+    call.departedAt=now;
+    if(i===endIndex(-run.dir))run.departedAt??=now
+   }
+  }
+  this.calls.length=0
+ }
+ syncSchedule(now,scale){
+  if(!Number.isFinite(now))return;
+  const prev=this.absoluteSeconds,day=this.serviceDay;
+  if(prev!=null&&now<prev)return;
+  // Explicit owner scale avoids floating-point drift on minute boundaries.
+  // Standalone simulators may provide just the clock sample.
+  if(Number.isFinite(scale))this.serviceScale=clamp(scale,1,4);
+  else if(prev!=null&&now>prev&&this.stepDt>0)
+   this.serviceScale=clamp(Math.round((now-prev)/this.stepDt*1e6)/1e6,1,4);
+  this.absoluteSeconds=now;
+  this._commitCalls(now);
   if(this.serviceDay!==day)this._rollDay();
+  this.syncing=true;
   if(this.pending.size&&this.time>=this.retryAt){this.retryAt=this.time+.5;this._retry()}
   const m=Math.floor(this.seconds/60);
-  if(this.min!==m){this.min=m;
+  if(this.min!==m||this.minDay!==this.serviceDay){
+   this.min=m;this.minDay=this.serviceDay;
    if(T1.departures.includes(m))for(const d of [1,-1])this.dispatch(m,d,0);
-   for(let i=0;i<19;i++)for(let j=0;j<2;j++)this.queues[i][j]=Math.min(56,this.queues[i][j]+1+(i*19+m+j)%5)
+  }
+  this.syncing=false
+ }
+ tick(dt,p,tod){
+  if(this.seconds==null)this.seed(tod);
+  this.stepDt=dt;this.inTick=true;
+  this.time+=dt;
+  // Legacy illustrative platform queues grow in physical time, not 4x demand.
+  const minute=Math.floor(((this.queueStart??=this.seconds)+this.time)/60)%1440;
+  if(this.queueMinute!==minute){
+   this.queueMinute=minute;
+   for(let i=0;i<19;i++)for(let j=0;j<2;j++)this.queues[i][j]=Math.min(56,this.queues[i][j]+1+(i*19+minute+j)%5)
   }
   for(const [key,h] of this.locks)if(this.time-h.at>.23)this.locks.delete(key);
   const visible=[];
   for(const t of this.live){
-   const local=t===this.focal||dist(pose(t),p)<465;
+   const local=t===this.focal||dist(currentPose(t),p)<465;
    t.times+=dt;if(!local&&t.times<.19)continue;
    let left=t.times;t.times=0;
    const ctx={block:Infinity,reason:'',event:(name,car)=>{
-    if(name==='open'&&car!==this.focal&&car.i!==endIndex(car.dir)){
+    if(car.tripId&&(name==='stop'||name==='open'||name==='closed'||name==='depart')){
+     const run=this.runs.get(car.tripId);
+     if(run)this.calls.push({run,name,car,i:name==='depart'?car.i-car.dir:car.i})
+    }else if(name==='open'&&car!==this.focal&&car.i!==endIndex(car.dir)){
      car.hold=Math.max(car.hold,Math.min(65,car.serviceStart+minuteTime(stops[car.i],car.dir)+stops[car.i].wait-this.time-2));
      car.initial=car.hold;
-    }
-    if(name==='depart'&&car.tripId){
-     const run=this.runs.get(car.tripId);
-     if(run&&run.departedAt==null&&run.seedAge===0)run.departedAt=this.absoluteSeconds;
     }
     if(name==='reverse')this.complete(car);
     if(car===this.focal)this.event?.(name,car)
@@ -313,10 +389,9 @@ export class TramNetwork {
    while(left>1e-6){const step=Math.min(.05,left);advance(t,step,ctx);left-=step}
    if(!local)continue;
    visible.push(t);
-   for(const u of [-10,0,10]){
-    const a=pose(t,u);this.traffic.extraObstacles.push({...a,tram:true,kind:'tram',len:10,wid:2.56,speed:t.v,v:t.v,height:3.4})
-   }
+   this._submitBody(t)
   }
+  this.inTick=false;
   this.live=this.live.filter(t=>!t.finished);
   this.nearbyCars=visible;this.view.update(p,visible,dt)
  }

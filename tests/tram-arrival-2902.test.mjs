@@ -21,7 +21,7 @@ for(const scale of [1,4])for(const dir of [1,-1]){
   const b=createTrain(endIndex(-d),d,true),o={...pose(b,-10),len:4.1,wid:1.8,kind:'sedan'};
   n.traffic.obstacles.push(o);
  }
- const tick=()=>{const old=n.time;n.traffic.extraObstacles.length=0;clock.step(dt,((last-.5+old*scale)%86400)/3600,scale,true);n.tick(dt,far,(last-.5+old*scale)%86400/3600)};
+ const tick=()=>{const old=n.time;n.traffic.extraObstacles.length=0;clock.step(dt,((last-.5+old*scale)%86400)/3600,scale,true);n.tick(dt,far,(last-.5+old*scale)%86400/3600);n.syncSchedule(clock.value,scale)};
  for(let k=0;k<120;k++)tick();
  const status=tramArrivalStatus(n,i,dir);
  assert.equal(tramPublicTimes(i,dir,n.seconds).next,null); // Old UI announced the schedule was over.
@@ -40,9 +40,9 @@ for(const scale of [1,4])for(const dir of [1,-1]){
  assert.equal(train.tripId,actualTripId);assert(train.s!==stops[i].s);assert.equal(n.live.filter(t=>t.tripId===id).length,1);
  assert.equal(tramArrivalStatus(n,i,dir).kind,'closed'); // Last car passed, no pending/future origin departures.
  assert.match(phone(n,i,dir),/今日运营结束/);
- // Lamp/schedule multiplier is still independent, not a newly introduced T1 motion/clock change.
+ assert.equal(n.absoluteSeconds,clock.value);assert.equal(train.scheduleScale,scale);
  const elapsed=n.time;
- console.log(JSON.stringify({scale,dir,id,releaseDelay:n.runs.get(id).materializedAt-(last+1.5),elapsed,tram:n.absoluteSeconds,bus:clock.value,pending:status.kind,waitingToast,departedToast:foot(n,i).toast,at:at.kind,downstream:coming.kind,after:'closed',nextStop:train.i,travel:Math.abs(train.s-stops[i].s)}));
+ console.log(JSON.stringify({scale,dir,id,releaseDelayPhysical:n.time-before-30,elapsed,tram:n.absoluteSeconds,bus:clock.value,pending:status.kind,waitingToast,departedToast:foot(n,i).toast,at:at.kind,downstream:coming.kind,after:'closed',nextStop:train.i,travel:Math.abs(train.s-stops[i].s)}));
 }
 // No false future train from a passed or completed service's downstream timetable.
 {
@@ -67,4 +67,4 @@ for(const scale of [1,4])for(const dir of [1,-1]){
  n.absoluteSeconds=86400+5*3600;
  assert.equal(tramArrivalStatus(n,0,1).kind,'planned');assert.equal(tramArrivalStatus(n,0,1).plannedAt,21600);
 }
-console.log('PASS 2902 actual dispatch/queue/stop, same UI status, independent1x/4x, both directions, true closed, late service, future day');
+console.log('PASS 2902 actual dispatch/queue/stop, same UI status, shared1x/4x, both directions, true closed, late service, future day');

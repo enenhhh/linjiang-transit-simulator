@@ -29,7 +29,7 @@ import { followCommand, driveCap, endCommand, takeUp } from './human_longitudina
 import { signalStart, holdForStart } from './road_driver.js';
 import { lineInService } from './bus_fit.js';
 import { busHeadway as plannedBusHeadway, busTimetable } from './bus_service.js';
-import { BusDepotOperations, BUS_DAY, FLEET_CRUISE, CIRCULATION, YARD_ALLOWANCE, yardPathLength, yardPathPose } from './bus_depot_ops.js';
+import { BusServiceClock, BusDepotOperations, BUS_DAY, FLEET_CRUISE, CIRCULATION, YARD_ALLOWANCE, yardPathLength, yardPathPose } from './bus_depot_ops.js';
 import { busDeadheadGeometry } from './bus_deadhead.js';
 import { permitYardMove, releaseYardLead, berthSteering, steeringAt } from './yard_clearance.js';
 import { chooseRideReturn, rideBerth } from './ride_return.js';
@@ -6204,7 +6204,16 @@ export class Traffic {
     this._paxSys = ctx.passengers || null; this._dt = dt;
     this._paxSys?.setWalkingTraffic?.(this);
     this._dispatchBuses(dt, pl, tod);
+    // Physics, lock renewal and hash submission stay at frame start. Consume
+    // only the clock already stepped by dispatch or the standalone pax adapter.
+    if(this.trams && this._ops) this.trams.syncSchedule(this._ops.clock.value,this._ops.scale);
     this._paxSys?.syncOperations?.(this, dt, tod);
+    if(this.trams && !this._ops){
+      const pax=this._paxSys;
+      const now=pax?.syncOperations && pax.localClock ? pax.localClock.value :
+        (this._railClock??=new BusServiceClock()).step(dt,tod,S.timeScale,S.timeMode==='fixed');
+      this.trams.syncSchedule(now,pax?.localClock ? pax.settings?.timeScale||4 : S.timeScale||4);
+    }
     this._updateStopBerths(pl);
     for (const b of this.buses) {
       const x = b.x, y = b.y, z = b.z, h = b.h, before = b.laneOffset, yard = b._yard || b._yardParkedBay;
