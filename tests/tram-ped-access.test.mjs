@@ -2,7 +2,7 @@ import fs from 'node:fs';import assert from 'node:assert/strict';import {buildCi
 const html=fs.readFileSync(new URL('../dist_single/index.html',import.meta.url),'utf8'),at=html.indexOf('{\"seed\":20261029,\"routes\":');if(at<0)throw Error('build single HTML first');const plan=JSON.parse(html.slice(at,html.indexOf("')",at)));function cityFromHTML(){const it=buildCitySteps(20261029,false,{plan});let v;while(!(v=it.next()).done);return v.value;}
 import {installCorridor,pose,pos,stops,createTrain,T1} from '../src/tram/ops.js';import {TramNetwork} from '../src/tram/network.js';import {WorldQuery} from '../src/explore/world_query.js';import {Traffic} from '../src/traffic.js';import {SignalSystem} from '../src/signals.js';import {tramPedStopGap} from '../src/tram/ped_access.js';
 const city=await cityFromHTML('access-lab');installCorridor(city);const q=new WorldQuery(city),sg=new SignalSystem(city,7331),traffic=new Traffic(null,city,sg,{maxBuses:0,maxCars:0,maxPeds:0,trafficDensity:0,driverSeed:7331}),net=traffic.trams=new TramNetwork(traffic);net.view.update=()=>{};
-assert.deepEqual(city.tramPedAccess.map(v=>v.station),[7,8]);
+assert.deepEqual(city.tramPedAccess.map(v=>v.station),[7,8,18]);
 const rec=[];
 function d(a,b){return Math.hypot(a.x-b.x,a.z-b.z)}
 function walk(p,points){let n=0,cross=0,walk=0,platform=0;let y=p.y||0,prev=p,dist=0;
@@ -15,7 +15,8 @@ function walk(p,points){let n=0,cross=0,walk=0,platform=0;let y=p.y||0,prev=p,di
    dist+=d(prev,r);prev={...r,y};n++;
  }}return {n,cross,walk,platform,dist,end:prev};
 }
-for(const a of city.tramPedAccess){
+// Original crossing-in-track tests; terminal crossing beyond the tracks has its own 2903 test.
+for(const a of city.tramPedAccess.filter(v=>v.station!==18)){
  const cw=a.cw,e=city.edges[a.edge],A=city.nodes[e.a],centre=pos(stops[a.station].s),r={x:Math.cos(cw.h),z:-Math.sin(cw.h)};
  const lots=[];for(const side of [-1,1]){const curb={x:cw.x+r.x*side*(city.edgeHalfWidth(e)+.7),z:cw.z+r.z*side*(city.edgeHalfWidth(e)+.7),y:.15};
   assert.equal(q.surface(curb.x,curb.z).kind,'walk');
@@ -60,4 +61,4 @@ for(const a of city.tramPedAccess){
  rec.push({station:a.station+1,walkLength:a.L,cw,key,walks:lots,carStopsAtActualCrosswalk:stop,rail:trains});
  console.log('PASS',a.station+1,'real both sides/returns',lots.map(x=>[x.forward.n,x.back.n]),'road yields',stop,'tram clears',trains.map(t=>[t.direction,t.stoppedWithMargin,t.cleared]));
 }
-assert.deepEqual(city.tramPedAccess.map(v=>v.connections.length),[3,2]);traffic.dispose();
+assert.deepEqual(city.tramPedAccess.map(v=>v.connections.length),[3,2,2]);traffic.dispose();

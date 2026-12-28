@@ -74,13 +74,16 @@ export function tramRideSetup(ui, { h: element, draw, scrollHint }) {
     const station = stops[cfg.index],
       access = tramStationInfo(ui.city,cfg.index),
       walk = tramBusRefs({bus:access?.walks})[0],
+      metroWalk=access?.metroWalks?.[0],
       nearMetro = access?.metro?.[0],
       nearBus = tramBusRefs(access)[0],
       description = element('b');
     description.textContent =
       station.name + ' → ' + stops[end].name + '　·　' + Math.abs(end - cfg.index) + ' 站';
     const connections = element('span');
-    connections.textContent = walk
+    connections.textContent = metroWalk
+      ? '步行接驳地铁 ' + metroWalk.name + ' ' + metroWalk.label + ' · ' + metroWalk.lines.join(' / ') + '号线 · ' + Math.round(metroWalk.m) + ' m'
+      : walk
       ? '步行接驳公交 ' + walk.name + ' · ' + walk.lines.join(' / ') + ' · ' + Math.round(walk.m) + ' m'
       : nearMetro ? '周边地铁 ' + nearMetro.name + ' ' + nearMetro.label + ' · ' + nearMetro.m + ' m（直线）'
       : nearBus ? '周边公交 ' + nearBus.name + ' · ' + nearBus.lines.join(' / ') + ' · ' + nearBus.m + ' m（直线）' : '';

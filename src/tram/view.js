@@ -1,5 +1,5 @@
 import {T1,stops,limits,pos,pose,clamp} from './ops.js';
-import {ACCESS_WIDTH,ACCESS_Y} from './ped_access.js';
+import {ACCESS_WIDTH,ACCESS_Y,METRO_ACCESS_Y,metroApronRects,metroApronPoint} from './ped_access.js';
 import {tramArrivalStatus,tramArrivalLabel} from './public_info.js';
 import {THREE,MB,C,group,finish,white,dark,ink,red,steel,gold,aqua,screen,text,person,dispose,buildTrain,updateTrain} from './model.js';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -83,6 +83,11 @@ function station(scene,i,access){
    m.beam(q(-c.width/2),q(c.width/2),.41,.008,white);
   }
   m.beam(side(d-.36,-.66,ACCESS_Y+.025),side(d-.36,.66,ACCESS_Y+.025),.29,.014,gold);
+  // Real paved path from the old sidewalk edge to the old metro kiosk.
+  for(const w of access.metroConnections||[])for(const R of metroApronRects(w.ent)){
+   const b=(R.b0+R.b1)/2,y=METRO_ACCESS_Y-.005-.035;
+   m.beam(loc(metroApronPoint(w.ent,R.f0,b),y),loc(metroApronPoint(w.ent,R.f1,b),y),R.b1-R.b0,.070,C(0xb9b4a8));
+  }
  }
  const tag=screen(896,216),line=screen(200,160),info=screen(1024,212);
  tag.draw(c=>{c.fillStyle='#0a3446';c.fillRect(0,0,896,216);c.fillStyle='#de4529';c.fillRect(0,0,188,216);text(c,'T1',94,109,111,'white','center');text(c,st.name,536,87,87,'#fff','center');text(c,'LINJIANG TRAM    /    '+String(i+1).padStart(2,'0'),536,167,33,'#a5d9d7','center')});

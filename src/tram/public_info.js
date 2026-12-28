@@ -8,8 +8,8 @@ export function tramStationInfo(city,i){
  const valid=!!(a&&a.id===st.id&&Math.round(p.x*10)===Math.round(a.anchor[0]*10)&&Math.round(p.z*10)===Math.round(a.anchor[1]*10));
  const bus=valid?a.bus.filter(x=>{const b=city.stops[Number(x.id.slice(4))];return b?.name===x.name&&b.lines?.length}).map(x=>({...x,lines:city.stops[Number(x.id.slice(4))].lines.map(id=>city.lines[id]?.name).filter(Boolean)})):[];
  const metro=valid?a.metro.filter(x=>{const b=city.metro?.stations?.[Number(x.id.slice(6))];return b?.name===x.name&&b.entrances?.some(e=>e.label===x.label&&!e.closed)}).map(x=>({...x,lines:city.metro.stations[Number(x.id.slice(6))].lines})):[];
- const access=city.tramPedAccess?.find(w=>w.station===i),walks=access?.connections||[];
- return {i,id:st.id,name:st.name,x:p.x,z:p.z,h:p.h,road:st.road,chainage:st.s,bus,metro,walks,walkingVerified:!!access,auditRelease:valid?ACCESS_AUDIT.release:null,nearestExistingZebraM:valid?a.zebraM:null};
+ const access=city.tramPedAccess?.find(w=>w.station===i),walks=access?.connections||[],metroWalks=access?.metroConnections||[];
+ return {i,id:st.id,name:st.name,x:p.x,z:p.z,h:p.h,road:st.road,chainage:st.s,bus,metro:metro.filter(m=>!metroWalks.some(w=>w.id===m.id)),walks,metroWalks,walkingVerified:!!access,auditRelease:valid?ACCESS_AUDIT.release:null,nearestExistingZebraM:valid?a.zebraM:null};
 }
 // Equal display names and line sets can identify opposing platforms. Keep the
 // raw audited points, but group them only for presentation, retaining count.
