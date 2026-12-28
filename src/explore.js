@@ -290,6 +290,7 @@ export class ExploreGame {
         getBusClock: () => this.traffic.busServiceNow,
         services: { render: () => servicesHTML(this), onAction: (a, d) => this.serviceAction(a, d) },
         getMetro: () => (this.metroOps ? { ops: this.metroOps, layout: this.metroOps.layout } : null),
+        getTrams: () => this.traffic.trams || null,
         getTimeOfDay: () => this.tod,
         getTimeScale: () => this.timeScale, fixedTime: !this.timeAuto,
         getTravelMode: () => this.travelMode(),

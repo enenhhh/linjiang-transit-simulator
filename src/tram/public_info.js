@@ -1,0 +1,44 @@
+// Public-only T1 data. Audited in formal 2802; never registers a routing
+// edge and never pretends that a near surface transit stop is a legal crossing.
+import { T1, stops, pos, endIndex, pose } from './ops.js';
+export const ACCESS_AUDIT = {"seed":20261029,"release":"2026122802","stations":[{"id":1,"anchor":[-1931.4,446.8],"zebraM":54.94,"bus":[{"id":"bus:156","name":"游乐园南","m":133,"lines":["4路","28路","N6"]},{"id":"bus:157","name":"游乐园南","m":133.9,"lines":["4路","28路","游1","N6"]}],"metro":[]},{"id":2,"anchor":[-2450.2,701.7],"zebraM":119.02,"bus":[{"id":"bus:310","name":"和平南路地铁站","m":36.4,"lines":["8路","41路"]},{"id":"bus:311","name":"和平南路地铁站","m":36.4,"lines":["8路","41路"]}],"metro":[{"id":"metro:51","name":"和平南路","label":"E口","m":27.2,"lines":[5,13]}]},{"id":3,"anchor":[-2484.9,1166.9],"zebraM":159.02,"bus":[{"id":"bus:313","name":"滨江公园西","m":59.2,"lines":["8路","41路"]},{"id":"bus:312","name":"滨江公园西","m":59.2,"lines":["8路","41路"]}],"metro":[]},{"id":4,"anchor":[-2535.4,1816.3],"zebraM":68.55,"bus":[{"id":"bus:314","name":"和平路枫林北路口","m":34.5,"lines":["8路"]},{"id":"bus:315","name":"和平路枫林北路口","m":34.5,"lines":["8路"]}],"metro":[{"id":"metro:133","name":"江南西路","label":"D口","m":169.3,"lines":[13]}]},{"id":5,"anchor":[-2164.9,1989.8],"zebraM":108.08,"bus":[{"id":"bus:195","name":"世纪大道墨池东路口","m":83.2,"lines":["5路","108路","N4","N8","社区5"]},{"id":"bus:194","name":"世纪大道墨池东路口","m":83.2,"lines":["5路","社区5","108路","N4","N8"]}],"metro":[]},{"id":6,"anchor":[-1608.5,1981.2],"zebraM":82.27,"bus":[{"id":"bus:196","name":"安居家园","m":77.8,"lines":["5路","41路","社区5","108路","N4","N8"]},{"id":"bus:197","name":"安居家园","m":77.8,"lines":["5路","41路","108路","N4","N8","社区5"]}],"metro":[]},{"id":7,"anchor":[-1080.0,1967.6],"zebraM":97.82,"bus":[{"id":"bus:199","name":"世纪大道杏林北路口","m":27.2,"lines":["5路","31路","B1","108路","N4","N8"]},{"id":"bus:198","name":"世纪大道杏林北路口","m":27.2,"lines":["5路","31路","B1","108路","N4","N8"]}],"metro":[]},{"id":8,"anchor":[-299.8,1888.4],"zebraM":42.7,"bus":[{"id":"bus:610","name":"海棠路碧云东巷口","m":46.8,"lines":["38路"]},{"id":"bus:611","name":"海棠路碧云东巷口","m":61,"lines":["38路"]}],"metro":[]},{"id":9,"anchor":[569.6,1836.1],"zebraM":42.55,"bus":[{"id":"bus:542","name":"海棠华庭","m":98.6,"lines":["31路","N4"]},{"id":"bus:543","name":"海棠华庭","m":98.6,"lines":["31路","N4"]}],"metro":[{"id":"metro:21","name":"世纪大道","label":"C口","m":119.4,"lines":[2]}]},{"id":10,"anchor":[1250.8,1893.3],"zebraM":55.53,"bus":[{"id":"bus:541","name":"紫荆公馆","m":25.2,"lines":["31路","B1","N4"]},{"id":"bus:540","name":"紫荆公馆","m":25.3,"lines":["31路","B1","N4"]}],"metro":[]},{"id":11,"anchor":[1758.8,1939.9],"zebraM":105.69,"bus":[{"id":"bus:538","name":"世纪大道沧浪东巷口","m":81.3,"lines":["31路","N4"]},{"id":"bus:539","name":"世纪大道沧浪东巷口","m":81.3,"lines":["31路","N4"]}],"metro":[{"id":"metro:131","name":"江南路","label":"C口","m":34.4,"lines":[12]}]},{"id":12,"anchor":[2199.5,1954.4],"zebraM":72.14,"bus":[{"id":"bus:2820","name":"世纪大道新华路口","m":49.2,"lines":["社区21","社区7","N4"]},{"id":"bus:1928","name":"世纪大道新华路口","m":49.2,"lines":["社区21","社区7","N4"]}],"metro":[]},{"id":13,"anchor":[2517.4,2369.6],"zebraM":75.22,"bus":[{"id":"bus:1933","name":"绿城公馆南","m":139.8,"lines":["社区21"]},{"id":"bus:2816","name":"绿城公馆南","m":149.7,"lines":["社区21"]}],"metro":[{"id":"metro:36","name":"新华路","label":"D口","m":162.8,"lines":[3]}]},{"id":14,"anchor":[2742.7,2805.5],"zebraM":57.95,"bus":[{"id":"bus:458","name":"新华路画眉东巷口","m":56.3,"lines":["16路","31路","社区7","高峰快线2"]},{"id":"bus:459","name":"新华路画眉东巷口","m":56.3,"lines":["16路","31路","高峰快线2","社区7"]}],"metro":[]},{"id":15,"anchor":[3050.0,3393.2],"zebraM":54.6,"bus":[{"id":"bus:1292","name":"新华路浣花东路口","m":253.1,"lines":["16路","31路","快2","B2","95路","102路","社区7"]},{"id":"bus:1291","name":"新华路浣花东路口","m":253.2,"lines":["16路","31路","快2","社区7","B2","95路","102路"]}],"metro":[{"id":"metro:110","name":"浣花东路","label":"B口","m":161.4,"lines":[10]}]},{"id":16,"anchor":[3338.6,3926.4],"zebraM":56.56,"bus":[{"id":"bus:460","name":"玉兰名苑","m":59.4,"lines":["16路","31路","社区7","高峰快线2","B2","95路","102路"]},{"id":"bus:461","name":"玉兰名苑","m":59.4,"lines":["16路","31路","高峰快线2","B2","95路","102路","社区7"]}],"metro":[]},{"id":17,"anchor":[3435.2,4405.5],"zebraM":103.85,"bus":[{"id":"bus:2627","name":"玉兰名苑南","m":28.3,"lines":["165路","167路","31路","102路"]},{"id":"bus:2626","name":"玉兰名苑南","m":28.3,"lines":["165路","167路","31路","102路"]}],"metro":[]},{"id":18,"anchor":[2965.1,4571.0],"zebraM":98,"bus":[{"id":"bus:2625","name":"奥体中心北","m":23.1,"lines":["165路"]},{"id":"bus:2624","name":"奥体中心北","m":23.1,"lines":["165路"]}],"metro":[]},{"id":19,"anchor":[2341.8,4691.2],"zebraM":65.15,"bus":[{"id":"bus:534","name":"奥体中心地铁站","m":116.9,"lines":["31路","86路","102路","165路"]},{"id":"bus:535","name":"奥体中心地铁站","m":121.9,"lines":["31路","86路","102路","165路"]}],"metro":[{"id":"metro:24","name":"奥体中心","label":"C口","m":30.1,"lines":[2,6]}]}]};
+export function tramStationInfo(city,i){
+ const st=city?.tram?.stops?.[i];if(!st)return null;
+ const p=pos(st.s),a=city.seed===ACCESS_AUDIT.seed&&ACCESS_AUDIT.stations[i];
+ const valid=!!(a&&a.id===st.id&&Math.round(p.x*10)===Math.round(a.anchor[0]*10)&&Math.round(p.z*10)===Math.round(a.anchor[1]*10));
+ const bus=valid?a.bus.filter(x=>{const b=city.stops[Number(x.id.slice(4))];return b?.name===x.name&&b.lines?.length}).map(x=>({...x,lines:city.stops[Number(x.id.slice(4))].lines.map(id=>city.lines[id]?.name).filter(Boolean)})):[];
+ const metro=valid?a.metro.filter(x=>{const b=city.metro?.stations?.[Number(x.id.slice(6))];return b?.name===x.name&&b.entrances?.some(e=>e.label===x.label&&!e.closed)}).map(x=>({...x,lines:city.metro.stations[Number(x.id.slice(6))].lines})):[];
+ return {i,id:st.id,name:st.name,x:p.x,z:p.z,h:p.h,road:st.road,chainage:st.s,bus,metro,walkingVerified:false,auditRelease:valid?ACCESS_AUDIT.release:null,nearestExistingZebraM:valid?a.zebraM:null};
+}
+// Equal display names and line sets can identify opposing platforms. Keep the
+// raw audited points, but group them only for presentation, retaining count.
+export function tramBusRefs(info){
+ const groups=new Map();
+ for(const b of info?.bus||[]){const key=JSON.stringify([b.name,[...b.lines].sort()]);const g=groups.get(key);if(g){g.m=Math.min(g.m,b.m);g.count++;}else groups.set(key,{...b,count:1});}
+ return [...groups.values()].sort((a,b)=>a.m-b.m);
+}
+export function tramPublicTimes(i,dir,seconds){
+ if(!Number.isInteger(i)||i<0||i>=stops.length||![1,-1].includes(dir))return null;
+ const at=dir>0?stops[i].a:stops[i].b,now=((Number(seconds)%86400)+86400)%86400;
+ const times=T1.departures.map(m=>m*60+at),terminal=i===endIndex(dir);
+ return {times,first:times[0],last:times.at(-1),next:terminal?null:times.find(t=>t>=now)??null,terminal,towards:stops[endIndex(dir)].name,origin:stops[endIndex(-dir)].name};
+}
+export function tramVisibleETA(net,i,dir){
+ if(!net||!Number.isInteger(i)||i===endIndex(dir))return null;
+ let best=null;
+ for(const t of net.live||[]){
+  if(t.finished||t.dir!==dir)continue;
+  const d=dir*(stops[i].s-t.s);if(d<-.2)continue;
+  const at=t.stopped===i,sec=at?0:Math.max(1,Math.round(d/9+Math.abs(t.i-i)*22));
+  if(!best||sec<best.sec)best={sec,at,open:at&&t.phase==='open'&&t.door>.95,id:t.id};
+ }
+ return best;
+}
+const mapCache=new WeakMap();
+export function tramPublicMap(city,net,index=0,dir=1){
+ if(!city?.tram)return null;
+ let data=mapCache.get(city);
+ if(!data){data={points:city.tram.path.map(([x,z])=>({x,z})),stations:city.tram.stops.map((s,i)=>({...pos(s.s),name:s.name,i}))};mapCache.set(city,data);}
+ return {...data,index,dir,
+   markers:(net?.live||[]).filter(t=>!t.finished).map(t=>({...pose(t),color:'#ffad79',label:t===net.focal?'当前电车':''}))};
+}

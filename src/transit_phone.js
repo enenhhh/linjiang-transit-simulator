@@ -11,6 +11,7 @@ import { lineInService, serviceText } from './bus_fit.js';
 import { isPublicBus, serviceClock, stopPredictions, timetableView } from './transit_live.js';
 import { stationLabel } from './metro/service.js';
 import { CityMapView } from './menu_map.js';
+import { tramStationInfo, tramBusRefs, tramPublicTimes, tramVisibleETA, tramPublicMap } from './tram/public_info.js';
 import { metroNet, metroTrackBetween, nearestEntrances, stationInfo, firstLastAt, inService, planTrips, bearingName, walkTime, fmtHM, METRO_SERVICE } from './transit_plan.js';
 import './phone.css';
 import { installRoadNav, NAV_MODE_TABS_HTML } from './phone_roadnav.js';
@@ -126,7 +127,8 @@ export class TransitPhone {
     // 地铁
     this._net = metroNet(this.city);
     this._metro = null;             // {ops, layout}（每次刷新从 opts.getMetro 读取）
-    this._linesSeg = 'bus';         // 线路页：'bus' | 'metro'
+    this._linesSeg = 'bus';         // 公交 / 地铁 / 有轨电车
+    this._tramIndex = 0; this._tramDir = 1; this._tramMap = false; this._trams = null;
     this._metroLineId = null;       // 地铁线路详情
     this._metroStationId = null;    // 地铁车站详情
     this._metroBack = null;         // 车站详情返回到：'line' | 'list'
@@ -183,7 +185,7 @@ export class TransitPhone {
           </section>
 
           <section class="tp-page tp-page-lines" data-page="lines">
-            ${this._net ? '<div class="tp-seg" data-seg-wrap role="tablist" aria-label="线路类型"><button type="button" class="tp-seg-btn is-active" data-seg="bus">公交</button><button type="button" class="tp-seg-btn" data-seg="metro">地铁</button></div>' : ''}
+            ${this._net || this.city.tram ? `<div class="tp-seg${this.city.tram&&this._net?' tp-seg-three':''}" data-seg-wrap role="tablist" aria-label="线路类型"><button type="button" class="tp-seg-btn is-active" data-seg="bus">公交</button>${this._net?'<button type="button" class="tp-seg-btn" data-seg="metro">地铁</button>':''}${this.city.tram?'<button type="button" class="tp-seg-btn" data-seg="tram">有轨电车</button>':''}</div>` : ''}
             <input class="tp-filter" type="search" data-filter placeholder="输入线路号或途经站名" aria-label="搜索线路或站名" autocomplete="off">
             <div class="tp-line-list" data-line-list></div>
             <div class="tp-line-detail" data-line-detail hidden></div>
@@ -252,6 +254,10 @@ export class TransitPhone {
     this._mapView = new CityMapView(this.mapCanvas, this.city, { maxZoom: 48 });
     this._mapView.onTap = (hit) => {
       if (!hit) return;
+      if(this._tramMap){
+        if(hit.tramStation){this._tramIndex=hit.tramStation.i;this._renderNear();this._drawMap();}
+        return;
+      }
       if (hit.station) { this._mapStationId = hit.station.id; this._pin = null; }
       else if (this._mapStationId != null) { this._mapStationId = null; }
       else if (Number.isFinite(hit.x) && Number.isFinite(hit.z)) { this._setPin(hit.x, hit.z); return; }
@@ -366,6 +372,8 @@ export class TransitPhone {
     if (this._tab === 'map') {
       this._renderNear();
       this._drawMap();
+    } else if (this._tab === 'lines' && this._linesSeg === 'tram') {
+      this._renderTramLine();
     } else if (this._tab === 'lines' && this._linesSeg === 'metro') {
       if (this._metroStationId != null) this._renderMetroStation(true);
       else if (this._metroLineId != null) this._renderMetroLine(true);
@@ -425,6 +433,7 @@ export class TransitPhone {
       const m = this.opts.getMetro?.();
       this._metro = m && (m.ops || m.layout) ? m : null;
     } catch (_) { this._metro = null; }
+    try { this._trams = this.opts.getTrams?.() || null; } catch (_) { this._trams = null; }
     try {
       const b = this.opts.getBuses?.();
       this._buses = Array.isArray(b) ? b.filter(x => isPublicBus(x) && Number.isFinite(x.x) && Number.isFinite(x.z)) : [];
@@ -531,6 +540,7 @@ export class TransitPhone {
       return;
     }
     this._tab = tab;
+    if(tab==='nav'||tab==='svc')this._tramMap=false;
     for (const b of this._tabs) {
       const on = b.dataset.tab === tab;
       b.classList.toggle('is-active', on);
@@ -603,6 +613,12 @@ export class TransitPhone {
     if (!this.mapCanvas || this.mapCanvas.clientWidth < 2 || this.mapCanvas.clientHeight < 2) return;
     this._lastMapAt = performance.now();
     const loc = this._loc;
+    if(this._tramMap&&this.city.tram){
+      const tram=tramPublicMap(this.city,this._trams,this._tramIndex,this._tramDir);
+      this._mapView.draw({selectedIds:[],showStops:false,fitPoints:tram.points,metro:false,
+        tram,marker:{x:loc.x,z:loc.z,h:loc.h,label:'当前位置'},markers:tram.markers});
+      this._updateMapChip();return;
+    }
     const ids = this._highlightLineIds();
     const lineSet = new Set(ids.map(String));
 
@@ -652,7 +668,9 @@ export class TransitPhone {
     const RS = this._roadSel();
     const P = RS ? null : this._selectedPlan;
     const chips = [];
-    if (RS) {
+    if(this._tramMap&&this.city.tram){
+      chips.push('<span class="tp-chip-line"><i style="--c:#ff6844"></i>T1 江南文体线</span>');
+    } else if (RS) {
       chips.push(`<span class="tp-chip-line">${RS.live ? '导航中' : '预览'} · ${{ drive: '驾车', bike: '骑行', walk: '步行' }[RS.mode] || ''} ${this._mins(RS.route.time)} 分钟</span>`);
     } else if (P) {
       for (const l of P.legs) {
@@ -672,7 +690,7 @@ export class TransitPhone {
       return;
     }
     const names = chips.join('<em>+</em>');
-    this._mapChipEl.innerHTML = `${this._selectedPlan || RS ? '<b>导航</b>' : ''}${names}`;
+    this._mapChipEl.innerHTML = `${!this._tramMap&&(this._selectedPlan || RS) ? '<b>导航</b>' : ''}${names}`;
     this._mapChipEl.hidden = false;
   }
 
@@ -693,6 +711,11 @@ export class TransitPhone {
   _renderNear() {
     if (!this._nearEl) return;
     const keep = this._nearEl.scrollTop;
+    if(this._tramMap&&this.city.tram){
+      const head=this.el.querySelector('.tp-page-map .tp-section-head span');if(head)head.textContent='有轨电车站点';
+      this._nearEl.innerHTML=this._tramStopCard()+ '<button class="tp-action-ghost" data-act="tram-map-close" type="button">返回综合地图</button>';
+      this._nearEl.scrollTop=keep;return;
+    }
     if (this._mapStationId != null && this._net) {
       const S = this._net.byId.get(this._mapStationId);
       const head = this.el.querySelector('.tp-page-map .tp-section-head span'); if (head) head.textContent = '地铁站';
@@ -741,6 +764,7 @@ export class TransitPhone {
   // ---------------------------------------------------------------- lines page
   _renderLinePage() {
     if (!this._lineListEl || !this._lineDetailEl) return;
+    if(this._linesSeg==='tram'&&this.city.tram){this._renderTramLine();return;}
     if (this._linesSeg === 'metro' && this._net) {
       if (this._metroStationId != null) this._renderMetroStation(true);
       else if (this._metroLineId != null) this._renderMetroLine(true);
@@ -751,6 +775,34 @@ export class TransitPhone {
       this._openLineDetail(this._detailLineId, { keepPlan: true, keepScroll: true });
     } else {
       this._renderLineList();
+    }
+  }
+
+  _tramStopCard() {
+    const norm=tramStationInfo(this.city,this._tramIndex);
+    if(!norm)return '';
+    const time=this._trams?.seconds??this._hour()*3600, tt=tramPublicTimes(norm.i,this._tramDir,time),eta=tramVisibleETA(this._trams,norm.i,this._tramDir);
+    const when=tt.terminal?'终点站 · 仅下客':tt.next==null?'今日计划已发完':serviceClock(tt.next)+' 计划到站';
+    const live=tt.terminal?'':eta?(eta.at?(eta.open?'实际车辆已开门':'实际车辆停站中'):'在途车辆预报约 '+Math.max(1,Math.ceil(eta.sec/60))+' 分钟'):'暂无该方向实际在途预报';
+    const bus=tramBusRefs(norm).map(b=>esc(b.name)+' · '+esc(b.lines.join(' / '))+' · '+fmtDist(b.m)+(b.count>1?' · '+b.count+'站台':'')).join('<br>')||'260米直线范围内无已核验候车点';
+    const metro=norm.metro.map(m=>esc(m.name+' '+m.label)+' · '+esc(m.lines.join(' / ')+'号线')+' · '+fmtDist(m.m)).join('<br>')||'260米直线范围内无已核验开放入口';
+    return `<article class="tp-tram-card tp-tram-info"><strong>${pad2(norm.id)} · ${esc(norm.name)}</strong><small>往 ${esc(tt.towards)} · ${esc(norm.road)} · ${(norm.chainage/1000).toFixed(2)} km</small>
+       <div class="tp-tram-eta"><b>${esc(when)}</b><span>${esc(live)}${tt.terminal?'':' · 首 '+serviceClock(tt.first)+' / 末 '+serviceClock(tt.last)}</span></div>
+       <div class="tp-tram-warn">步行接驳尚未核验，不参与城市通导航${norm.auditRelease?' · '+norm.auditRelease+' 场景实查':''}</div>
+       <div class="tp-tram-ref"><b>附近公交 · 直线参考</b><span>${bus}</span><b>附近地铁 · 直线参考</b><span>${metro}</span></div></article>`;
+  }
+  _renderTramLine() {
+    this._lineListEl.hidden=false;this._lineDetailEl.hidden=true;
+    this._detailLineId=this._metroLineId=this._metroStationId=null;this._syncSeg(false);
+    const t=this.city.tram,all=t.stops.map((s,i)=>({s,i})),q=this._filter.value.trim().toLowerCase();
+    const ordered=this._tramDir===1?all:all.slice().reverse(),rows=ordered.filter(({s})=>!q||('t1 '+t.name+' '+s.name).toLowerCase().includes(q));
+    const svc=tramPublicTimes(this._tramDir===1?0:t.stops.length-1,this._tramDir,this._trams?.seconds??this._hour()*3600);
+    const content=`<article class="tp-tram-card" data-tram-page><header><b class="tp-tram-badge">T1</b><div><strong>${esc(t.name)}</strong><small>${t.stops.length}站 · ${(t.len/1000).toFixed(2)}km · 每方向${svc.times.length}班 / 日</small></div></header>
+    <div class="tp-tram-actions"><button data-act="tram-dir" type="button" class="tp-action-ghost">${IC.transfer}换向</button><button data-act="tram-map" type="button" class="tp-action-ghost">${IC.map}线路地图</button></div>
+    <p>${esc(svc.origin)} → ${esc(svc.towards)}<br><small>始发计划 ${serviceClock(svc.first)}–${serviceClock(svc.last)} · 峰时5分钟，其他8–10分钟</small></p>
+    </article>${this._tramStopCard()}<div class="tp-tram-stops">${rows.length?rows.map(({s,i})=>`<button type="button" data-act="tram-stop" data-index="${i}" aria-pressed="${this._tramIndex===i}" class="tp-tram-stop${this._tramIndex===i?' is-current':''}"><i>${pad2(s.id)}</i><b>${esc(s.name)}</b><small>${(s.s/1000).toFixed(2)} km</small></button>`).join(''):'<div class="tp-empty">无匹配T1站点</div>'}</div>`;
+    if(content!==this._tramRenderHTML||!this._lineListEl.querySelector('[data-tram-page]')){
+      const scroll=this._linePageEl.scrollTop;this._lineListEl.innerHTML=content;this._tramRenderHTML=content;this._linePageEl.scrollTop=scroll;
     }
   }
 
@@ -1531,6 +1583,7 @@ export class TransitPhone {
   _setSeg(seg) {
     if (seg === this._linesSeg) return;
     this._linesSeg = seg;
+    this._tramMap=false;this._tramRenderHTML=null;
     this._metroLineId = null; this._metroStationId = null; this._detailLineId = null;
     this._linePageEl.scrollTop = this._lineDetailEl.scrollTop = 0;
     this._renderLinePage();
@@ -1774,6 +1827,16 @@ export class TransitPhone {
       if (action === 'origin-reset') { this._chooseOrigin(null); return; }
       if (action === 'swap-trip') { this._swapTrip(); return; }
       if (action === 'refresh-buses') { this.refresh(); return; }
+      if(action==='tram-dir'&&this.city.tram){this._tramDir=-this._tramDir;this._renderTramLine();return;}
+      if(action==='tram-stop'&&this.city.tram){
+        const i=Number(act.dataset.index);
+        if(Number.isInteger(i)&&this.city.tram.stops[i]){this._tramIndex=i;this._renderTramLine();this._linePageEl.scrollTop=0;}
+        return;
+      }
+      if(action==='tram-map'&&this.city.tram){
+        this._tramMap=true;this._mapStationId=null;this._pin=null;this._setTab('map');this._drawMap();return;
+      }
+      if(action==='tram-map-close'){this._tramMap=false;this._renderNear();this._drawMap();return;}
       if (action === 'sort-plans') {
         this._planSort = act.dataset.sort;
         this._sortPlanList();

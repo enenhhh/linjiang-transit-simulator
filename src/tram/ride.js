@@ -1,5 +1,6 @@
 // 模拟乘坐的电车选项与地图联动。
 import { T1, stops, pos, endIndex } from './ops.js';
+import { tramStationInfo, tramBusRefs } from './public_info.js';
 
 export const TRAM_ICON =
   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 2h14M9 2l4 4M6 19l-2 3m14-3 2 3M4 13h16M8 16h1m6 0h1"/><rect x="4" y="6" width="16" height="13" rx="3"/></svg>';
@@ -71,14 +72,16 @@ export function tramRideSetup(ui, { h: element, draw, scrollHint }) {
     }
     stationSelect.value = cfg.index;
     const station = stops[cfg.index],
-      transfer = station.transfer,
+      access = tramStationInfo(ui.city,cfg.index),
+      nearMetro = access?.metro?.[0],
+      nearBus = tramBusRefs(access)[0],
       description = element('b');
     description.textContent =
       station.name + ' → ' + stops[end].name + '　·　' + Math.abs(end - cfg.index) + ' 站';
     const connections = element('span');
-    connections.textContent = transfer
-      ? '地铁 ' + transfer[3].join(' / ') + ' 号线　' + transfer[2] + ' · ' + transfer[0] + ' m'
-      : '公交换乘　' + station.bus.join('　');
+    connections.textContent = (nearMetro
+      ? '附近地铁 ' + nearMetro.name + ' ' + nearMetro.label + ' · ' + nearMetro.m + ' m（直线）'
+      : nearBus ? '附近公交 ' + nearBus.name + ' · ' + nearBus.lines.join(' / ') + ' · ' + nearBus.m + ' m（直线）' : '暂无已核验附近站点') + ' · 步行接驳尚未核验';
     info.replaceChildren(description, connections, element('span', '', '点选线路上的站点可更换上车站。'));
     panel._scrollTipUpd?.();
     if (map) {
