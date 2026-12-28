@@ -11,7 +11,7 @@ import { lineInService, serviceText } from './bus_fit.js';
 import { isPublicBus, serviceClock, stopPredictions, timetableView } from './transit_live.js';
 import { stationLabel } from './metro/service.js';
 import { CityMapView } from './menu_map.js';
-import { tramStationInfo, tramBusRefs, tramPublicTimes, tramVisibleETA, tramPublicMap } from './tram/public_info.js';
+import { tramStationInfo, tramBusRefs, tramPublicTimes, tramArrivalStatus, tramArrivalLabel, tramPublicMap } from './tram/public_info.js';
 import { metroNet, metroTrackBetween, nearestEntrances, stationInfo, firstLastAt, inService, planTrips, bearingName, walkTime, fmtHM, METRO_SERVICE } from './transit_plan.js';
 import './phone.css';
 import { installRoadNav, NAV_MODE_TABS_HTML } from './phone_roadnav.js';
@@ -781,9 +781,10 @@ export class TransitPhone {
   _tramStopCard() {
     const norm=tramStationInfo(this.city,this._tramIndex);
     if(!norm)return '';
-    const time=this._trams?.seconds??this._hour()*3600, tt=tramPublicTimes(norm.i,this._tramDir,time),eta=tramVisibleETA(this._trams,norm.i,this._tramDir);
-    const when=tt.terminal?'终点站 · 仅下客':tt.next==null?'今日计划已发完':serviceClock(tt.next)+' 计划到站';
-    const live=tt.terminal?'':eta?(eta.at?(eta.open?'车辆已到站 · 正在开门':'车辆停站中'):'预计 '+Math.max(1,Math.ceil(eta.sec/60))+' 分钟'):'暂无到站预报';
+    const time=this._trams?.seconds??this._hour()*3600, tt=tramPublicTimes(norm.i,this._tramDir,time),status=tramArrivalStatus(this._trams,norm.i,this._tramDir,time);
+    const when=tt.terminal?'终点站 · 仅下客':status.kind==='pending'?'车辆延误 · 始发待发':status.kind==='planned'?serviceClock(status.plannedAt)+' 计划到站':status.kind==='closed'?'今日运营结束':tramArrivalLabel(status);
+    const pending=status.pendingCount?(status.kind==='pending'?'计划 '+serviceClock(status.pendingDeparture%86400)+' 始发，'+status.pendingCount+' 班待发':'另 '+status.pendingCount+' 班待发'):'';
+    const live=tt.terminal?'':pending||(status.kind==='planned'?'暂无实时车辆':status.kind==='closed'?'请留意次日首班':status.kind==='open'?'车门已开，可上车':'实际车辆动态');
     const actual=new Set(norm.walks.map(w=>w.id));
     const connections=tramBusRefs({bus:norm.walks}).map(b=>esc(b.name)+' · '+esc(b.lines.join(' / '))+' · 步行 '+Math.round(b.m)+' m'+(b.count>1?' · '+b.count+'站台':'')).join('<br>');
     const bus=tramBusRefs({bus:norm.bus.filter(b=>!actual.has(b.id))}).map(b=>esc(b.name)+' · '+esc(b.lines.join(' / '))+' · '+fmtDist(b.m)+(b.count>1?' · '+b.count+'站台':'')).join('<br>');

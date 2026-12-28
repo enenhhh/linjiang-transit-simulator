@@ -2,15 +2,12 @@ import {accessBodiesOverlap} from '../bus_depot_access.js';
 import {T1,stops,limits,clamp,pose,pos,advance,createTrain,endIndex,SPEC} from './ops.js';
 import { TramView } from './view.js';
 import {tramPedStopGap} from './ped_access.js';
+import {tramArrivalStatus} from './public_info.js';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const DAY=86400;
 const MARGIN = 4.5;
 const stopPoints=stops.map(st=>pos(st.s));
 const minuteTime=(st,dir)=>dir>0?st.a:st.b;
-function waitTime(seconds,dir,i){
- const at=minuteTime(stops[i],dir);
- return T1.departures.map(m=>m*60+at-seconds).find(x=>x>=0);
-}
 export class TramNetwork {
  constructor(traffic){
   this.traffic=traffic;this.city=traffic.city;this.locks=traffic.signals.tramLocks=new Map();
@@ -158,13 +155,7 @@ export class TramNetwork {
    if(seen===3)break
   }
  }
- eta(i,dir){
-  let v=Infinity;for(const t of this.live)if(t.dir===dir&&!t.finished){
-   const d=dir*(stops[i].s-t.s);if(d<-.2)continue;
-   v=Math.min(v,t.stopped===i?0:Math.max(1,Math.round(d/9+Math.abs(t.i-i)*22)))
-  }
-  const x=waitTime(this.seconds??0,dir,i);return Math.min(v,x??Infinity)
- }
+ eta(i,dir){return tramArrivalStatus(this,i,dir).sec??Infinity}
  // Reserve the conflict area before the tram reaches its service braking point.
  // Vehicles already committed clear first. Locks are renewed only while progressing.
  reserve(train, ctx) {

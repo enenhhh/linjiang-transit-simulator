@@ -1,5 +1,6 @@
 import {T1,stops,limits,pos,pose,clamp} from './ops.js';
 import {ACCESS_WIDTH,ACCESS_Y} from './ped_access.js';
+import {tramArrivalStatus,tramArrivalLabel} from './public_info.js';
 import {THREE,MB,C,group,finish,white,dark,ink,red,steel,gold,aqua,screen,text,person,dispose,buildTrain,updateTrain} from './model.js';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const at=(p,u,y)=>[p.x+Math.cos(p.h)*u,y,p.z-Math.sin(p.h)*u];
@@ -101,14 +102,14 @@ function station(scene,i,access){
  return {r,info,people}
 }
 function stationInfo(o,net,i){
- const times=[1,-1].map(k=>net.eta(i,k));
- const key=times.map(x=>Math.ceil(x/15)).join('/');
+ const statuses=[1,-1].map(k=>tramArrivalStatus(net,i,k));
+ const labels=statuses.map(tramArrivalLabel),key=labels.join('/');
  if(o.key!==key){
   o.key=key;o.info.draw(c=>{
    c.fillStyle='#091e28';c.fillRect(0,0,1024,212);
    for(let j=0;j<2;j++){
     const y=55+j*102; text(c,'T1',28,y,57,'#ff8655');text(c,'往 '+stops[j?0:18].name,171,y,52);
-    const t=times[j];text(c,i===(j?0:18)?'终点站':t===0?'正在停靠':t<45?'即将到站':Number.isFinite(t)?Math.ceil(t/60)+' 分钟':'末班已过',985,y,46,'#96edd8','right')
+    const status=statuses[j];text(c,labels[j],985,y,46,status.kind==='pending'||status.kind==='held'?'#ffbd75':'#96edd8','right')
    }
   })
  }

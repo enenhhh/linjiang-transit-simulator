@@ -31,9 +31,63 @@ export function tramVisibleETA(net,i,dir){
   if(t.finished||t.dir!==dir)continue;
   const d=dir*(stops[i].s-t.s);if(d<-.2)continue;
   const at=t.stopped===i,sec=at?0:Math.max(1,Math.round(d/9+Math.abs(t.i-i)*22));
-  if(!best||sec<best.sec)best={sec,at,open:at&&t.phase==='open'&&t.door>.95,id:t.id};
+  const open=at&&t.phase==='open'&&t.door>.95,departing=at&&(t.phase==='ready'||t.phase==='closing');
+  const item={sec,at,open,departing,id:t.id,tripId:t.tripId??null,
+    held:t.phase==='run'&&t.v<.1&&(t.staticTime||0)>=30};
+  if(!best||sec<best.sec||sec===best.sec&&open&&!best.open)best=item;
  }
  return best;
+}
+// One arrival decision serves the island display, the boarding prompt and City Transit.
+ // A queued run is real service, but has no safe arrival countdown until it leaves the origin.
+export function tramArrivalStatus(net,i,dir,seconds=net?.seconds??0){
+ const tt=tramPublicTimes(i,dir,seconds);
+ if(!tt||tt.terminal)return {kind:'terminal',pendingCount:0,sec:null};
+ let pendingCount=0,pendingDeparture=Infinity;
+ for(const run of net?.pending?.values?.()||[]){
+  if(run.dir!==dir||run.state!=='pending')continue;
+  pendingCount++;pendingDeparture=Math.min(pendingDeparture,run.plannedDepartureSec);
+ }
+ const pending={pendingCount,pendingDeparture:pendingCount?pendingDeparture:null};
+ const live=tramVisibleETA(net,i,dir);
+ if(live)return {...pending,kind:live.open?'open':live.departing?'departing':live.at?'at':live.held?'held':'live',
+   sec:live.held?null:live.sec,live};
+ if(pendingCount)return {...pending,kind:'pending',sec:null};
+ // Once running, enumerate future departures at the origin, not elapsed timetable
+ // arrivals from cancelled, already-passed or completed trips. Only a live train
+ // or a pending dispatch can represent a departure that should already have left.
+ const now=Number.isFinite(net?.absoluteSeconds)?net.absoluteSeconds:null;
+ const day=now==null?null:Math.floor(now/86400)*86400;
+ const offset=dir>0?stops[i].a:stops[i].b;
+ let next=null;
+ if(day==null)next=tt.next;
+ else {
+  // 142 ordered departures per direction: binary-search the future origin slot.
+  let lo=0,hi=T1.departures.length;
+  while(lo<hi){const mid=(lo+hi)>>1;if(day+T1.departures[mid]*60<now)lo=mid+1;else hi=mid;}
+  for(let n=lo;n<T1.departures.length;n++){
+   const dep=day+T1.departures[n]*60,id='tram:T1:'+dir+'@'+dep;
+   if(net.runs?.has(id))continue;
+   next=dep-day+offset;break;
+  }
+ }
+ if(next==null)return {...pending,kind:'closed',sec:null};
+ const local=now==null?((seconds%86400)+86400)%86400:now-day;
+ return {...pending,kind:'planned',plannedAt:next,sec:Math.max(0,next-local)};
+}
+export function tramArrivalLabel(s){
+ const mins=()=>Math.max(1,Math.ceil(s.sec/60));
+ switch(s.kind){
+  case 'terminal':return '终点站';
+  case 'open':return '正在上客';
+  case 'departing':return '即将发车';
+  case 'at':return '正在停靠';
+  case 'held':return '车辆延误';
+  case 'live':return s.sec<45?'即将到站':'约 '+mins()+' 分钟';
+  case 'pending':return '始发待发';
+  case 'planned':return '计划 '+mins()+' 分钟';
+  default:return '末班已过';
+ }
 }
 const mapCache=new WeakMap();
 export function tramPublicMap(city,net,index=0,dir=1){

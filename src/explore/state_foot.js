@@ -7,6 +7,8 @@ import { heightOverlap } from '../road_vehicle.js';
 import { clamp, lerpAngle, wrapA, circleObb, esc, TAU } from './util.js';
 import { stopPanelHTML, platformRows } from './panels.js';
 import { PlatformBusPA } from './platform_bus_pa.js';
+import { tramArrivalStatus,tramArrivalLabel } from '../tram/public_info.js';
+import { stops as tramStops,endIndex as tramEndIndex } from '../tram/ops.js';
 
 const WALK = 5.0, RUN = 7.0, SLOW = 0.75, RAD = 0.32;
 
@@ -296,8 +298,11 @@ export class OnFootState extends PlayerState {
         // Both directions can be boarding at the same island.
         const car=net.live.includes(this.lastTram)&&open(this.lastTram)?this.lastTram:net.live.find(open);
         if(car)return G.setState('tram',{role:'ride',car});
-        const val=Math.min(net.eta(idx,1),net.eta(idx,-1));
-        G.hud.toast(Number.isFinite(val)?'T1 预计 '+Math.max(1,Math.ceil(val/60))+' 分钟后到站 · 开门后上车':'T1 已结束运营');return
+        const rows=[1,-1].map(dir=>({dir,status:tramArrivalStatus(net,idx,dir)})).filter(r=>r.status.kind!=='terminal');
+        const available=rows.filter(r=>r.status.kind!=='closed');
+        const show=available.length?available:rows;
+        const summary=show.map(({dir,status})=>'往'+tramStops[tramEndIndex(dir)].name+'：'+tramArrivalLabel(status)).join('；');
+        G.hud.toast(available.length?'T1 '+summary+' · 开门后上车':'T1 已结束运营');return
       }
     }
     if(a==='interact'){
