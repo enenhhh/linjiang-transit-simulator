@@ -21,6 +21,7 @@ export class OnFootState extends PlayerState {
     this.view = 'third'; this.near = {}; this._scanT = 0; this.idleT = 0; this.accel = 0;
   }
   enter(prev, args = {}) {
+    this.lastTram=args.lastTram||null;this.tramRequest=null;
     const G = this.G, p = G.player;
     if (G.avatar.parent !== G.scene) G.scene.add(G.avatar);
     G.avatar.visible = this.view !== 'first';
@@ -32,6 +33,7 @@ export class OnFootState extends PlayerState {
     this.near = {}; this._scanT = 0;
   }
   exit() {
+    this.tramRequest=this.lastTram=null;
     this.visit.clear();
     this.G.traffic.setPlayerCrosswalk(null);
     this.platformPA.leave();
@@ -121,6 +123,20 @@ export class OnFootState extends PlayerState {
     this._scanT -= dt;
     if (this._scanT <= 0) { this._scanT = 0.1; this._scan(); }
     this._busWaitLogic(dt);
+    if(this.tramRequest&&!phoneOpen&&!G.hud.helpOpen)this._waitForTram();
+  }
+  _waitForTram(){
+    const G=this.G,net=G.traffic.trams,q=this.tramRequest;
+    if(net?.platform(G.player)?.i!==q.index){
+      this.tramRequest=null;G.hud.toast('已取消电车候车');return;
+    }
+    // An arriving scheduled train takes precedence. Otherwise wait for
+    // real clearance before starting the requested driving or riding mode.
+    this.tramCheck=(this.tramCheck||0)-1;
+    if(this.tramCheck>0)return;
+    this.tramCheck=15;
+    const car=net.add(q.index,q.dir,q.role!=='manual',true);
+    if(car)G.setState('tram',{...q,car});
   }
   _scan() {
     const G = this.G, p = G.player, n = {};
@@ -275,7 +291,10 @@ export class OnFootState extends PlayerState {
     if (a==='tramBoard'||a==='time'||(a==='interact'&&G.traffic.trams?.platform(G.player))) {
       const net=G.traffic?.trams,idx=net?.nearby(G.player,23);
       if(idx>=0){
-        const car=net.live.find(t=>t.stopped===idx&&t.door>.95&&t.phase==='open');
+        if(this.tramRequest){this.tramCheck=0;this._waitForTram();return}
+        const open=t=>t.stopped===idx&&t.door>.95&&t.phase==='open'&&!t.finished;
+        // Both directions can be boarding at the same island.
+        const car=net.live.includes(this.lastTram)&&open(this.lastTram)?this.lastTram:net.live.find(open);
         if(car)return G.setState('tram',{role:'ride',car});
         const val=Math.min(net.eta(idx,1),net.eta(idx,-1));
         G.hud.toast(Number.isFinite(val)?'T1 预计 '+Math.max(1,Math.ceil(val/60))+' 分钟后到站 · 开门后上车':'T1 已结束运营');return

@@ -18,13 +18,33 @@ export class TramState{
  enter(previous, config) {
     const s = this.G,
       net = (this.net = s.traffic.trams);
+    // An actual boarding holds a reference to the open car. A quick
+    // start may reuse it but may never displace a different service.
+    const i=config.index??0;
+    // Materialize all in-service trains before adding a practice car.
+    // An in-flight train must never be sent back to the depot by a quick start.
+    if(!config.car&&net.seconds==null&&Number.isFinite(s.tod))net.seed(s.tod);
+    this.t=config.car || net.add(i,config.dir||1,config.role!=='manual',true);
+    if(!this.t){
+      const p=pos(stops[i].s);
+      Object.assign(s.player,{x:p.x,z:p.z,h:p.h,y:.485,v:0});
+      s.setState('onFoot',{yaw:p.h,blend:0});
+      s.states.onFoot.tramRequest={index:i,dir:config.dir||1,role:config.role};
+      s._arrivalTip=stops[i].name+' · 轨道占用，留在站台等候上车，走开可取消';
+      s.hud.toast(s._arrivalTip);
+      return;
+    }
+    if(config.car&&config.role==='manual')this.t.auto=false;
+    if(!config.car&&this.t.operation==='scheduled'&&this.t.phase==='open'){
+      // Retain the former direct-start boarding window at the terminus.
+      this.t.hold=Math.max(this.t.hold,i===0||i===stops.length-1?9:12);
+    }
     s.audio.tramWayside?.reset();
     this.oldCamera = [s.camera.fov, s.camera.near];
     this.timeScale = s.timeScale;
     s.timeScale = 1;
     this.ride = config.role === 'ride';
     this.clean = false;
-    this.t = config.car || net.add(config.index ?? 0, config.dir || 1, config.role !== 'manual', true);
     const o = this.t;
     net.focal = o;
     net.event = (ev, h) => this.event(ev, h);
@@ -314,6 +334,7 @@ export class TramState{
           v: 0,
         });
         s.setState('onFoot', {
+          lastTram:train,
           yaw: pt.h,
           blend: 0,
         });
@@ -348,6 +369,7 @@ export class TramState{
     }
     if (action === 'gearR') {
       if (command(train, 'reverse')) {
+        this.net.complete(train);
         this.event('reverse', train);
       } else {
         this.notice('到达终点，完成上下客并关门后折返');
