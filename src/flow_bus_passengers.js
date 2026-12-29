@@ -4,7 +4,7 @@ import { PassengerSystem, doorPath, walkToward } from './passengers.js';
 import * as Models from './vehicles.js';
 import { busServiceId, busStopId } from './flow_network.js';
 import { getCityFlow } from './flow_system.js';
-import { BusServiceClock } from './bus_depot_ops.js';
+import { BusServiceClock, FLEET_CRUISE } from './bus_depot_ops.js';
 
 const CELL=200, R=235, FILL=.34;
 let session=0;
@@ -40,7 +40,11 @@ export class FlowBusPassengers extends PassengerSystem {
    this.now=now;
    const f=this._ensure();
    if(traffic._ops && this.boundOps!==traffic._ops){f.bindBusOps?.(traffic._ops);this.boundOps=traffic._ops;}
-   if (f.opts) f.opts.timeScale=traffic._ops?.scale ?? Math.min(4,Math.max(1,this.settings.timeScale||4));
+   const scale=traffic._ops?.scale ?? Math.min(4,Math.max(1,this.settings.timeScale||4));
+   if(f.opts && f.opts.timeScale!==scale){
+     f.retimeHandoffs?.(scale);
+     f.opts.timeScale=scale;
+   }
    f.advanceTo(this.now);
    // Claim only real revenue trips / an actual outbound trip. Empty/withdrawn yards
    // must not start another revenue run through the passenger adapter.
@@ -90,7 +94,7 @@ export class FlowBusPassengers extends PassengerSystem {
    if(player)list[i++]=player;list.length=i;s.logical=a.onboard??(i-(player?1:0));s.seated=a.seated;s.standing=a.standing;
  }
  registerBus(bus){this._bs(bus).bus=bus;} // reverse direction may be set after prepare()
- unregisterBus(bus){
+ unregisterBus(bus,clock){
    const s=this.buses.get(bus.id);if(!s)return;
    if(s.flowKey){
      const seq=seqOf(this.city,bus);
@@ -101,7 +105,17 @@ export class FlowBusPassengers extends PassengerSystem {
        ['deadhead-in','yard-in','yard-dropoff'].includes(bus.opsPhase)?seq.length:
        s.stop!=null?Math.max(0,seq.indexOf(s.stop)):Number.isInteger(bus.stopIdx)?bus.stopIdx:
        Math.max(0,s.lastPublicIndex+1);
-     this.flow?.releaseVehicle({vehicle:s.flowKey,now:this.now,nextStopIndex:index,
+     // Same route coordinate and physical cruise as Traffic._opsSuitVirtual.
+     // Hand over only a known, moving revenue section. Never infer a run
+     // from an open door, depot geometry, loop seam or a passed stop.
+     const prev=bus.geo?.stopAt?.[index-1],next=bus.geo?.stopAt?.[index];
+     const seconds=s.scheduled && !s.cleanEnd && s.stop==null && bus.ai &&
+       bus.opsPhase==='service' && bus.state==='drive' && index>0 &&
+       prev?.stopId===seq[index-1] && next?.stopId===seq[index] &&
+       prev && next && bus.s>=prev.s && bus.s<next.s ?
+       (next.s-bus.s)/FLEET_CRUISE : undefined;
+     this.flow?.releaseVehicle({vehicle:s.flowKey,now:Number.isFinite(seconds)&&Number.isFinite(clock)?clock:this.now,nextStopIndex:index,
+       remainingSeconds:seconds,timeScale:this.settings.timeScale||4,
        resumeHere:s.stop!=null && !s.depotPoint && (s.doors || bus.state==='dwell'),
        stop:s.stop==null?(s.lastStop==null?undefined:busStopId(s.lastStop)):busStopId(s.stop),
        terminated:!s.scheduled||s.cleanEnd});

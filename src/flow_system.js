@@ -51,6 +51,7 @@ export class CityFlow {
  // request epoch; new jobs see the same service clocks as the main thread.
  setTramScale(scale,network){
   if(!this.physicalTram||this.tramScale===scale)return;
+  this.retimeHandoffs(scale);
   const change=network?.passengers?.projection()??null;
   this._flush();
   this.net.retimeTrams(scale,change);
@@ -227,9 +228,33 @@ export class CityFlow {
  _rerouteFrom(g,stop){g.at=stop;g.attempt++;if(g.at===g.to){this.live.completed+=g.n;g.state='done';}else if(g.attempt<=2){this.live.reroutes+=g.n;this._request(g);}else{this.abandonReasons.withdrawal+=g.n;g.state='abandon';this.live.abandoned+=g.n;}}
  _retire(r,stop){for(const a of r.loads.values())for(const g of a){this.live[r.mode]-=g.n;this._rerouteFrom(g,stop);}r.loads.clear();r.load=0;r.gen++;this.runs.delete(r.id);}
  withdraw(vehicle,stop,now){const r=this.runs.get(String(vehicle));if(r)this._retire(r,normStop(stop,r.mode)??this.net.serviceById.get(r.service)?.stops[Math.max(0,r.index)]);this._flush();}
+ // Only the first remote arrival following an observed bus is in physical
+ // seconds. Keep published departures, existing manifests and all other
+ // events unchanged, including events invalidated by an intervening claim.
+ retimeHandoffs(scale){
+  if(!Number.isFinite(scale)||scale<1||scale>4||this.now==null)return;
+  let changed=false;
+  for(const e of this.heap.a){
+   if(e.tag!=='remote'||!e.d.handoffScale||e.d.handoffScale===scale)continue;
+   const {r,gen,handoffScale}=e.d;
+   if(r.gen!==gen||r.physical||this.runs.get(r.id)!==r)continue;
+   const start=Math.max(this.now,e.d.releasedAt);
+   e.t=start+Math.max(0,e.t-start)*scale/handoffScale;
+   e.d.handoffScale=scale;changed=true;
+  }
+  if(changed)this.heap.a.sort((a,b)=>a.t-b.t||a.n-b.n);
+ }
  releaseVehicle(o){const r=this.runs.get(String(o.vehicle));if(!r)return;const s=this.net.serviceById.get(r.service),ix=clamp(o.resumeHere&&Number.isInteger(o.nextStopIndex)?o.nextStopIndex:Math.max(r.index+1,Number.isInteger(o.nextStopIndex)?o.nextStopIndex:0),0,s.stops.length);
   if(o.terminated||ix>=s.stops.length){this.withdraw(r.id,o.stop??s.stops[Math.max(0,r.index)],o.now);return;}
-  r.physical=false;r.gen++;this._schedule(Math.max(ix===0?r.departure??0:0,Math.max(this.now,this._byNow(o.now??this.now))+(o.resumeHere?1:Math.max(1,s.travelSec[Math.max(0,ix-1)]||1))),'remote',{r,ix,gen:r.gen});}
+  r.physical=false;r.gen++;
+  const releasedAt=Math.max(this.now,this._byNow(o.now??this.now));
+  if(s.mode==='bus'&&!o.resumeHere&&ix>0&&ix===o.nextStopIndex&&
+     Number.isFinite(o.remainingSeconds)&&o.remainingSeconds>0){
+   const handoffScale=clamp(o.timeScale||this.opts.timeScale||4,1,4);
+   this._schedule(releasedAt+o.remainingSeconds*handoffScale,'remote',{r,ix,gen:r.gen,releasedAt,handoffScale});
+   return;
+  }
+  this._schedule(Math.max(ix===0?r.departure??0:0,releasedAt+(o.resumeHere?1:Math.max(1,s.travelSec[Math.max(0,ix-1)]||1))),'remote',{r,ix,gen:r.gen});}
  // Ownership must be installed before the demand clock starts.
  enablePhysicalTram(owner){
   if(owner&&this.tramOwner&&owner!==this.tramOwner)throw Error('duplicate T1 operating owner');

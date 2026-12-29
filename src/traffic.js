@@ -3455,7 +3455,7 @@ export class Traffic {
   _removeBus(b, i = this.buses.indexOf(b)) {
     if (i < 0) return;
     const P = this._paxSys;
-    if (P) { try { if (b.curStop != null && !P.routed) { P.busDoors(b, false); P.busDepart(b); } P.unregisterBus && P.unregisterBus(b); } catch (e) { /* ignore */ } }
+    if (P) { try { if (b.curStop != null && !P.routed) { P.busDoors(b, false); P.busDepart(b); } P.unregisterBus && P.unregisterBus(b,this._ops?.clock?.value); } catch (e) { /* ignore */ } }
     this._releaseCall(b);
     if (b.mesh) { this._releaseBusMesh(b); }
     this._drivers.release(b);
@@ -4134,7 +4134,11 @@ export class Traffic {
       const base=trip.localStart ?? ((g.stopAt[0]?.s||0) + (this._opsStart(p).offset || 0)), end=g.stopAt.at(-1)?.s||g.length;
       const last=this._opsContinuity.get(trip.key);
       const stage=(t-trip.departure)/Math.max(1,trip.serviceEnd-trip.departure);
-      const s=last?.mode==='service' ? Math.min(end,last.s+(t-last.t)/o.scale*FLEET_CRUISE) : base+stage*(end-base);
+      // Integrate the actual physical clock. Today's scale cannot reinterpret
+      // an interval that started before a rate or underground mode change.
+      const elapsed=last?.mode==='service' ? (Number.isFinite(last.elapsed)
+        ? Math.max(0,o.clock.elapsed-last.elapsed) : (t-last.t)/o.scale) : null;
+      const s=elapsed==null ? base+stage*(end-base) : Math.min(end,last.s+elapsed*FLEET_CRUISE);
       const point=polyAt(g.pts,g.cum,s,0);
       if (!allow(point)) return null;
       const mine=this.playerRoute;
@@ -4203,7 +4207,7 @@ export class Traffic {
         if (b._missedLink && b.opsTrip.next) this._opsFinished.set(b.opsTrip.next.key,now);
         this._removeBus(b,i);
       } else if (d>outer || (!b.opsTrip && b.state==='layover' && d>160 && b.dwell>6)) {
-        if (b.opsTrip) this._opsContinuity.set(b.opsTrip.key,{s:b.s,t:now,mode:b.opsPhase});
+        if (b.opsTrip) this._opsContinuity.set(b.opsTrip.key,{s:b.s,t:now,elapsed:o.clock.elapsed,mode:b.opsPhase});
         this._removeBus(b,i);
       }
     }
@@ -4254,7 +4258,7 @@ export class Traffic {
           if (d>max) { max=d; farthest=b; }
         }
         if (!farthest) continue;
-        if (farthest.opsTrip) this._opsContinuity.set(farthest.opsTrip.key,{s:farthest.s,t:now,mode:farthest.opsPhase});
+        if (farthest.opsTrip) this._opsContinuity.set(farthest.opsTrip.key,{s:farthest.s,t:now,elapsed:o.clock.elapsed,mode:farthest.opsPhase});
         this._removeBus(farthest);
       }
       const {trip}=c, p=trip.plan, v=trip.vehicle;

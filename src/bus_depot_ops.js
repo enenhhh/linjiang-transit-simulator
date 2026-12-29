@@ -40,12 +40,16 @@ export function yardPathPose(points, s) {
 
 /** Clock is continuous across midnight. Fixed lighting never freezes bus service. */
 export class BusServiceClock {
-  constructor() { this.value = null; this.lastTod = null; }
+  constructor() { this.value = null; this.lastTod = null; this.elapsed = 0; }
   step(dt, tod, scale, fixed) {
     const seconds = mod((Number.isFinite(tod) ? tod : 12)*3600, BUS_DAY);
     if (this.value == null) this.value = seconds;
     // 日照跳变不能撤销已完成的班次、换乘或上客。新会话才读取起始时刻。
-    else this.value += Math.max(0, dt) * Math.min(4, Math.max(1, scale || 4));
+    else {
+      const secondsElapsed=Math.max(0,dt);
+      this.elapsed+=secondsElapsed;
+      this.value+=secondsElapsed*Math.min(4, Math.max(1, scale || 4));
+    }
     this.lastTod = seconds;
     return this.value;
   }
