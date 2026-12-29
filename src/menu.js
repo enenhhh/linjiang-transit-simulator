@@ -565,6 +565,7 @@ export function installMenu(UI, K) {
           const autoIs = IS_MOBILE ? '触屏' : '键盘';
           pick('controlMode', '控制方式', [['auto', '自动'], ['keyboard', '键盘'], ['touch', '触屏']],
             v => (v === 'auto' ? `按设备判断，当前是${autoIs}界面` : v === 'touch' ? '屏幕上显示方向盘、踏板和按钮；键盘仍然可用' : '不显示屏幕按键；手柄随时可用'));
+          toggle('showRideSpeed', '乘坐时显示速度', '公交、地铁和有轨电车乘坐时显示车速，模拟乘坐公交时同时显示司机风格。驾驶仪表始终保留。');
           toggle('autoHold', '自动手刹', '停稳后自动驻车');
           range('steerSensitivity', '转向灵敏度', 0.3, 2, 0.05, x);
           pick('units', '单位', [['kmh', '公制 km/h · 米'], ['mph', '英制 mph · 英尺']], '公交驾驶速度与里程；地铁仪表、漫游和导航使用公制');

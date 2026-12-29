@@ -34,7 +34,7 @@ export class BusPassengerState extends PlayerState {
     G.traffic.setPlayerCrosswalk(null);
     G.xcam.lookYaw = T.rearVestibule ? Math.PI : Math.PI / 2; G.xcam.lookPitch = -0.05;
     if (T.heritage && G.input) G.input.onSceneTap = (nx,ny) => G.action('sceneTap',{nx,ny});
-    this._rideDoorT = b.doorT || 0; this._prevState = b.state; this._annKey = null; this._arrKey = null; this._departPending = false;
+    this._rideDoorT = b.doorT || 0; this._closingSound = false; this._cameraAcc = 0; this._prevState = b.state; this._annKey = null; this._arrKey = null; this._departPending = false;
     this._audioStopIdx = b.stopIdx; this._loopLap = 0; this._audioPrevSlot = null;
     this._shockT = 0; this.bellFor = null;
     this._welcomePending = true;
@@ -264,7 +264,6 @@ export class BusPassengerState extends PlayerState {
       G.xcam.thirdPerson(dt, { x: p.x, y: p.y || 0, z: p.z }, { headY: 1.5, shoulder: 0.38 });
       return;
     }
-    this._cameraAcc ??= b.acc || 0;
     this._cameraAcc += ((b.acc || 0) - this._cameraAcc) * (1 - Math.exp(-8 * dt));
     const acc = this._cameraAcc;
     if(this.frontView){
@@ -357,11 +356,18 @@ export class BusPassengerState extends PlayerState {
     }
     const t = b.doorT || 0;
     if (t > 0.01 && this._rideDoorT <= 0.01) G.audio.playDoorOpen();
-    if (t <= 0.01 && this._rideDoorT > 0.01) G.audio.playDoorClose();
+    // The sample includes the warning and door travel. Trigger it at the
+    // start of closing, not at the latch. A genuine reopening re-arms it.
+    if (t > this._rideDoorT) this._closingSound = false;
+    if (!this._closingSound && this._rideDoorT > 0 &&
+        (t < this._rideDoorT || (b.state === 'closing' && prevState === 'dwell'))) {
+      G.audio.playDoorClose();
+      this._closingSound = true;
+    }
     const moving = t > 0.01 && t < 0.99; this._rideDoorT = t;
     const acc = b.acc || 0;
     G.audio.update({ bus: true, drive: this.T?.drive || b.mesh?.userData?.type?.drive, speed: b.v || 0, motorLoad: clamp(acc / 2, -1, 1), motorRpm: Math.abs(b.v || 0) / 0.5 * 12 * 60 / (2 * Math.PI), regen: clamp(-acc / 3, 0, 1),
-      inside: true, doorsMoving: moving, indicator: busIndicator(b), raining: G.weather === 'rain', wind: 0 });
+      inside: true, latAccel: this._yawRate * (b.v || 0), doorsMoving: moving, indicator: busIndicator(b), raining: G.weather === 'rain', wind: 0 });
     if (this.phase === 'ride') this.safetyWarnings?.updateBus(dt, b, true, 1, undefined, G.traffic);
   }
   playerObstacle() { const b = this.bus; return { x: b.x, y: b.y || 0, z: b.z, h: b.h, speed: b.v, len: 0.4, wid: 0.4, noHash: true }; }
@@ -371,7 +377,7 @@ export class BusPassengerState extends PlayerState {
   hudStatus() {
     const G = this.G, b = this.bus, line = G.city.lines[b.lineId], ns = this._nextStop(), bell = G.passengers.player.bellFor;
     const isTestRide = G.rideConfig && G.rideBus === b;
-    const eff = isTestRide ? ` · ${RIDE_DRIVER_LABEL[b.efficiency] || '司机'}` : '';
+    const eff = isTestRide && G.settings.showRideSpeed ? ` · ${RIDE_DRIVER_LABEL[b.efficiency] || '司机'}` : '';
     let sub = b.opsPhase==='yard-dropoff' ? '已进场 · 请下车' : b.opsPhase==='terminal-dropoff' ? '车辆已停稳 · 请下车'
       : b.opsPhase==='deadhead-in' || b.opsPhase==='yard-in' ? '车辆收班 · 正在回场'
       : b.depotBoarding ? '场站停靠 · 前门上下车' : b.opsPhase==='deadhead-out' || b.opsPhase==='yard-out' ? '前往始发站 · 途中不停站'
@@ -381,7 +387,7 @@ export class BusPassengerState extends PlayerState {
     if (bell != null) sub += ' · <b style="color:#ff9100">已按铃</b>';
     sub += ` · 车上 ${b.passengers.length} 人`;
     const fps=G.settings?.showFps && G.aq ? ' · '+Math.round(G.aq.fps)+' FPS' : '';
-    return { mode: `${this.frontView?'前视':'乘车'}${fps} · ${line?.name || '公交'}${eff}`, icon: 'bus', speed: b.v * 3.6, sub };
+    return { mode: `${this.frontView?'前视':'乘车'}${fps} · ${line?.name || '公交'}${eff}`, icon: 'bus', hideSpeed: !G.settings.showRideSpeed, speed: b.v * 3.6, sub };
   }
   topPanel() {
     if(this.frontView&&this.phase==='ride')return '';

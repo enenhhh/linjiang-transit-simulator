@@ -628,7 +628,7 @@ export class ExploreGame {
     this.setBusWait(st.id, [b.lineId], true);
     const line = this.city.lines[b.lineId];
     // 先记下候车信息；在 begin() 的首帧后再展示，慢设备不会把六秒提示耗在加载页。
-    this._arrivalTip = `模拟乘坐：已到 ${st.name}${zone?.label || ""}，等候 ${line?.name || ''}（${rideDriverText(b)}）`;
+    this._arrivalTip = `模拟乘坐：已到 ${st.name}${zone?.label || ""}，等候 ${line?.name || ''}${this.settings.showRideSpeed ? '（' + rideDriverText(b) + '）' : ''}`;
   }
 
   // ================= 每帧 =================

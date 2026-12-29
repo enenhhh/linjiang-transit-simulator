@@ -49,6 +49,8 @@ export class TramState{
     net.focal = o;
     net.event = (ev, h) => this.event(ev, h);
     this.z = -2.22;
+    this.eyeSide = this.eyeFore = 0;
+    this.eyeSection = null;
     this.routeOpen = false;
     s.input.onSceneTap = () => {
       if (this.clean) {
@@ -533,8 +535,12 @@ export class TramState{
         ':' +
         pad(Math.floor(seconds) % 60)
     );
-    text('.t1-gauge strong', displaySpeed(train));
-    text('.t1-gauge b', train.limit);
+    const gauge = this.q('.t1-gauge'), hide = this.ride && !this.G.settings.showRideSpeed;
+    if (gauge.hidden !== hide) gauge.hidden = hide;
+    if (!hide) {
+      text('.t1-gauge strong', displaySpeed(train));
+      text('.t1-gauge b', train.limit);
+    }
     let note =
       {
         parked: '停稳 · 请开门',
@@ -575,11 +581,12 @@ export class TramState{
           : pad(train.i + 1) + ' / 19 站');
     text('.t1-txt small', sub);
   }
- updateCamera(){
+ updateCamera(dt = 0){
   const t=this.t,c=this.G.camera,idx=this.view;
   const driver=this.net.view.models.get(t)?.driver;if(driver)driver.visible=idx!==0;
   const set=(fov)=>{if(c.fov!==fov||c.near!==.044){c.fov=fov;c.near=.044;c.updateProjectionMatrix()}};
   if(idx===1){
+   this.eyeSection=null;this.eyeSide=this.eyeFore=0;
    set(53);const p=pose(t,5.65*Math.cos(this.yaw)),h=p.h+this.yaw,r=this.zoom*20.68,dy=Math.sin(this.pitch)*r;
    c.position.set(p.x+r*Math.sin(h)*Math.cos(this.pitch),Math.max(.45,1.7+dy),p.z+r*Math.cos(h)*Math.cos(this.pitch));
    c.lookAt(p.x,1.64,p.z);return
@@ -587,7 +594,18 @@ export class TramState{
   const z=idx===0?12.96:idx===3?-.415:this.z;
   const k=z>5?1:z< -5?-1:0,g=this.net.view.models.get(t)?.parts[k+1].g;
   const a=pose(t,k*10),h=g?.rotation.y??a.h,x=idx===3?-.93:0,y=idx===3?1.66:idx===0?2.015:2.016;
-  c.position.set((g?.position.x??a.x)+Math.sin(h)*(z-10*k)+x*Math.cos(h),y,(g?.position.z??a.z)+Math.cos(h)*(z-10*k)-x*Math.sin(h));
+  // Body-relative head compliance. Sample the occupied section, not
+  // look input. View changes, articulation boundaries and reversals
+  // are not lateral acceleration. No change to the train or its envelope.
+  if(dt>0){
+   const rate=this.eyeSection===k && this.eyeDir===t.dir && this.eyeView===idx ? Math.sin(h-this.eyeH)/dt : 0;
+   const gain=1-Math.exp(-dt*6), flex=idx===2?.029:idx===3?.014:.008;
+   this.eyeSide+=(clamp(-rate*t.v*flex,-.064,.064)-this.eyeSide)*gain;
+   this.eyeFore+=(clamp(-t.a*flex,-.055,.055)-this.eyeFore)*gain;
+  }
+  this.eyeSection=k;this.eyeDir=t.dir;this.eyeView=idx;this.eyeH=h;
+  const fore=z-10*k+this.eyeFore,side=x+this.eyeSide;
+  c.position.set((g?.position.x??a.x)+Math.sin(h)*fore+side*Math.cos(h),y,(g?.position.z??a.z)+Math.cos(h)*fore-side*Math.sin(h));
   const yaw=h+this.yaw;
   c.lookAt(c.position.x+Math.sin(yaw),y-Math.tan(this.pitch),c.position.z+Math.cos(yaw));set(clamp((idx===0?67:72)*this.zoom,40,92))
  }

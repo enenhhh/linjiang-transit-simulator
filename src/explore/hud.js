@@ -100,6 +100,8 @@ export class ExploreHUD {
   setStatus(o) {
     const $ = this.$;
     if (o.mode !== this._mode) { $.mode.textContent = o.mode; this._mode = o.mode; $.modeI.className = 'ic-' + (o.icon || 'walk'); }
+    const speedRow = $.speed.parentElement;
+    if (speedRow.hidden !== !!o.hideSpeed) speedRow.hidden = !!o.hideSpeed;
     const unit = o.liftFloor!=null?'F':'km/h';
     if($.unit.textContent!==unit) $.unit.textContent=unit;
     const sp = String(o.liftFloor ?? Math.round(o.speed || 0)); if ($.speed.textContent !== sp) $.speed.textContent = sp;

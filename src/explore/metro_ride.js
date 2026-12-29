@@ -1310,7 +1310,7 @@ export class MetroRide {
   hudStatus(G) {
     if (this.space === 'train' && this.train) {
       const t = this.train;
-      return { mode: this.seat ? '乘车 · 坐' : '乘车', icon: 'metro', speed: Math.abs(t.v) * 3.6, sub: `${trainName(t)} 开往 ${esc(this._dest(t))} · 第 ${carOf(this.ta) + 1} 节车厢${this.skip > 1 ? ' · ⏩ 快进' : ''}` };
+      return { mode: this.seat ? '乘车 · 坐' : '乘车', icon: 'metro', hideSpeed: !G.settings.showRideSpeed, speed: Math.abs(t.v) * 3.6, sub: `${trainName(t)} 开往 ${esc(this._dest(t))} · 第 ${carOf(this.ta) + 1} 节车厢${this.skip > 1 ? ' · ⏩ 快进' : ''}` };
     }
     if (this.cur?.lift) {
       const car = this.cur.lift;
@@ -1373,7 +1373,7 @@ export class MetroRide {
       const t = this.train, LL = this.LA.lines.get(t.lineId), color = LL.color;
       const ids = t.path.stops.map(s => s.stationId), k = t.stopIdx;
       const rows = ids.slice(Math.max(0, k - 1), k + 5).map((sid, i) => { const j = Math.max(0, k - 1) + i; const S = M.stations[sid]; return `<div class="row${j === k ? ' on' : ''}"><i style="--c:${color}"></i><b>${esc(S.name)}</b><span>${j < k ? '已过' : j === k ? (t.state === 'run' ? '下一站' : '本站') : ''}${S.lines.length > 1 ? ' · 换乘' : ''}</span></div>`; }).join('');
-      return card(`<h3>🚇 ${lineName(t.lineId)}<em>开往 ${esc(this._dest(t))} · ${Math.round(Math.abs(t.v) * 3.6)} km/h · 载客 ${Math.round(t.displayLoad ?? t.load)} 人 · ${Math.round((t.displayLoad??t.load)/Math.max(1,t.dyn?.spec.capAW3||1440)*100)}%</em></h3>`, rows + tk);
+      return card(`<h3>🚇 ${lineName(t.lineId)}<em>开往 ${esc(this._dest(t))}${G.settings.showRideSpeed ? ' · ' + Math.round(Math.abs(t.v) * 3.6) + ' km/h' : ''} · 载客 ${Math.round(t.displayLoad ?? t.load)} 人 · ${Math.round((t.displayLoad??t.load)/Math.max(1,t.dyn?.spec.capAW3||1440)*100)}%</em></h3>`, rows + tk);
     }
     const lift = this.lifts.context();
     if (lift) {

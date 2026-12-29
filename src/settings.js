@@ -37,7 +37,7 @@ export const defaults = {
   timeMode: 'auto',       // 'auto'(自动流逝)|'fixed'
   timeOfDay: 8,           // 起始/固定时刻 0..24
   timeScale: 4,           // 自动流逝时游戏秒/现实秒（第10轮：10 → 4，公交发车间隔按游戏时钟算，4 倍时车流密度合适）
-  rev: 11,                // 设置版本：用于迁移旧默认值
+  rev: 12,                // 设置版本：用于迁移旧默认值
   signalFast: false,      // 红灯快速模式：信号相位和倒计时同步加速，车辆通行同步
   difficulty: 'normal',   // 'easy'|'normal'|'hard'
   controlMode: 'auto',    // 'auto'(按设备)|'keyboard'|'touch'
@@ -45,6 +45,7 @@ export const defaults = {
   autoHold: true,         // 停车自动驻车（自动手刹）
   units: 'kmh',           // 'kmh'|'mph'
   showFps: false,
+  showRideSpeed: false,
   lineId: null,
   busType: 'b12',
   wrapByLine: {},         // 手动选定的涂装；缺省为随线配车
@@ -100,6 +101,7 @@ export function mergeStored(obj, legacyMetro = null) {
     if (d && typeof d === 'object') { if (v && typeof v === 'object') settings[k] = { ...clone(d), ...clone(v) }; }
     else settings[k] = v;
   }
+  settings.showRideSpeed = obj.rev >= 12 && obj.showRideSpeed === true;
   if (!(obj.rev >= 10)) { if (obj.timeScale === 10) settings.timeScale = 4; }   // 旧版默认 10 倍流速 → 4 倍
   if (!(obj.rev >= 11)) {
     // 旧版的 controlMode 默认值是“有触摸屏就触屏”。值等于旧默认的，视为没改过，改成自动；不等的是玩家自己选的，保留。
