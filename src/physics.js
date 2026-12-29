@@ -1,3 +1,4 @@
+import { advanceArticulation, fillPlayerBodies } from './player_artic.js';
 import { BUS_RIDE_DYNAMICS } from './bus_ride_dynamics.js';
 import { heightOverlap } from './road_vehicle.js';
 // 玩家公交物理（不依赖 three，可在 node 中测试）
@@ -48,6 +49,7 @@ export class BusPhysics {
 
   reset(x, z, h, y = 0, pitch = 0) {
     this.x = x; this.z = z; this.h = h; this.y = y; this.pitch = pitch; this.grade = 0; this.edgeHint = null; this._roadPose = null; this._roadLane = null;
+    this.artAngle = 0;
     this.speed = 0; this.lateralVel = 0; this.yawRate = 0;
     this.steerAngle = 0; this.accel = 0; this.latAccel = 0;
     this.motorRpm = 0; this.motorLoad = 0; this.regen = 0; this.regenPower = 0;
@@ -173,7 +175,7 @@ export class BusPhysics {
       if (Math.sign(newV) !== sgn && Math.abs(Fnet) <= resist) newV = 0; // 不因制动反向
     }
     // 低速停稳
-    if ((brk > 0.05 || input.handbrake) && Math.abs(newV) < 0.15 && Math.abs(Fdrive) < resist) newV = 0;
+    if ((brk > 0.05 || input.handbrake) && Math.abs(newV) < 0.15 && Math.abs(Fnet) <= resist) newV = 0;
     this.speed = newV;
     this.parked = newV === 0 && (input.handbrake || brk > 0.05);
 
@@ -206,7 +208,7 @@ export class BusPhysics {
       // at the wheels uses up part of their lateral grip. Air/rolling resistance
       // and gravity do not use tire adhesion. Share by static axle load (no load transfer).
       const longitudinal = Fdrive - Math.sign(v) * (FbrakeReq + Fregen);
-      const used = ride ? clamp(Math.abs(longitudinal) / Math.max(1, Fgrip), 0, 1) : 0;
+      const used = clamp(Math.abs(longitudinal) / Math.max(1, Fgrip), 0, 1);
       const sideMu = mu * Math.sqrt(Math.max(0, 1 - used * used));
       const tire = (alpha, C, N) => {
         const lin = C * N * alpha;
@@ -226,6 +228,7 @@ export class BusPhysics {
     }
 
     // ---- 积分位置 ----
+    if (this.def.artic) this.artAngle=advanceArticulation(this.artAngle,vx,this.yawRate,this.def.artic,dt);
     this.h -= this.yawRate * dt;
     const sh = Math.sin(this.h), ch = Math.cos(this.h);
     this.x += sh * vx * dt + (-ch) * this.lateralVel * dt;
@@ -237,7 +240,11 @@ export class BusPhysics {
     this.bump = env.rough ? Math.sin(this._bumpT * 2.3) * Math.sin(this._bumpT * 0.71) * clamp(av / 8, 0, 1) : 0;
   }
 
-  /** 当前车辆 OBB */
+  // Reuse three small OBB records; never allocate per obstacle in the local SAT loop.
+  articulatedBodies() {
+    return this.def.artic ? fillPlayerBodies(this, this._artOBBs ??= [{},{},{}]) : null;
+  }
+  /** Frame-sized OBB for rigid types. For an articulated bus use articulatedBodies(). */
   getOBB() { return { x: this.x, y: this.y, z: this.z, h: this.h, pitch: this.pitch, height: this.height, len: this.length, wid: this.width }; }
 
   /**
@@ -248,14 +255,29 @@ export class BusPhysics {
     let maxStrength = 0;
     this.lastCollision = null;
     if (!obbList) return 0;
+    const parts = this.articulatedBodies();
     for (const o of obbList) {
-      const res = obbOverlap(this.getOBB(), o);
+      let part=null, res=null;
+      if (parts) {
+        // One impulse per obstacle even when it also touches the connector.
+        const reach=((o.len||0)+(o.wid||0))*.5;
+        for (const candidate of parts) {
+          // Cheap conservative world-axis bound (half of length + width).
+          // The existing spatial grid returns whole cells, including distant vehicles.
+          const r=reach+(candidate.len+candidate.wid)*.5;
+          if(Math.abs(candidate.x-o.x)>r || Math.abs(candidate.z-o.z)>r) continue;
+          const hit=obbOverlap(candidate,o);
+          if (hit && (!res || hit.depth>res.depth)) { res=hit; part=candidate; }
+        }
+      } else res=obbOverlap(this.getOBB(),o);
       if (!res) continue;
       const { nx, nz, depth } = res; // 推开方向（指向本车）
       // 质量加权：行人/自行车几乎推不动 12 吨公交，只有车/公交才会造成明显偏移
       const otherMass = o.mass ?? (o.kind === 'ped' ? 75 : o.kind === 'bike' ? 110 : o.kind === 'bus' ? 13000 : o.kind === 'truck' ? 7500 : o.kind === 'minibus' ? 5500 : o.kind === 'pickup' ? 2100 : o.kind === 'moto' ? 260 : 1600);
       const share = clamp(otherMass / (otherMass + this.mass), 0.002, 1);
-      this.x += nx * depth * share; this.z += nz * depth * share;
+      const shiftX=nx*depth*share,shiftZ=nz*depth*share;
+      this.x+=shiftX; this.z+=shiftZ;
+      if (parts) for (const box of parts) { box.x+=shiftX;box.z+=shiftZ; }
       // 本车世界速度
       const sh = Math.sin(this.h), ch = Math.cos(this.h);
       const vwx = sh * this.speed - ch * this.lateralVel;
@@ -277,7 +299,7 @@ export class BusPhysics {
         // Δ偏航角速度 = (r × Δv) / k²，k² = (长² + 宽²) / 12（均质长方体的回转半径平方）。单次上限 0.6 rad/s。
         if (strength > 0.4) {
           const small = (o.len || 0) * (o.wid || 0) < this.length * this.width;
-          const cp = small ? obbSupport(o, nx, nz) : obbSupport(this.getOBB(), -nx, -nz);
+          const cp = small ? obbSupport(o, nx, nz) : obbSupport(part || this.getOBB(), -nx, -nz);
           const rx = cp.x - this.x, rz = cp.z - this.z;
           const rf = clamp(rx * sh + rz * ch, -this.length / 2, this.length / 2), rr = clamp(-rx * ch + rz * sh, -this.width / 2, this.width / 2);
           const dvf = j * (nx * sh + nz * ch), dvr = j * (-nx * ch + nz * sh);
@@ -388,7 +410,12 @@ export class BikePhysics {
     // 低速摇摆（< 2 m/s 时车把有小幅修正）
     this.wobT += dt * (2.2 + nv);
     const wob = nv > 0.2 && nv < 2.2 ? Math.sin(this.wobT * 2.1) * 0.05 * (1 - nv / 2.2) : 0;
-    const delta = this.steer + wob;
+    // Steering angle is the rider's input; the actual path cannot demand
+    // more lateral force than the tire has left after pedalling/braking.
+    const along = clamp(Math.abs(Fp - Fb) / m, 0, mu * G);
+    const side = Math.sqrt(Math.max(0, (mu * G) ** 2 - along ** 2));
+    const limit = Math.atan2(side * this.wheelBase, Math.max(.001,nv * nv));
+    const delta = clamp(this.steer + wob, -limit, limit);
     this.yawRate = nv * Math.tan(delta) / this.wheelBase;
     this.h -= this.yawRate * dt;
     this.x += Math.sin(this.h) * nv * dt; this.z += Math.cos(this.h) * nv * dt;

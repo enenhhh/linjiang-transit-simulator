@@ -1,6 +1,6 @@
 import {FlowTramPassengers} from '../flow_tram_passengers.js';
 import {accessBodiesOverlap} from '../bus_depot_access.js';
-import {T1,stops,limits,clamp,pose,pos,advance,createTrain,endIndex,SPEC} from './ops.js';
+import {T1,stops,limits,clamp,pose,pos,advance,createTrain,endIndex,SPEC,tramBodyParts} from './ops.js';
 import { TramView } from './view.js';
 import {tramPedStopGap} from './ped_access.js';
 import {tramArrivalStatus} from './public_info.js';
@@ -65,7 +65,7 @@ export class TramNetwork {
    if(Math.abs(o.x-front.x)>r||Math.abs(o.z-front.z)>r)return false;
    const body=o.len&&o.wid&&Number.isFinite(o.h)?o:
      {x:o.x,z:o.z,h:o.h||0,len:o.len||.55,wid:o.wid||.55};
-   parts??=[pose(probe,-10),front,pose(probe,10)];
+   parts??=tramBodyParts(probe);
    return parts.some(p=>accessBodiesOverlap(p,10,2.56,body,(o.kind==='ped'||o.ped) ? .9 : .45));
   };
   return !blocks(traffic.player)&&!traffic.obstacles?.some(blocks)&&!traffic.extraObstacles?.some(blocks)
@@ -295,8 +295,9 @@ export class TramNetwork {
  }
  _submitBody(t,late=false){
   const road=this.traffic;
-  for(const u of [-10,0,10]){
-   const a={...pose(t,u),tram:true,kind:'tram',len:10,wid:2.56,speed:t.v,v:t.v,height:3.4};
+  for(const p of tramBodyParts(t)){
+   // These records are a snapshot: the shared carriage poses may advance next tick.
+   const a={x:p.x,z:p.z,h:p.h,tram:true,kind:'tram',len:10,wid:2.56,speed:t.v,v:t.v,height:3.4};
    road.extraObstacles.push(a);
    if(late){
     const q={...a,ref:a};road.hash.add(q);road.obstacles.push(q)

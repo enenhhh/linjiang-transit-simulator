@@ -33,6 +33,23 @@ export function pose(t,d=0){
  if(t.dir<0)p.h+=Math.PI;
  return p;
 }
+// One rigid pose per 10 m carriage. Four rail samples supply the three
+// overlapping endpoint pairs. Rendering and local traffic use the same
+// result, without allocating per observer or recomputing parked carriages.
+const bodyCache=new WeakMap();
+export function tramBodyParts(t){
+ let c=bodyCache.get(t);
+ if(c&&c.s===t.s&&c.dir===t.dir&&c.cross===!!t.cross)return c.parts;
+ if(!c){c={parts:[{},{},{}]};bodyCache.set(t,c)}
+ let back=pose(t,-15);
+ for(let i=0;i<3;i++){
+  const front=pose(t,i*10-5),p=c.parts[i];
+  p.x=(front.x+back.x)*.5;p.z=(front.z+back.z)*.5;
+  p.h=Math.atan2(front.x-back.x,front.z-back.z);back=front
+ }
+ c.s=t.s;c.dir=t.dir;c.cross=!!t.cross;
+ return c.parts
+}
 export const endIndex=dir=>dir===1?18:0;
 export const terminal=t=>stops[endIndex(t.dir)];
 export const limits=T1.gates.map(g=>({...g,r:g.turn?53:36,kmh:g.turn?20:40}));

@@ -5,6 +5,7 @@ import { continuation, driveAnchor, firstBusPlatform, playerYardRoute, reachedDr
 import { hasBusReverse, loopDirection } from './bus_directions.js';
 // 游戏主逻辑：一次运营会话
 import * as THREE from 'three';
+import { bumperGap } from './player_artic.js';
 import { FrameBuildBudget } from './frame_build_budget.js';
 import { playerBusWrap } from './bus_liveries.js';
 import { World } from './world.js';
@@ -401,7 +402,7 @@ export class Game {
   }
   doorWorld(i) {
     const v = this.mesh.userData.doorLocal[i] || this.mesh.userData.doorLocal[0];
-    return doorPoint(this.phys,this.type,i,v.z,this._art,v.x,v.y);
+    return doorPoint(this.phys,this.type,i,v.z,this.phys.artAngle,v.x,v.y);
   }
   setRearCam(on) {
     if (on) {
@@ -447,7 +448,16 @@ export class Game {
   updateRadar(obs, gear, dt) {
     const P = this.phys, fx = Math.sin(P.h), fz = Math.cos(P.h), rx = -fz, rz = fx;
     let front = null, rear = null;
+    const parts=P.articulatedBodies();
     for (const o of obs) {
+      if(parts){
+        if(o.kind==='player')continue;
+        const fd=heightOverlap(parts[0],o)?bumperGap(parts[0],o,1):Infinity;
+        const rd=heightOverlap(parts[1],o)?bumperGap(parts[1],o,-1):Infinity;
+        if(fd<Infinity)front=Math.min(front??Infinity,fd);
+        if(rd<Infinity)rear=Math.min(rear??Infinity,rd);
+        continue;
+      }
       if (o.kind === 'player' || !heightOverlap(P.getOBB(), o)) continue;
       const dx = o.x - P.x, dz = o.z - P.z;
       const along = dx * fx + dz * fz, lat = dx * rx + dz * rz;
@@ -723,8 +733,8 @@ export class Game {
     this.distance += Math.abs(P.speed) * dt;
     this.updateEnergy(dt);
     // 碰撞
-    const obs = this.traffic.obstaclesNear(P.x, P.z, 20);
-    this.world.busDepots?.addObstacles(P.x,P.z,14,obs);
+    const obs = this.traffic.obstaclesNear(P.x, P.z, P.def.artic?32:20);
+    this.world.busDepots?.addObstacles(P.x,P.z,P.def.artic?26:14,obs);
     obs.push(...roadBarriers(city, P.x, P.z, 24, P.y));
     const hit = P.collideWith(obs);
     this.updateRadar(obs, inp.gear, dt);
@@ -760,13 +770,7 @@ export class Game {
     this.mesh.rotation.set(-(P.pitch || 0) + (this._dip || 0), P.h, this._roll || 0);
     const ud = this.mesh.userData;
     ud.setWheels(P.steerAngle, P.rollDist);
-    // 铰接车后节：拖车运动学。φ = 后节朝向 − 前节朝向；φ' = (−v·sinφ − a·ω·cosφ)/Lt − ω（a 铰接点到中桥，Lt 铰接点到后桥）
-    if (ud.setArticulation) {
-      const A = this.type.artic, om = -P.yawRate, phi = this._art || 0, v = Math.abs(P.speed);
-      const dphi = (-v * Math.sin(phi) - A.hitch * om * Math.cos(phi)) / A.trailer - om;
-      this._art = Math.max(-0.9, Math.min(0.9, phi + dphi * dt));
-      ud.setArticulation(this._art);
-    }
+    if (ud.setArticulation) ud.setArticulation(P.artAngle);
     this.trackRoute(P.x, P.z);
     if (this.transfer && this._turnOffset > 22 && this.simT >= (this._retrackT||0)) {
       this.trackRoute(P.x, P.z, true); this._retrackT=this.simT+.5;
@@ -832,6 +836,7 @@ export class Game {
     const env = { timeOfDay: this.tod, weather: this.weather, signals: this.signals };
     this.world.update(dt, env);
     const player = { x: P.x, y: P.y, pitch: P.pitch, height: P.height, z: P.z, h: P.h, speed: P.speed, lateralVel: P.lateralVel, len: P.length, wid: P.width, indicator: inp.indicator };
+    if(P.def.artic)player.bodyParts=P.articulatedBodies();
     this.traffic.update(dt, { player, depotBoarding:true, timeOfDay: this.tod, weather: this.weather, grip, audio: this.audio, passengers: this.passengers, onEvent: (ev) => this.onTrafficEvent(ev) });
     this.world.syncDepotVisuals(dt);
     this.world.syncPlatformGates(this.traffic.buses,this.bus,this.docked?.stopId,this.doorT);

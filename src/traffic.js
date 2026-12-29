@@ -5140,15 +5140,21 @@ export class Traffic {
     if (emergency) { if(observed)inspectLimit(observed,"emergency",-4.2); b.panic -= dt; acc = Math.min(acc, -4.2); }
     const load = Math.min(1, b.passengers.length / Math.max(1, b.capacity));
     const energy=b._pack;
-    const power=energy&&!energy.wired?(energy.soc<.08?.65:1)*(energy.trolley?.72:1):1;
-    const maxA = power*b.P.a * (1 - .16 * load) * (1 - .17 * clamp(b.v / Math.max(1, v0), 0, 1));
+    const powerless=!!(energy&&!energy.wired&&energy.soc<=0);
+    const power=energy&&!energy.wired?(powerless?0:energy.soc<.08?.65:1)*(energy.trolley?.72:1):1;
+    let maxA = power*b.P.a * (1 - .16 * load) * (1 - .17 * clamp(b.v / Math.max(1, v0), 0, 1));
     if (connecting) acc=Math.min(acc,(Math.sqrt(2*1.25*Math.max(0,endRemaining))-b.v)*1.9);
     // Normal brakes are unchanged. Only a quantified stopping shortfall
     // at an actual boundary may use the emergency range. Release progressively.
     const serviceBrake=4.2*grip;
     const panicBrake=reserve < -serviceBrake-1e-6;
     const maxBrake=Math.max(serviceBrake,-reserve,-b.acc-3.35*dt);
-    let targetAcc = clamp(acc - 9.81 * Math.sin(b._rampDrivePitch ?? (b.pitch || 0)), -maxBrake, maxA);
+    const slopeForce = 9.81 * Math.sin(b._rampDrivePitch ?? (b.pitch || 0));
+    // A depleted off-wire bus has no positive wheel work, not zero acceleration.
+    // Preserve its momentum, gravity, rolling/aero resistance and all safety brakes.
+    // Match the no-traction wheel-work terms used by the AI energy estimator.
+    if(powerless) maxA=Math.max(-maxBrake,-slopeForce-.091-3.8*b.v*b.v/(energy.mass+65*b.passengers.length));
+    let targetAcc = clamp(acc - slopeForce, -maxBrake, maxA);
     if (b._humanInspect && targetAcc===maxA && acc>maxA+1e-5) {
       const q=b._humanDrive;q._lowest=targetAcc;q.capReason='power-load-limit';
     }
@@ -5986,6 +5992,79 @@ export class Traffic {
     const off = this._pedSide(e) * p.sd + p.latOff;
     return { x: A.x + e.dir.x * p.u - e.dir.z * off, z: A.z + e.dir.z * p.u + e.dir.x * off };
   }
+  // A walking corner has two endpoints on adjacent arms of the same block.
+  // Use the same curb chord / outside miter / two-arm sweep as city_roads.
+  // Called at an edge end only; walking the prepared polyline costs O(1)/step.
+  _pedCorner(p, n, r) {
+    const city=this.city, e=p.e, fromDir=-p.du, side=p.sd*fromDir;
+    const fx=e.dir.x*fromDir, fz=e.dir.z*fromDir;
+    let angle=Infinity, to, toDir, tx, tz;
+    for (const id of n.edges) {
+      if (id===e.id) continue;
+      const other=city.edges[id];
+      if (!other || other.removed) continue;
+      const dir=other.a===n.id?1:-1, x=other.dir.x*dir, z=other.dir.z*dir;
+      const da=((Math.atan2(fx*z-fz*x,fx*x+fz*z)*side)%TAU+TAU)%TAU;
+      if (da<angle) { angle=da; to=other; toDir=dir; tx=x; tz=z; }
+    }
+    // Never bypass a disallowed arm to reach the one beyond it.
+    const usable=q=>q && !isMotorway(q) && !q.closed && !q.outer && !q.bridge &&
+      !q.elevated && !q.gradeSep && !q.ramp && !q.tunnel && !q.roundaboutRole &&
+      !q.noPed && Math.max(Math.abs(q.y0||0),Math.abs(q.y1||0))<.5;
+    if (!usable(e)||!usable(to)||n.outer||n.roundaboutId||angle<.04||
+        to.length <= r+city.nodeRadius(to.a===n.id?to.b:to.a)+.1) return null;
+    const w=city.edgeHalfWidth(e), w2=city.edgeHalfWidth(to), sw=e.sw||city.sidewalk||6, sw2=to.sw||city.sidewalk||6;
+    const startWidth=this._pedSide(e)+p.sd*p.latOff, f=(startWidth-w)/sw;
+    if (!(f>.01&&f<.99)) return null;
+    const endWidth=w2+f*sw2, targetSide=-side*toDir;
+    const start={x:n.x+fx*r-fz*side*startWidth,z:n.z+fz*r+fx*side*startWidth};
+    const end={x:n.x+tx*r+tz*side*endWidth,z:n.z+tz*r-tx*side*endWidth};
+    const pts=[start], two=n.edges.length===2&&!n.signal&&r>=1.5;
+    let sweep=false;
+    if (two) {
+      const theta=Math.acos(clamp(-(fx*tx+fz*tz),-1,1));
+      const kmax=theta<.02?1:Math.max(2,Math.min(14,Math.ceil(theta/(Math.PI/36))));
+      const intermediate=[]; sweep=true;
+      for (let k=0;k<=kmax;k++) {
+        const t=k/kmax, u=1-t, dx=2*r*(tx*t-fx*u), dz=2*r*(tz*t-fz*u);
+        const l=Math.hypot(dx,dz), curvatureNumerator=Math.abs(dx*2*r*(fz+tz)-dz*2*r*(fx+tx));
+        if (!l || (curvatureNumerator>1e-9 && l*l*l/curvatureNumerator < (w+sw)*u+(w2+sw2)*t+.8)) { sweep=false; break; }
+        if(k&&k<kmax) {
+          const off=side*(startWidth*u+endWidth*t);
+          intermediate.push({x:n.x+r*(fx*u*u+tx*t*t)+dz*off/l,z:n.z+r*(fz*u*u+tz*t*t)-dx*off/l});
+        }
+      }
+      if(sweep)pts.push(...intermediate);
+    }
+    if(!sweep && angle>Math.PI+.06) {
+      const den=fx*tz-fz*tx;
+      if(Math.abs(den)<1e-4)return null;
+      const miter=(a,b)=>{
+        const x0=-fz*side*a,z0=fx*side*a,x1=tz*side*b,z1=-tx*side*b;
+        const k=((x1-x0)*tz-(z1-z0)*tx)/den;
+        return {x:x0+k*fx,z:z0+k*fz};
+      };
+      const inner=miter(w,w2),outer=miter(w+sw,w2+sw2);
+      if(Math.max(Math.hypot(inner.x,inner.z),Math.hypot(outer.x,outer.z))>r*2.6)return null;
+      pts.push({x:n.x+inner.x+(outer.x-inner.x)*f,z:n.z+inner.z+(outer.z-inner.z)*f});
+    }
+    pts.push(end);
+    return {pts,idx:0,e:to,du:toDir,sd:targetSide,u:toDir>0?r:to.length-r,latOff:targetSide*(endWidth-this._pedSide(to))};
+  }
+  _advancePedCorner(p,dt) {
+    const c=p._corner, x0=p.x,z0=p.z;
+    let remaining=p.vw*dt, walked=0;
+    while(c.idx<c.pts.length){
+      const a=c.pts[c.idx],dx=a.x-p.x,dz=a.z-p.z,len=Math.hypot(dx,dz);
+      if(len>remaining+1e-10){p.x+=dx*remaining/len;p.z+=dz*remaining/len;walked+=remaining;break;}
+      p.x=a.x;p.z=a.z;walked+=len;remaining=Math.max(0,remaining-len);c.idx++;
+    }
+    if(c.idx===c.pts.length){
+      p.e=c.e;p.du=c.du;p.sd=c.sd;p.u=c.u;p.latOff=c.latOff;p.mode='walk';p._corner=null;p._cornerTurnOut=true;
+    }
+    p.v=dt>0?walked/dt:0; p.phase+=walked*3.2;
+    if(walked>1e-7){const h=Math.atan2(p.x-x0,p.z-z0);p.h+=clamp(wrapA(h-p.h),-5*dt,5*dt);}
+  }
   // 乘客自行走到横道端点，过街时沿用同一套礼让、信号与行人占用逻辑。
   passengerAtCrosswalk(p, route, speed) {
     return { id: p.id, x: p.x, y: 0, z: p.z, h: p.h, e: this.city.edges[route.cw.edge],
@@ -6039,26 +6118,30 @@ export class Traffic {
   _updatePed(p, dt, ctx) {
     const city = this.city, e = p.e;
     p.life -= dt;
+    if(p.mode==='corner'){this._advancePedCorner(p,dt);return;}
     if (p.mode === 'walk') {
-      const endNode = p.du > 0 ? e.b : e.a;
-      const cwU = p.du > 0 ? e.length - (city.nodeRadius(endNode) - 3) : city.nodeRadius(endNode) - 3;
-      p.v = p.vw;
-      p.u += p.du * p.v * dt;
-      if ((p.u - cwU) * p.du >= 0) {
-        p.u = cwU;
-        const n = city.nodes[endNode];
-        const hasCw = n.edges.length >= 3 || n.signal;
-        if (hasCw && rnd() < 0.55) { p.mode = 'waitCross'; p.node = endNode; p.wait = 0; }
+      const endNode=p.du>0?e.b:e.a, n=city.nodes[endNode], r=city.nodeRadius(endNode);
+      const cwU=p.du>0?e.length-(r-3):r-3, walkEnd=p.du>0?e.length-r:r;
+      p.v=p.vw;
+      const next=p.u+p.du*p.v*dt;
+      if(p._ambientZebra!==endNode && (next-walkEnd)*p.du>=0){
+        // The sidewalk ends at r; the marked crosswalk lies a further 3m in.
+        // An already inside actor (e.g. restored) walks back, never snaps back.
+        const hasCw=(n.edges.length>=3||n.signal)&&!n.outer&&!n.roundaboutId&&!(n.y>.5)&&!e.closed;
+        if(hasCw&&rnd()<.55)p._ambientZebra=endNode;
         else {
-          // 终点：换路段转向，无路可选则掉头
-          const opts = n.edges.filter(id => { const ne = city.edges[id]; return id !== e.id && !isMotorway(ne) && !ne.closed && !ne.ramp && !ne.gradeSep && Math.abs(ne.y0 || 0) < 0.5 && Math.abs(ne.y1 || 0) < 0.5; });
-          if (opts.length) {
-            const ne = city.edges[pick(opts)];
-            p.e = ne; p.du = ne.a === endNode ? 1 : -1;
-            p.u = ne.a === endNode ? city.nodeRadius(endNode) - 3 : ne.length - (city.nodeRadius(endNode) - 3);
-            p.sd = rnd() < 0.5 ? 1 : -1;
-          } else p.du = -p.du;
+          const c=this._pedCorner(p,n,r);
+          if(c){
+            p.mode='corner';p._corner=c;this._advancePedCorner(p,dt);return;
+          }
+          // No connected paved sidewalk here: stay on the current side.
+          p.du=-p.du;
+          p.u+=p.du*p.v*dt;
         }
+      } else p.u=next;
+      if(p._ambientZebra===endNode){
+        p.u=next;
+        if((p.u-cwU)*p.du>=0){p.u=cwU;p.mode='waitCross';p.node=endNode;p.wait=0;p._ambientZebra=null;}
       }
     } else if (p.mode === 'waitCross') {
       p.v = 0; p.wait += dt;
@@ -6088,7 +6171,7 @@ export class Traffic {
       if (go) {
         p.mode = 'cross'; p.cs = 0; p.cw = this._pedSide(e) * 2; p.k = key; p.pauseT = 0;
         p._hornCrossing = null;
-        p.off = this._pedSide(e) * p.sd; p.offV = -p.sd * p.vw;
+        p.off = this._pedSide(e) * p.sd + (p.latOff || 0); p.offV = -p.sd * p.vw;
         this.cwOcc.set(p.k, (this.cwOcc.get(p.k) || 0) + 1); this._cwState(p.k).peds.push(p);
       }
     } else if (p.mode === 'cross') {
@@ -6127,19 +6210,23 @@ export class Traffic {
       if (k >= 1) {
         this.cwOcc.set(p.k, Math.max(0, (this.cwOcc.get(p.k) || 1) - 1));
         const L = st.peds, ix = L.indexOf(p); if (ix >= 0) { L[ix] = L[L.length - 1]; L.pop(); }
-        p.sd = -p.sd; p.du = -p.du; p.mode = 'walk'; p.latOff = p.directed ? 0 : (rnd() - 0.5) * 2;
+        p.sd = -p.sd; p.du = -p.du; p.mode = 'walk'; // keep the lateral walking track through both curb endpoints
       } else {
-        const A = city.nodes[e.a], off = this._pedSide(e) * p.sd * (1 - 2 * k);
+        const A = city.nodes[e.a], off = this._pedSide(e) * p.sd * (1 - 2 * k) + (p.latOff || 0);
         p.off = off;
         const nx = A.x + e.dir.x * p.u - e.dir.z * off, nz = A.z + e.dir.z * p.u + e.dir.x * off;
-        if (p.v > 0.05) p.h = Math.atan2(nx - p.x, nz - p.z) || p.h;
+        if (p.v > 0.05) p.h = Math.atan2(nx - p.x, nz - p.z);
         p.x = nx; p.z = nz;
         p.phase += p.v * dt * 3.2;
         return;
       }
     }
     const q = this._pedPos(p);
-    if (p.v > 0.05) p.h = Math.atan2(q.x - p.x, q.z - p.z);
+    if (p.v > .05 && (q.x!==p.x || q.z!==p.z)) {
+      const goal=Math.atan2(q.x-p.x,q.z-p.z);
+      if(p._cornerTurnOut){const d=wrapA(goal-p.h);p.h+=clamp(d,-5*dt,5*dt);if(Math.abs(d)<=5*dt)p._cornerTurnOut=false;}
+      else p.h=goal;
+    }
     p.x = q.x; p.z = q.z;
     p.phase += p.v * dt * 3.2;
   }
@@ -6319,7 +6406,9 @@ export class Traffic {
     }
     // 额外障碍（游览模式：玩家停放的车辆等），{x,z,h,len,wid,speed?,kind}
     for (const o of this.extraObstacles) { const q = { x: o.x, y: o.y || 0, pitch: o.pitch || 0, height: o.height, z: o.z, h: o.h, len: o.len, wid: o.wid, speed: o.speed || 0, kind: o.kind || 'car', ref: o }; H.add(q); obs.push(q); }
-    if (pl && !pl.noHash) { const o = { x: pl.x, y: pl.y || 0, pitch: pl.pitch || 0, height: pl.height, z: pl.z, h: pl.h, len: pl.len || 12, wid: pl.wid || 2.55, speed: Math.abs(pl.speed || 0), kind: 'player', ref: pl }; H.add(o); }
+    if (pl?.bodyParts && !pl.noHash) {
+      for (const b of pl.bodyParts) H.add({...b,speed:Math.abs(pl.speed||0),kind:'player',ref:pl});
+    } else if (pl && !pl.noHash) { const o = { x: pl.x, y: pl.y || 0, pitch: pl.pitch || 0, height: pl.height, z: pl.z, h: pl.h, len: pl.len || 12, wid: pl.wid || 2.55, speed: Math.abs(pl.speed || 0), kind: 'player', ref: pl }; H.add(o); }
     prepareMergeCourtesy(this, pl);
   }
   /** 供碰撞/违章判定使用的障碍列表 */

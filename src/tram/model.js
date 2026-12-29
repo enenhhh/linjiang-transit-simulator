@@ -3,7 +3,7 @@ import { notchLabel, notchLever } from '../metro/notches.js';
 import { displaySpeed, SPEC } from './ops.js';
 import * as THREE from 'three';
 import {MB} from '../metro/render_util.js';
-import {clamp,stops,terminal,pose} from './ops.js';
+import {clamp,stops,terminal,tramBodyParts} from './ops.js';
 export {THREE,MB};
 const cache=new Map();
 export function C(hex){
@@ -440,12 +440,11 @@ function displayNotch(train) {
       : train.notch;
 }
 export function updateTrain(model, train, time) {
+  const parts = tramBodyParts(train);
   for (const s of model.parts) {
-    const n = s.end * 10,
-      o = pose(train, n - 5),
-      a = pose(train, n + 5);
-    s.g.position.set((o.x + a.x) * 0.5, 0.01, (o.z + a.z) * 0.5);
-    s.g.rotation.y = Math.atan2(a.x - o.x, a.z - o.z);
+    const p = parts[s.end + 1];
+    s.g.position.set(p.x, 0.01, p.z);
+    s.g.rotation.y = p.h;
     for (const r of s.doors) {
       const opened = r.k === (train.cross ? -1 : 1) ? train.door : 0;
       r.leaf.position.set(
