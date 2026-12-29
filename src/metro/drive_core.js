@@ -247,7 +247,7 @@ export class DriveSession {
     if (this.vig.eb) c.ebReason = 'vigilance';
     // ---- 运营仿真 ----
     const pDoors = t.doors.closedLocked, pState = t.state, pStop = t.stopIdx;
-    ops.update(dt, { timeOfDay: env.timeOfDay, focus: env.focus || this._focus(), wet: env.wet });
+    ops.update(dt, { clockOwner:env.clockOwner, timeOfDay: env.timeOfDay, focus: env.focus || this._focus(), wet: env.wet });
     if (c.mode && c.mode === t.mode) c.mode = null;
     // ---- 采样 ----
     this.maxV = Math.max(this.maxV, t.v);

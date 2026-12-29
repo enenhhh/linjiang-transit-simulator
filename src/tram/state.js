@@ -23,7 +23,7 @@ export class TramState{
     const i=config.index??0;
     // Materialize all in-service trains before adding a practice car.
     // An in-flight train must never be sent back to the depot by a quick start.
-    if(!config.car&&net.seconds==null&&Number.isFinite(s.tod))net.seed(s.tod);
+    if(!config.car&&!net.seeded&&Number.isFinite(s.tod))net.seed(s.tod);
     this.t=config.car || net.add(i,config.dir||1,config.role!=='manual',true);
     if(!this.t){
       const p=pos(stops[i].s);

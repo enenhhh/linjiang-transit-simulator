@@ -33,8 +33,11 @@ export class FlowBusPassengers extends PassengerSystem {
    return f;
  }
  setDemandScale(n){this.settings.passengerRate=n;this._ensure().setDemandScale(n);}
- syncOperations(traffic,dt,tod){
-   this.now=Number.isFinite(traffic._ops?.clock?.value)?traffic._ops.now:this.localClock.step(dt,tod,this.settings.timeScale||4,this.settings.timeMode==='fixed');
+ sampleClock(traffic,dt,tod){
+   return Number.isFinite(traffic._ops?.clock?.value)?traffic._ops.now:this.localClock.step(dt,tod,this.settings.timeScale||4,this.settings.timeMode==='fixed');
+ }
+ syncOperations(traffic,dt,tod,now=this.sampleClock(traffic,dt,tod)){
+   this.now=now;
    const f=this._ensure();
    if(traffic._ops && this.boundOps!==traffic._ops){f.bindBusOps?.(traffic._ops);this.boundOps=traffic._ops;}
    if (f.opts) f.opts.timeScale=traffic._ops?.scale ?? Math.min(4,Math.max(1,this.settings.timeScale||4));

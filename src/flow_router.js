@@ -59,9 +59,15 @@ const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function waitAt(s,i,t){
   if(!s.departures.length)return Infinity;
   const at=t-s.arrivals[i],day=Math.floor(at/DAY)*DAY,local=at-day,table=s.departures;
+  // After a rate change only still-active old trips may provide an
+  // arrival from a past departure. Never project a new train into the past.
   let best=Infinity;
+  if(s.projection){
+    const a=s.projection.starts[i],j=lower(a,at);
+    if(j<a.length)best=a[j]-at;
+  }
   for(let d=-1;d<=1;d++){
-    const target=local-d*DAY;
+    const target=s.projection?Math.max(at,s.projection.at+.00001)-day-d*DAY:local-d*DAY;
     // The preceding/following-day search often lies outside the table.
     // Same sorted lower_bound including mixed midnight/overnight services.
     const j=target<=table[0]?0:target>table[table.length-1]?table.length:lower(table,target);
@@ -174,7 +180,7 @@ export function hydrateFlowNetwork(data){
     // original traversal/insertion order exactly as stable Array.sort does.
     const top=Number.isSafeInteger(limit)&&limit>=0&&limit<=16;
     const consider=s=>{
-      if(mode&&s.mode!==mode)return;
+      if(mode?s.mode!==mode:s.mode==='tram')return;
       const d=Math.hypot(s.x-x,s.z-z);if(!(d<=radius))return;
       if(!top){out.push({stop:s,id:s.id,d});return;}
       if(!limit||out.length===limit&&d>=out[out.length-1].d)return;
@@ -314,5 +320,27 @@ export function hydrateFlowNetwork(data){
     const i=internal.get(a),j=internal.get(b);
     return i!=null&&j!=null&&boards[i].some(([n,k])=>alights[j].some(([m,t])=>n===m&&t>k));
   }
-  return {stops,services,walks,stopById,serviceById,nearest,plan,stats,direct};
+  // A scale change affects only 36 edges. Keep all physical manifests,
+  // OD cohorts and non-T1 services. Refresh the reverse search lower bounds
+  // and invalidate templates carrying old ride durations.
+  function retimeTrams(scale,change){
+    for(const s of services){
+      if(s.mode!=='tram')continue;
+      const factor=scale/(s.arrivals.at(-1)/2040);
+      s.projection=change?{at:change.at,starts:s.stops.map((_,i)=>change.active
+        .filter(([id,,first])=>id===s.id&&i>=first)
+        .map(([,age])=>change.at-age*scale).sort((a,b)=>a-b))}:null;
+      for(let i=0;i<s.travelSec.length;i++){
+        const from=internal.get(s.stops[i]),to=internal.get(s.stops[i+1]);
+        const seconds=s.travelSec[i]*factor;
+        s.travelSec[i]=seconds;s.arrivals[i+1]=s.arrivals[i]+seconds;
+        if(packed){
+          for(let k=packed.offset[to];k<packed.offset[to+1];k++)
+            if(packed.to[k]===from)packed.sec[k]=seconds;
+        }else for(const edge of reverse[to])if(edge[0]===from)edge[1]=seconds;
+      }
+    }
+    cache.clear();templates.clear();bounds.clear();stats.cacheSize=stats.templateSize=0;
+  }
+  return {stops,services,walks,stopById,serviceById,nearest,plan,stats,direct,retimeTrams};
 }

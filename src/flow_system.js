@@ -1,3 +1,4 @@
+import {buildTramFlowNetworkData} from './flow_tram_network.js';
 import { FlowEvents } from './flow_events.js';
 // A trip ledger survives camera changes. Quantities travel with an OD cohort;
 // passenger meshes, a timetable visit and a rendered vehicle are not three passengers.
@@ -18,10 +19,10 @@ class Heap {
  pop(){const a=this.a,x=a[0],v=a.pop();if(a.length){let i=0;while(2*i+1<a.length){let j=i*2+1;if(j+1<a.length&&this.less(a[j+1],a[j]))j++;if(!this.less(a[j],v))break;a[i]=a[j];i=j;}a[i]=v;}return x;}
 }
 const emptyDay=()=>({boardings:0,waitSum:0,denied:0,deniedEvents:0,alighted:0,tripStarts:0,board:new Map(),stops:new Map(),dirs:new Map(),hours:new Array(24).fill(0),transfers:new Map(),completedTransfers:new Map(),ops:new Map()});
-const emptyLive=()=>({generated:0,planning:0,walking:0,waiting:0,bus:0,metro:0,completed:0,abandoned:0,reroutes:0,visits:0,extraDwellSec:0,physicalStops:0,physicalDwellSec:0});
+const emptyLive=()=>({generated:0,planning:0,walking:0,waiting:0,bus:0,metro:0,tram:0,completed:0,abandoned:0,reroutes:0,visits:0,extraDwellSec:0,physicalStops:0,physicalDwellSec:0});
 const normStop=(s,mode='bus')=>s==null?null:typeof s==='string'&&s.includes(':')?s:mode+':'+s;
 export class CityFlow {
- constructor(city,opts={}){this.city=city;this.opts=opts;this.net=opts.net||null;this.demand=opts.demand||null;this.ready=false;this.physicalMetro=false;this.now=null;this.target=null;this.q=new Map();this.queueCounts=new Map();this.byStop=new Map();this.runs=new Map();this.heap=new Heap();this.live=emptyLive();this.daily=emptyDay();this.day=null;this.pending=new Map();this.fallback=[];this.walkingId=0;this.serial=0;this.batch=[];this.clockHint=null;this.workSeq=0;this.statsCache=null;this.aggregateLine=new Map();this.lastVisits=new Map();this.abandonReasons={access:0,noRoute:0,replanNoRoute:0,patience:0,withdrawal:0};this.planPerf={batches:0,routes:0,workerErrors:0,fallback:0,lateRoutes:0};}
+ constructor(city,opts={}){this.city=city;this.opts=opts;this.net=opts.net||null;this.demand=opts.demand||null;this.ready=false;this.physicalMetro=false;this.physicalTram=false;this.now=null;this.target=null;this.q=new Map();this.queueCounts=new Map();this.byStop=new Map();this.runs=new Map();this.heap=new Heap();this.live=emptyLive();this.daily=emptyDay();this.day=null;this.pending=new Map();this.fallback=[];this.walkingId=0;this.serial=0;this.batch=[];this.clockHint=null;this.workSeq=0;this.statsCache=null;this.aggregateLine=new Map();this.lastVisits=new Map();this.abandonReasons={access:0,noRoute:0,replanNoRoute:0,patience:0,withdrawal:0};this.planPerf={batches:0,routes:0,workerErrors:0,fallback:0,lateRoutes:0};}
  // Precompile the 100k existing lots after the menu appears; coalesce overlapping
  // requests and yield between batches rather than stall a driving frame.
  prepare(){if(this.ready)return Promise.resolve(this);if(this.preparing)return this.preparing;
@@ -31,9 +32,30 @@ export class CityFlow {
    if(!this.demand){const catchments=this.opts.catchments??await run(buildFlowCatchmentsSteps(this.city,this.net));this.demand=createFlowDemand(this.city,this.net,{...this.opts,catchments});}
    this._init();return this;})().finally(()=>{this.preparing=null;});
  }
- _init(){if(this.ready)return;this.net??=createFlowNetwork(this.city);this.demand??=createFlowDemand(this.city,this.net,this.opts);this.ready=true;
+ _init(){if(this.ready)return;this.net??=createFlowNetwork(this.city);this.demand??=createFlowDemand(this.city,this.net,this.opts);
+  // Build land-use access on the unchanged bus/metro network first. Only
+  // the journey planner can use the validated, directional island links.
+  if(this.opts.tram && this.city.tramPedAccess?.length){
+   const scale=clamp(this.opts.timeScale||4,1,4);
+   if(!this.net.serviceById.has('tram:T1:1')){
+    this.net=hydrateFlowNetwork(buildTramFlowNetworkData(this.city,scale,this.net));
+   }else this.net.retimeTrams(scale,null);
+   this.tramScale=scale;
+   this.enablePhysicalTram();
+  }
+  this.ready=true;
   this.busLines=new Map();for(const s of this.net.services){const k=this._lineKey(s);if(!this.busLines.has(k))this.busLines.set(k,s.name||String(s.line));}
   if(!this.opts.sync&&workerFactory&&typeof Worker!=='undefined'){try{const w=workerFactory(this.city,this.net);if(w){this.worker=w;w.onmessage=e=>{if(e.data.error){this._loseWorker();return;}const a=e.data.results;if(!a)return;for(const [id,path] of a){const p=this.pending.get(id);if(p){this.pending.delete(id);this._accept(p,path);}}this._wake();};w.onerror=()=>this._loseWorker();}}catch{this._loseWorker();}}
+ }
+ // Worker messages are FIFO. Jobs issued before the change retain their
+ // request epoch; new jobs see the same service clocks as the main thread.
+ setTramScale(scale,network){
+  if(!this.physicalTram||this.tramScale===scale)return;
+  const change=network?.passengers?.projection()??null;
+  this._flush();
+  this.net.retimeTrams(scale,change);
+  this.tramScale=this.opts.timeScale=scale;
+  if(this.worker)try{this.worker.postMessage({tramScale:scale,change});}catch{this._loseWorker()}
  }
   setEventDay(eventDay = 'auto') {
     if ((this.opts.eventDay ?? 'auto') !== eventDay) {
@@ -56,7 +78,7 @@ export class CityFlow {
  _queueKey(stop,svc){return stop+'!'+svc;}
  _schedule(t,tag,d){this.heap.push(t,tag,d);}
  _start(t){this._init();this.sampledSince=t;this.now=t;this.target=t;this.day=secDay(t);this.nextDemand=t;
-   for(const s of this.net.services){if(!s.departures?.length||!s.stops?.length)continue;
+   for(const s of this.net.services){if(s.mode==='tram'&&this.physicalTram)continue;if(!s.departures?.length||!s.stops?.length)continue;
     const dur=s.arrivals?.at(-1)||0;for(let day=secDay(t)-1;day<=secDay(t);day++){const base=day*DAY,ds=s.departures;
       for(let i=lower(ds,t-base-dur-1);i<ds.length&&ds[i]+base<t;i++){const dep=base+ds[i];const ix=lower(s.arrivals,t-dep);if(ix<s.stops.length)this._startService(s,dep,ix,dep+s.arrivals[ix]);}}
     this._nextDeparture(s,t);
@@ -75,7 +97,7 @@ export class CityFlow {
  _fleet(s,departure){const ops=this.busOps;if(!ops||s?.mode!=='bus')return null;const p=ops.byKey.get(+s.line*2+Number(s.dir<0));if(!p)return null;
   for(let j=secDay(departure);j>=secDay(departure)-1;j--){const t=departure-j*DAY,i=lower(p.table,t);if(p.table[i]!==t)continue;
    const b=p.blocks[i],v=ops.overrides?.get(p.key+':'+(j*p.table.length+i))||b?.plan?.assignment?.[b.index];const spec=v&&ops.factory?.BUS_TYPES?.[v.typeKey];if(spec)return{maxPassengers:spec.maxPassengers,seats:spec.seats,fleetId:v.fleetId};}return null;}
- _startService(s,dep,ix,t){if(s.mode==='metro'&&this.physicalMetro)return;const id=s.id+'@'+dep;
+ _startService(s,dep,ix,t){if((s.mode==='metro'&&this.physicalMetro)||(s.mode==='tram'&&this.physicalTram))return;const id=s.id+'@'+dep;
   if(this.runs.has(id))return;const v=this._fleet(s,dep);const r=this._run(id,s,{capacity:v?.maxPassengers,seats:v?.seats});r.fleetId=v?.fleetId;r.departure=dep;r.index=ix-1;this._schedule(t,'remote',{r,ix,gen:r.gen});}
  _run(id,s,o){let r=this.runs.get(id);if(!r){r={id,service:s.id,line:s.line,name:s.name,mode:s.mode,dir:s.dir,cap:o.capacity||s.capacity||(s.mode==='metro'?1000:72),seats:o.seats??s.seats??(s.mode==='metro'?250:25),load:0,loads:new Map(),index:-1,gen:0,seen:new Map(),physical:false};this.runs.set(id,r);}return r;}
  _byNow(t){let a=Number(t);if(!Number.isFinite(a))return this.now??0;if(this.now!=null&&a>=0&&a<DAY){let b=Math.floor(this.now/DAY)*DAY+a;if(b<this.now-DAY/2)b+=DAY;else if(b>this.now+DAY/2)b-=DAY;a=b;}return a;}
@@ -98,6 +120,7 @@ export class CityFlow {
    this.heap.pop();switch(e.tag){
     case 'departure':this._startService(e.d,e.t,0,e.t);this._nextDeparture(e.d,e.t+0.01);break;
     case 'remote':this._remote(e.d);break;
+    case 'physical-tram':this._physicalTramEvent(e.d);break;
     case 'walk':this._arriveWalk(e.d);break;
     case 'egress':this.live.walking-=e.d.n;this.live.completed+=e.d.n;e.d.state='done';break;
     case 'expire':if(e.d.g.state==='wait'&&e.d.g.n>0&&e.d.g.token===e.d.token)this._expire(e.d.g);break;
@@ -207,11 +230,33 @@ export class CityFlow {
  releaseVehicle(o){const r=this.runs.get(String(o.vehicle));if(!r)return;const s=this.net.serviceById.get(r.service),ix=clamp(o.resumeHere&&Number.isInteger(o.nextStopIndex)?o.nextStopIndex:Math.max(r.index+1,Number.isInteger(o.nextStopIndex)?o.nextStopIndex:0),0,s.stops.length);
   if(o.terminated||ix>=s.stops.length){this.withdraw(r.id,o.stop??s.stops[Math.max(0,r.index)],o.now);return;}
   r.physical=false;r.gen++;this._schedule(Math.max(ix===0?r.departure??0:0,Math.max(this.now,this._byNow(o.now??this.now))+(o.resumeHere?1:Math.max(1,s.travelSec[Math.max(0,ix-1)]||1))),'remote',{r,ix,gen:r.gen});}
+ // Ownership must be installed before the demand clock starts.
+ enablePhysicalTram(owner){
+  if(owner&&this.tramOwner&&owner!==this.tramOwner)throw Error('duplicate T1 operating owner');
+  if(owner)this.tramOwner=owner;
+  if(this.physicalTram)return;
+  if(this.now!=null||[...this.runs.values()].some(r=>r.mode==='tram'))throw Error('tram ledger must be bound before first operating tick');
+  this.physicalTram=true;
+ }
+ queuePhysicalTram(t,kind,call,done){
+  if(!this.physicalTram||!Number.isFinite(t)||(this.now!=null&&t<this.now-.00001))throw Error('tram event requires a bound monotonic operating ledger');
+  const s=this.net?.serviceById.get(call.service);
+  if(!s||s.mode!=='tram'||!Number.isFinite(call.departure)||call.vehicle!==s.id+'@'+call.departure)throw Error('invalid scheduled tram identity');
+  if(!['claim','open','finish'].includes(kind))throw Error('invalid physical tram event');
+  this._schedule(Math.max(t,this.now??t),'physical-tram',{kind,call:{...call,now:t},done});
+ }
+ _physicalTramEvent({kind,call,done}){
+  let result;
+  if(kind==='claim')result=this.claimVehicle(call);
+  else if(kind==='open')result=this.stopCall(call);
+  else {this.withdraw(call.vehicle,call.stop,this.now);result=this._view();}
+  done?.(result);
+ }
  setPhysicalMetro(on){if(this.physicalMetro===!!on)return;this.physicalMetro=!!on;if(on){for(const r of [...this.runs.values()])if(r.mode==='metro'&&!r.physical)this.withdraw(r.id,null,this.now);}}
  snapshot(){const d=this.daily,l=this.live,stops=this.net?.stops||[],modeNames=this.busLines||new Map();const vehicles=[],lines=new Map();let n=0,cap=0;
   for(const [k,name] of modeNames)lines.set(k,{id:k,name,boardings:d.board.get(k)||0,onboard:0,capacity:0});
   for(const r of this.runs.values()){const k=r.mode+':'+r.line,v={id:r.id,fleetId:r.fleetId||null,mode:r.mode,line:k,onboard:r.load,capacity:r.cap,seats:r.seats};vehicles.push(v);n+=r.load;cap+=r.cap;const ln=lines.get(k);if(ln){ln.onboard+=r.load;ln.capacity+=r.cap;}}
-  return {now:this.now,sampledSince:this.sampledSince??null,waiting:l.waiting,onboardBus:l.bus,onboardMetro:l.metro,boardings:d.boardings,denied:d.denied,deniedEvents:d.deniedEvents,meanWait:d.boardings?d.waitSum/d.boardings:0,loadFactor:cap?n/cap:0,
+  return {now:this.now,sampledSince:this.sampledSince??null,waiting:l.waiting,onboardBus:l.bus,onboardMetro:l.metro,onboardTram:l.tram,boardings:d.boardings,denied:d.denied,deniedEvents:d.deniedEvents,meanWait:d.boardings?d.waitSum/d.boardings:0,loadFactor:cap?n/cap:0,
    lines:[...lines.values()].sort((a,b)=>b.boardings-a.boardings),stops:stops.map(s=>({id:s.id,name:s.name,x:s.x,z:s.z,waiting:this.byStop.get(s.id)||0,boardings:d.stops.get(s.id)||0})),
    hours:d.hours.map((boardings,hour)=>({hour,boardings})),directions:[...new Set([...d.dirs.keys(),...d.ops.keys()])].map(k=>{const [line,dir,h]=k.split('/'),b=d.ops.get(k)||{};return{line,dir:+dir,hour:+h,boardings:d.dirs.get(k)||0,...b,meanHeadway:b.headSamples?b.headSec/b.headSamples:null};}),
    vehicles,live:{...l},abandonReasons:{...this.abandonReasons},transfers:Object.fromEntries(d.transfers),completedTransfers:Object.fromEntries(d.completedTransfers),planner:{...this.planPerf,backlog:this.pending.size},day:this.day,behind:Math.max(0,(this.target??0)-(this.now??0))};
@@ -221,7 +266,14 @@ export function getCityFlow(city,t,opts={}){if(!city||typeof city!=='object')thr
 // A deliberate new menu game is a new operating day/scenario (possibly at an
 // earlier clock). Camera, station/spawn moves and view distance do NOT call this.
 export function beginFlowSession(city,timeScale){
- const f=getCityFlow(city);if(f.now==null){if(Number.isFinite(timeScale))f.opts.timeScale=timeScale;return f;}
- f.worker?.terminate();f.worker=null;f.target=f.now;const fresh=new CityFlow(city,{...f.opts,net:f.net,timeScale:timeScale||f.opts.timeScale,catchments:f.demand?.catchments});
+ const f=getCityFlow(city,undefined,{tram:true,timeScale});
+ if(!f.ready)f.opts.tram=true;
+ if(f.now==null&&!f.tramOwner&&(!f.ready||f.physicalTram||!city.tramPedAccess?.length)){if(Number.isFinite(timeScale)){
+   f.opts.timeScale=clamp(timeScale,1,4);
+   if(f.ready)f.setTramScale(f.opts.timeScale);
+  }
+  return f;}
+ f.worker?.terminate();f.worker=null;f.target=f.now;
+ const fresh=new CityFlow(city,{...f.opts,tram:true,net:f.net,timeScale:timeScale||f.opts.timeScale,catchments:f.demand?.catchments});
  instances.set(city,fresh);return fresh;
 }

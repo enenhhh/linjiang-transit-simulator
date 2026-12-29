@@ -9,13 +9,14 @@ const esc = x => String(x ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt
 const pct = x => !Number.isFinite(x)?'—':x>0&&x<.001?'<0.1%':(100*x).toFixed(1)+'%';
 const hr = i => String(i).padStart(2,'0')+':00';
 const minTime = n => Math.floor(n/60)+'分'+Math.floor(n%60)+'秒';
-const modeName = m => m==='metro'?'地铁':m==='bus'?'公交':'';
+const modeName = m => m==='metro'?'地铁':m==='bus'?'公交':m==='tram'?'有轨电车':'';
 const segmentRanges = {'全天':[0,24], '早高峰':[5,11], '晚高峰':[15,21], '夜间':[18,24]};
 const opsRanks = ['线路','站点','车辆'];
 const measure = [
   ['waiting','全市候车','人','站台即时'],
   ['onboardBus','公交在乘','人','车上即时'],
   ['onboardMetro','地铁在乘','人','列车即时'],
+  ['onboardTram','有轨电车在乘','人','T1 车上即时'],
   ['boardings','今日累计客运量','人次','换乘后再次上车另计'],
   ['meanWait','平均候车','', '已上车乘客的实际等待'],
   ['denied','满载未能上车','人','本日受阻人数，重复受阻不另计'],
@@ -23,7 +24,7 @@ const measure = [
   ['transferStarts','今日开始换乘','人次','已下车，进入下一段换乘'],
 ];
 const opt = (value,label)=>'<option value="'+esc(value)+'">'+esc(label)+'</option>';
-const hourIndex = now => Math.floor(now / 3600) % 24;
+const hourIndex = now => (Math.floor(now / 3600) % 24 + 24)%24;
 function buttons(vals, selected, field) {
   return vals.map(v=>'<button type="button" data-'+field+'="'+esc(v)+'" aria-pressed="'+(v===selected)+'">'+esc(v)+'</button>').join('');
 }
@@ -118,10 +119,10 @@ export function mountFlowTab(board,city) {
     const value=o=>isV?((o.capacity>0)?o.onboard/o.capacity:0):o.boardings||0;
     const key=search.trim().toLocaleLowerCase();const sorted=(list||[]).filter(o=>String((o.name||'')+' '+o.id+' '+(o.line||'')).toLocaleLowerCase().includes(key)&&(isV?o.capacity>0:value(o)>0)).sort((a,b)=>value(b)-value(a)||String(a.id).localeCompare(String(b.id),'zh-CN'));
     show('.of-rank').innerHTML='<p class="of-subtitle">'+(isV?'按实时满载率排序 · 在乘 / 可载':isS?'按今日上车人次排序 · 同名不同站台分开统计':'按今日上车人次排序')+'</p>'+(sorted.length?'<ol>'+sorted.slice(0,limit).map((o,i)=>{
-      const trip = isV && /^(bus|metro):.+@(\d+(?:\.\d+)?)$/.exec(o.id);
+      const trip = isV && /^(bus|metro|tram):.+@(-?\d+(?:\.\d+)?)$/.exec(o.id);
       const name=isV?(trip?'时刻表班次 '+hr(hourIndex(+trip[2])).slice(0,3)+String(Math.floor(+trip[2]/60)%60).padStart(2,'0'):String(o.id).replace(/^(?:train|bus):/,'车组 ')):o.name||String(o.id);
       const vehicleLine=isV?((snap.lines||[]).find(v=>String(v.id)===String(o.line))?.name||String(o.line)):'';
-      return '<li><span class="of-pos">'+String(i+1).padStart(2,'0')+'</span><span class="of-ident">'+esc(name)+(isV?'<small>'+esc((modeName(o.mode)+' '+vehicleLine).trim())+' · '+fmt(o.onboard)+' / '+fmt(o.capacity)+(Number.isFinite(o.seats)?' · 座 '+fmt(Math.min(o.onboard,o.seats))+' / '+fmt(o.seats)+'，站 '+fmt(Math.max(0,o.onboard-o.seats)):'')+'</small>':isS?'<small>'+esc(String(o.id).replace(/^bus:/,'公交站台 ').replace(/^metro:/,'地铁站 '))+' · 候车 '+fmt(o.waiting)+' 人</small>':'')+'</span><b>'+esc(isV?pct(value(o)):fmt(value(o)))+'</b></li>';
+      return '<li><span class="of-pos">'+String(i+1).padStart(2,'0')+'</span><span class="of-ident">'+esc(name)+(isV?'<small>'+esc((modeName(o.mode)+' '+vehicleLine).trim())+' · '+fmt(o.onboard)+' / '+fmt(o.capacity)+(Number.isFinite(o.seats)?' · 座 '+fmt(Math.min(o.onboard,o.seats))+' / '+fmt(o.seats)+'，站 '+fmt(Math.max(0,o.onboard-o.seats)):'')+'</small>':isS?'<small>'+esc(String(o.id).replace(/^bus:/,'公交站台 ').replace(/^metro:/,'地铁站 ').replace(/^tram:/,'有轨电车站 '))+' · 候车 '+fmt(o.waiting)+' 人</small>':'')+'</span><b>'+esc(isV?pct(value(o)):fmt(value(o)))+'</b></li>';
     }).join('')+'</ol>':'<p class="of-empty">没有符合条件的'+ranking+'记录</p>');
     show('.of-more').hidden=sorted.length<=limit;
   }
@@ -140,6 +141,7 @@ export function mountFlowTab(board,city) {
     const label=d=>{
       if(d!==1&&d!==-1)return String(d??'未标注方向');
       const [mode,k]=dirLine.split(':'), rev=d===-1;
+      if(mode==='tram')return '往'+(rev?'欢乐谷北':'奥体中心');
       const line=(mode==='metro'?city.metro?.lines:city.lines)?.find(l=>String(l.id)===k);
       const end=mode==='metro'?city.metro?.stations?.[line?.stations?.at(rev?0:-1)?.station]?.name:
         city.stops?.[(rev?line?.stopsBack:line?.stops)?.at(-1)]?.name;
@@ -158,7 +160,7 @@ export function mountFlowTab(board,city) {
     }
     metrics();curve();map();rankings();prepDirections();directions();
     const xfers=snap.transfers||{};
-    show('.of-transfers').innerHTML=['bus→bus','bus→metro','metro→bus','metro→metro'].map(k=>'<div><span>'+k.split('→').map(modeName).join(' → ')+'</span><b>'+fmt(xfers[k])+'</b></div>').join('');
+    show('.of-transfers').innerHTML=['bus→bus','bus→metro','metro→bus','metro→metro','tram→bus','bus→tram','tram→metro','metro→tram','tram→tram'].map(k=>'<div><span>'+k.split('→').map(modeName).join(' → ')+'</span><b>'+fmt(xfers[k])+'</b></div>').join('');
   }
   panel.addEventListener('click',e=>{
     const cell=e.target.closest('[data-station]');if(cell){show('.of-map-info').textContent=cell.dataset.station+'一带 · '+fmt(cell.dataset.count)+(heat==='上车人次'?' 人次上车':' 人候车')+'。可点其他热区查看。';return;}

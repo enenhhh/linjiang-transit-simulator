@@ -1,3 +1,4 @@
+import {FlowTramPassengers} from '../flow_tram_passengers.js';
 import {accessBodiesOverlap} from '../bus_depot_access.js';
 import {T1,stops,limits,clamp,pose,pos,advance,createTrain,endIndex,SPEC} from './ops.js';
 import { TramView } from './view.js';
@@ -25,6 +26,10 @@ export class TramNetwork {
   this.pending=new Map();this.runs=new Map();this.retryAt=0;this.calls=[];
   this.serviceScale=clamp(traffic.settings ? traffic.settings.timeScale||4 : 1,1,4);
  }
+ // Bind once, before seed, regardless of which view is active.
+ bindPassengerLedger(flow){if(this.seeded||this.live.length||this.runs.size)throw Error('bind tram passengers before seed');
+  this.passengers=new FlowTramPassengers(this,flow);return this.passengers
+ }
  nearby(p,d=23){let i=-1;for(let n=0;n<19;n++){const m=dist(p,stopPoints[n]);if(m<d){i=n;d=m}}return i}
  platform(p){
   const i=this.nearby(p,21);if(i<0||Math.abs(p.y||0)>2)return null;
@@ -43,6 +48,7 @@ export class TramNetwork {
   const t=createTrain(i,dir,auto,++this.serial);
   t.entityId=t.id;t.operation=kind;t.tripId=null;t.serviceId=null;t.plannedDepartureSec=null;
   t.times=0;t.serviceStart=this.time-minuteTime(stops[i],t.dir)+t.hold;
+  if(this.passengers)t.load=0;
   this.live.push(t);return t
  }
  _clear(s,dir,player=false){
@@ -132,7 +138,15 @@ export class TramNetwork {
   const t=this._insert(i,dir,true,'scheduled');
   Object.assign(t,{serviceId,tripId,plannedDepartureSec,scheduleScale:run.scheduleScale});
   t.serviceStart=this.time-age;t.hold=Math.max(1,wait-elapsed-2);
-  if(f>0){t.s=s;t.i+=dir;t.stopped=-1;t.phase='run';t.door=0;t.load=22+i;t.v=Math.min(5,Math.sqrt(1.8*Math.abs(next.s-s)))}
+  if(f>0){t.s=s;t.i+=dir;t.stopped=-1;t.phase='run';t.door=0;t.load=this.passengers?0:22+i;t.v=Math.min(5,Math.sqrt(1.8*Math.abs(next.s-s)))}
+  // A mid-trip cold restore has no prior clearance time. Bound only the
+  // initial velocity by the available braking distance to the first line.
+  if(this.passengers&&f>0){
+   for(const gate of limits){
+    const gap=(gate.s-t.s)*dir-Math.max(gate.turn?36:23,this.city.nodes[gate.node]?.surfaceRadius||0)-16;
+    if(gap>=0&&gap<20)t.v=Math.min(t.v,Math.sqrt(2*1.16*Math.max(0,gap-.9)));
+   }
+  }
   this.pending.delete(tripId);this.sources.add(tripId);
   // A newly admitted train is stationary at its origin. If this is a
   // post-dispatch admission, include it in this step's local road hash too.
@@ -142,6 +156,7 @@ export class TramNetwork {
   }
   Object.assign(run,{state:'active',reason:null,entityId:t.entityId,
    materializedAt:this.absoluteSeconds??plannedDepartureSec,seedAge:age});
+  this.passengers?.claim(t,run,this.absoluteSeconds??plannedDepartureSec);
   return t
  }
  _cancel(run,reason){
@@ -152,7 +167,7 @@ export class TramNetwork {
   const run=this.runs.get(t.tripId);
   if(run?.state!=='active'||run.entityId!==t.entityId)return;
   if(this.inTick)this.calls.push({run,name:'finish'});
-  else {run.state='completed';run.endedAt=this.absoluteSeconds}
+  else {run.state='completed';run.endedAt=this.absoluteSeconds;this.passengers?.finish(run,this.absoluteSeconds)}
   // A driver may turn back with the same car. Never present its new
   // direction as the previous scheduled trip or invent a return slot.
   if(t.dir!==run.dir){
@@ -290,12 +305,13 @@ export class TramNetwork {
  }
  _commitCalls(now){
   for(const {run,name,i,car} of this.calls){
-   if(name==='finish'){run.state='completed';run.endedAt=now;continue}
+   if(name==='finish'){run.state='completed';run.endedAt=now;this.passengers?.finish(run,now);continue}
    const planned=run.plannedDepartureSec+minuteTime(stops[i],run.dir)*run.scheduleScale;
    const call=(run.stops??=[])[i]??={planned,plannedLeave:planned+stops[i].wait*run.scheduleScale};
    if(name==='stop'){call.arrivedAt=now;call.delaySec=now-planned}
    if(name==='open'){
     call.openedAt??=now;
+    this.passengers?.open(car,run,i,now);
     // Never compress physical boarding, braking or travel to make up delay.
     if(car!==this.focal&&i!==endIndex(run.dir)&&car.phase==='open'){
      // The arrival ledger keeps its published scale. Holds use the
@@ -322,6 +338,8 @@ export class TramNetwork {
   else if(prev!=null&&now>prev&&this.stepDt>0)
    this.serviceScale=clamp(Math.round((now-prev)/this.stepDt*1e6)/1e6,1,4);
   this.absoluteSeconds=now;
+  const flow=this.passengers?.flow;
+  if(flow&&flow.tramScale!==this.serviceScale)flow.setTramScale(this.serviceScale,this);
   this._commitCalls(now);
   if(this.serviceDay!==day)this._rollDay();
   this.syncing=true;
@@ -331,19 +349,20 @@ export class TramNetwork {
    this.min=m;this.minDay=this.serviceDay;
    if(T1.departures.includes(m))for(const d of [1,-1])this.dispatch(m,d,0);
   }
-  this.syncing=false
+  this.syncing=false;this.passengers?.updateQueues()
  }
  tick(dt,p,tod){
-  if(this.seconds==null)this.seed(tod);
+  if(!this.seeded)this.seed(tod);
   this.stepDt=dt;this.inTick=true;
   this.time+=dt;
   // Legacy illustrative platform queues grow in physical time, not 4x demand.
   const minute=Math.floor(((this.queueStart??=this.seconds)+this.time)/60)%1440;
-  if(this.queueMinute!==minute){
+  if(!this.passengers&&this.queueMinute!==minute){
    this.queueMinute=minute;
    for(let i=0;i<19;i++)for(let j=0;j<2;j++)this.queues[i][j]=Math.min(56,this.queues[i][j]+1+(i*19+minute+j)%5)
   }
-  for(const [key,h] of this.locks)if(this.time-h.at>.23)this.locks.delete(key);
+  // A distant update may span the 0.19 s batch plus one render tick.
+  for(const [key,h] of this.locks)if(this.time-h.at>Math.max(.23,.19+dt+1e-6))this.locks.delete(key);
   const visible=[];
   for(const t of this.live){
    const local=t===this.focal||dist(currentPose(t),p)<465;
@@ -359,11 +378,14 @@ export class TramNetwork {
     }
     if(name==='reverse')this.complete(car);
     if(car===this.focal)this.event?.(name,car)
-   },finish:car=>{if(car===this.focal)return false;this.complete(car);car.finished=true;return true},
+   },ledgerOpen:this.passengers?car=>this.passengers.awaitOpen(car):null,finish:car=>{if(car===this.focal)return false;this.complete(car);car.finished=true;return true},
    take:(i,dir,room)=>{const j=dir>0?0:1,q=this.queues[i],take=Math.min(room,q[j]);q[j]-=take;return take}};
    t.staticTime=t.v<.1?t.staticTime+left||left:0;
+   // A scheduled train still approaches real intersections outside view.
+   // Keep the same yellow/clearance interval across LOD transitions. Local
+   // obstacle scans still use only bodies submitted by road simulation.
+   if(local || (this.passengers&&t.tripId))this.reserve(t,ctx);
    if(local){
-    this.reserve(t,ctx);
     if(t.phase==='run'){
      t.scanIn=(t.scanIn||0)-left;
      if(t.scanIn<=0){const obs={block:Infinity};this.scan(t,obs);t.obs=obs;t.scanIn=.09}
@@ -386,7 +408,12 @@ export class TramNetwork {
     if(a.dir!==t.dir&&t.cross)continue;
     if(d-38<ctx.block){ctx.block=Math.max(0,d-38);ctx.hardBlock=ctx.block;ctx.reason='前车间隔'}
    }
-   while(left>1e-6){const step=Math.min(.05,left);advance(t,step,ctx);left-=step}
+   while(left>1e-6){
+    const step=Math.min(.05,left),before=t.s;
+    advance(t,step,ctx);left-=step;
+    // The approach distance belongs to the start of this batch.
+    if(left>1e-6&&Number.isFinite(ctx.block))ctx.block=Math.max(0,ctx.block-Math.abs(t.s-before));
+   }
    if(!local)continue;
    visible.push(t);
    this._submitBody(t)
@@ -395,5 +422,9 @@ export class TramNetwork {
   this.live=this.live.filter(t=>!t.finished);
   this.nearbyCars=visible;this.view.update(p,visible,dt)
  }
- dispose(){this.locks.clear();this.view.dispose()}
+ dispose(){
+  const flow=this.passengers?.flow;
+  if(flow?.tramOwner===this)flow.tramOwner=null;
+  this.locks.clear();this.view.dispose()
+ }
 }

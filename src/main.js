@@ -78,10 +78,15 @@ async function enter(mode, cfg = {}) {
     ui.closeMenu();
     await painted();
     setProgress(4,'正在连接城市客流与运营班次…');
-    const cityFlow=beginFlowSession(city,settings.timeScale||4);await cityFlow.prepare();
+    // Dedicated metro driving advances one operating second per physical
+    // second. The road/exploration settings are independent of that mode.
+    const scale=isRail?1:Math.min(4,Math.max(1,settings.timeScale||4));
+    const cityFlow=beginFlowSession(city,scale);
+    await cityFlow.prepare();
+    cityFlow.setTramScale(scale);
     cityFlow.setEventDay(settings.eventDay||'auto');
     cityFlow.setDemandScale(settings.passengerRate??1);
-    const opts = { renderer, container, ui, settings, city, audio };
+    const opts = { renderer, container, ui, settings, city, audio, cityFlow };
     if (isBus) {
       session = new Game({ ...opts, config: cfg }, true);
     } else if (isRail) {
@@ -300,7 +305,7 @@ async function boot() {
     city = ready;
     hideLoading();
     // Low-priority chunks; no simulation or fabricated patronage while in the menu.
-    getCityFlow(city).prepare().catch(e=>console.warn('客流预编译暂缓',e));
+    getCityFlow(city,undefined,{tram:true,timeScale:settings.timeScale||4}).prepare().catch(e=>console.warn('客流预编译暂缓',e));
     bootT.menuPaint = bootT.menuFull = Math.round(performance.now());
   } catch (e) {
     console.error(e); garage.stop(); hideLoading();

@@ -72,7 +72,7 @@ export class ExploreGame {
     this.traffic = new Traffic(this.scene, city, this.signals, S);
     this.world.setDepotTraffic(this.traffic);
     yield [59, "正在连接站台与乘客…"];
-    this.passengers = new PassengerSystem(this.scene, city, S);
+    this.passengers = new PassengerSystem(this.scene, city, S, undefined, this.cityFlow);
     this.traffic._paxSys = this.passengers; // never prefill a materialized scheduled vehicle with anonymous riders
     this.ann = new Announcer(this.audio);
     this.safetyWarnings = new BusSafetyWarnings(this.audio, this.ann);
@@ -87,6 +87,7 @@ export class ExploreGame {
     this.weather = S.weather === 'auto' ? 'clear' : S.weather;
     this.rideConfig = this.ride || null;
     if (['tram','metro'].includes(this.rideConfig?.mode) && Number.isFinite(this.rideConfig.hour)) this.tod = this.rideConfig.hour;
+    this.traffic.bindTramFlow(this.cityFlow,this.tod);
     if (this.rideConfig && this.rideConfig.weather) this.weather = this.rideConfig.weather;
     this.touch = useTouchUI(S);   // 和公交、地铁用同一个判定（D01）：以前这里是“有触摸屏就算”，触屏笔记本上选了键盘也没用
     this.aq = new AutoQuality(this);

@@ -89,8 +89,9 @@ export class Game {
     yield [60, '正在调度车流与乘客…'];
     this.signals = new SignalSystem(city);
     this.traffic = new Traffic(this.scene, city, this.signals, S); this.traffic.gfx = this.gfx;
+    this.traffic.bindTramFlow(this.cityFlow,this.tod);
     this.world.setDepotTraffic(this.traffic);
-    this.passengers = new PassengerSystem(this.scene, city, S);
+    this.passengers = new PassengerSystem(this.scene, city, S, undefined, this.cityFlow);
     this.traffic._paxSys = this.passengers; // never prefill a materialized scheduled vehicle with anonymous riders
     this.ann = new Announcer(this.audio);
     this.safetyWarnings = new BusSafetyWarnings(this.audio, this.ann, this.typeKey);

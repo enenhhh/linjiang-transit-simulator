@@ -672,6 +672,35 @@ export class Traffic {
     try { this.prewarmBuses(); } catch (e) { console.warn('[bus prewarm]', e); }
   }
 
+  bindTramFlow(flow,hour) {
+    if(!flow?.physicalTram)return;
+    const net=this.trams;
+    if(!net)throw Error('T1 network unavailable');
+    if(net.passengers?.flow===flow)return;
+    const start=flow.target??((hour*3600%86400)+86400)%86400;
+    net.serviceScale=flow.tramScale;
+    net.bindPassengerLedger(flow);
+    net.absoluteSeconds=start;
+    if(this._ops)this._ops.clock.value=start;
+    else this._tramStart=start;
+    if(flow.now==null)flow.advanceTo(start);
+  }
+  // Metro driving normally suspends road meshes and cars in tunnels.
+  // Scheduled trams continue with their own remote physics, under the
+  // same dispatch clock used on returning to the surface.
+  updateUnderground(dt,tod) {
+    const net=this.trams,flow=net?.passengers?.flow;
+    if(!flow)return;
+    const clock=this._ops?.clock??(this._railClock??=new BusServiceClock());
+    if(this._tramStart!=null){clock.value=this._tramStart;this._tramStart=null;}
+    const remote=this._remoteCamera??={x:1e6,z:1e6,noHash:true};
+    this.player=remote;
+    for(let j=this.extraObstacles.length-1;j>=0;j--)if(this.extraObstacles[j]?.tram)this.extraObstacles.splice(j,1);
+    net.tick(dt,remote,tod);
+    const now=clock.step(dt,tod,1,false);
+    net.syncSchedule(now,1);
+    flow.advanceTo(now);
+  }
   setDensity(d) { this.density = clamp(d, 0, 2); }
 
   // ---------------- 工具 ----------------
@@ -6204,16 +6233,19 @@ export class Traffic {
     this._paxSys = ctx.passengers || null; this._dt = dt;
     this._paxSys?.setWalkingTraffic?.(this);
     this._dispatchBuses(dt, pl, tod);
-    // Physics, lock renewal and hash submission stay at frame start. Consume
-    // only the clock already stepped by dispatch or the standalone pax adapter.
-    if(this.trams && this._ops) this.trams.syncSchedule(this._ops.clock.value,this._ops.scale);
-    this._paxSys?.syncOperations?.(this, dt, tod);
-    if(this.trams && !this._ops){
-      const pax=this._paxSys;
-      const now=pax?.syncOperations && pax.localClock ? pax.localClock.value :
-        (this._railClock??=new BusServiceClock()).step(dt,tod,S.timeScale,S.timeMode==='fixed');
-      this.trams.syncSchedule(now,pax?.localClock ? pax.settings?.timeScale||4 : S.timeScale||4);
+    // Dispatch or the standalone passenger clock advances exactly once.
+    // Timestamp every physical door before allowing CityFlow to drain.
+    const pax=this._paxSys;
+    if(this._tramStart!=null){
+      const clock=pax?.localClock??(this._railClock??=new BusServiceClock());
+      clock.value=this._tramStart;
+      this._tramStart=null;
     }
+    const now=this._ops?.clock.value??pax?.sampleClock?.(this,dt,tod)??
+      (this.trams?(this._railClock??=new BusServiceClock()).step(dt,tod,S.timeScale,S.timeMode==='fixed'):undefined);
+    this.trams?.syncSchedule(now,this._ops?.scale??S.timeScale??4);
+    if(pax?.syncOperations)pax.syncOperations(this,dt,tod,now);
+    else this.trams?.passengers?.flow.advanceTo(now);
     this._updateStopBerths(pl);
     for (const b of this.buses) {
       const x = b.x, y = b.y, z = b.z, h = b.h, before = b.laneOffset, yard = b._yard || b._yardParkedBay;

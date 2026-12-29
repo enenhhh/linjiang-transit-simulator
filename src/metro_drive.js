@@ -61,7 +61,8 @@ export class MetroDriveGame {
     this.view = new MetroView(this.scene, city, this.LA, this.ops, this.world, { maxViews: 4, noStationCrowd: false });
     yield [61, '正在调度站台客流与路面交通…'];
     this.signals = new SignalSystem(city);
-    try { this.traffic = new Traffic(this.scene, city, this.signals, { ...S, maxCars: 70, maxBikes: 16, maxPeds: 50 }); this.traffic.setDensity(0.6); this.traffic.gfx = this.gfx; } catch (e) { console.warn('[metro drive traffic]', e); this.traffic = null; }
+    try { this.traffic = new Traffic(this.scene, city, this.signals, { ...S, timeScale:1, maxCars: 70, maxBikes: 16, maxPeds: 50 }); this.traffic.setDensity(0.6); this.traffic.gfx = this.gfx; } catch (e) { console.warn('[metro drive traffic]', e); this.traffic = null; if(this.cityFlow?.physicalTram)throw e; }
+    this.traffic?.bindTramFlow(this.cityFlow,this.tod);
     yield [66, '正在装配列车驾驶室…'];
     this.cab = trainGeos(this.line.color).Tc.cab;
     // 头灯（常驻一盏聚光灯：避免运行中增减灯光导致着色器重编译）
@@ -421,6 +422,7 @@ export class MetroDriveGame {
       }
     }
     session.update(dt, {
+      clockOwner: !this.traffic?.trams?.passengers,
       timeOfDay: this.tod,
       wet: this.weather === 'rain',
     });
@@ -443,6 +445,7 @@ export class MetroDriveGame {
       signals: this.signals,
     });
     const under = this.view.mode === 'under';
+    if(under&&this.traffic?.trams?.passengers)this.traffic.updateUnderground(dt,this.tod);
     if (this.traffic && !under) {
       this.traffic.update(dt, {
         player: {

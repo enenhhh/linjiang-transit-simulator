@@ -181,7 +181,7 @@ export function command(t,key){
  if(t.v>.025||t.phase==='run')return false;
  if(key==='door'){
   if(t.phase==='parked'||t.phase==='ready'||t.phase==='closing'){resetLever(t);t.phase='opening';t.hold=5;return true}
-  if(t.phase==='open'&&t.visited&&t.hold<=Math.max(0,t.initial-3)){t.phase='closing';return true}
+  if(t.phase==='open'&&t.visited&&!t.ledgerPending&&t.hold<=Math.max(0,t.initial-3)){t.phase='closing';return true}
  }
  if(key==='reverse'&&t.i===endIndex(t.dir)&&t.phase==='ready'){
   t.dir*=-1;t.cross=!t.cross;t.phase='opening';t.hold=9;t.visited=false;resetLever(t);t.turns=(t.turns||0)+1;return true
@@ -197,14 +197,20 @@ function service(t,ctx){
  }else if(t.phase==='open'){
   if(!t.visited){
    t.visited=true;t.initial=t.hold;
-   t.alight=dest?t.load:Math.min(t.load,Math.ceil(t.load*(.10+(t.i%5)*.052)));
-   t.load-=t.alight;
-   t.board=dest?0:Math.min(SPEC.capacity-t.load,ctx.take?.(t.i,t.dir,SPEC.capacity-t.load)??12);
-   t.load+=t.board;t.visits.push(t.i);if(t.visits.length>76)t.visits.shift();
+   if(ctx.ledgerOpen){
+    // Only actual scheduled train door events exchange real passengers.
+    t.board=t.alight=0;ctx.ledgerOpen(t);
+   }else{
+    t.alight=dest?t.load:Math.min(t.load,Math.ceil(t.load*(.10+(t.i%5)*.052)));
+    t.load-=t.alight;
+    t.board=dest?0:Math.min(SPEC.capacity-t.load,ctx.take?.(t.i,t.dir,SPEC.capacity-t.load)??12);
+    t.load+=t.board;
+   }
+   t.visits.push(t.i);if(t.visits.length>76)t.visits.shift();
    ctx.event?.('open',t)
   }
-  if(!t.panic&&!t.waitForPlayer)t.hold=Math.max(0,t.hold-ctx.dt);
-  if(t.auto&&t.hold<=0&&!t.panic)t.phase='closing';
+  if(!t.panic&&!t.waitForPlayer&&!t.ledgerPending)t.hold=Math.max(0,t.hold-ctx.dt);
+  if(t.auto&&t.hold<=0&&!t.panic&&!t.ledgerPending)t.phase='closing';
  }else if(t.phase==='closing'){
   t.door=Math.max(0,t.door-ctx.dt/1.65);if(t.door===0){t.phase='ready';ctx.event?.('closed',t)}
  }else if(t.phase==='ready'&&!t.panic){
