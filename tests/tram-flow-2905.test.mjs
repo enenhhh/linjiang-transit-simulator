@@ -19,7 +19,7 @@ installCorridor(city);
 const flow=new CityFlow(city,{tram:true,timeScale:4,sync:true,demand:{step(){return 0}}});
 await flow.prepare();
 assert.equal(flow.net.services.filter(s=>s.mode==='tram').length,2);
-assert.equal(flow.net.walks.filter(w=>[w.from,w.to].some(x=>x.startsWith('tram:'))).length,18);
+assert.equal(flow.net.walks.filter(w=>[w.from,w.to].some(x=>x.startsWith('tram:'))).length,22);
 city.busDepots=[];city.depots=[];
 const cfg={...defaults,driverSeed:7331,timeScale:4,timeOfDay:8,timeMode:'fixed',maxBuses:0,maxCars:0,maxPeds:0,maxBikes:0};
 const signals=new SignalSystem(city,7331);

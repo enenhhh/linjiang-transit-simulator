@@ -61,4 +61,4 @@ for(const a of city.tramPedAccess.filter(v=>v.station!==18)){
  rec.push({station:a.station+1,walkLength:a.L,cw,key,walks:lots,carStopsAtActualCrosswalk:stop,rail:trains});
  console.log('PASS',a.station+1,'real both sides/returns',lots.map(x=>[x.forward.n,x.back.n]),'road yields',stop,'tram clears',trains.map(t=>[t.direction,t.stoppedWithMargin,t.cleared]));
 }
-assert.deepEqual(city.tramPedAccess.map(v=>v.connections.length),[3,2,2]);traffic.dispose();
+assert.deepEqual(city.tramPedAccess.map(v=>v.connections.length),[3,4,2]);traffic.dispose();

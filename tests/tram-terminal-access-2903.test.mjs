@@ -5,7 +5,7 @@ import {WorldQuery} from '../src/explore/world_query.js';import {Traffic} from '
 import {tramStationInfo} from '../src/tram/public_info.js';
 const city=await cityFromHTML('game');installCorridor(city);const q=new WorldQuery(city),sg=new SignalSystem(city,7331),traffic=new Traffic(null,city,sg,{maxBuses:0,maxCars:0,maxPeds:0,trafficDensity:0,driverSeed:7331}),net=traffic.trams=new TramNetwork(traffic);net.view.update=()=>{};
 const out={};const D=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
-assert.deepEqual(city.tramPedAccess.map(a=>[a.station+1,a.connections.length,a.metroConnections.length]),[[8,3,0],[9,2,1],[19,2,1]]);
+assert.deepEqual(city.tramPedAccess.map(a=>[a.station+1,a.connections.length,a.metroConnections.length]),[[8,3,0],[9,4,1],[19,2,1]]);
 // New short entrance pavement must cover only ground/sidewalk, never road or rail.
 out.aprons=[];
 for(const a of city.tramPedAccess.filter(a=>a.metroConnections.length)){
