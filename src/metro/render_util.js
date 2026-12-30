@@ -113,6 +113,29 @@ export class MB {
     g.setAttribute('color', new THREE.BufferAttribute(this.c.slice(0, n * 3), 3));
     g.setAttribute('emit', new THREE.BufferAttribute(this.e.slice(0, n), 1));
     if (extra) for (const k in extra) g.setAttribute(k, extra[k]);
+    // MB's own attributes are plain, non-normalized Float32 arrays with no
+    // morph targets. Three's two bounding methods both scan the same AABB.
+    // Reuse that exact box for the sphere centre, then do the identical
+    // maximum-distance scan without per-vertex Vector3/getter calls.
+    if (!extra && n > 0) {
+      const p = g.attributes.position.array;
+      let ax=Infinity,ay=Infinity,az=Infinity,bx=-Infinity,by=-Infinity,bz=-Infinity;
+      for(let i=0;i<p.length;i+=3){
+        const x=p[i],y=p[i+1],z=p[i+2];
+        ax=Math.min(ax,x);ay=Math.min(ay,y);az=Math.min(az,z);
+        bx=Math.max(bx,x);by=Math.max(by,y);bz=Math.max(bz,z);
+      }
+      if(Number.isFinite(ax+ay+az+bx+by+bz)){
+        const box=g.boundingBox=new THREE.Box3(new THREE.Vector3(ax,ay,az),new THREE.Vector3(bx,by,bz));
+        const center=box.getCenter(new THREE.Vector3());let radiusSq=0;
+        for(let i=0;i<p.length;i+=3){
+          const dx=center.x-p[i],dy=center.y-p[i+1],dz=center.z-p[i+2];
+          radiusSq=Math.max(radiusSq,dx*dx+dy*dy+dz*dz);
+        }
+        g.boundingSphere=new THREE.Sphere(center,Math.sqrt(radiusSq));
+        return g;
+      }
+    }
     g.computeBoundingSphere(); g.computeBoundingBox();
     return g;
   }

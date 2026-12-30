@@ -469,7 +469,10 @@ export class BusDepotOperations {
     if (!table.length) return;
     for (let day=Math.floor(start/BUS_DAY)-1; day<=Math.floor(end/BUS_DAY); day++) {
       const from = start-day*BUS_DAY, to=end-day*BUS_DAY;
-      for (let i=lowerBound(table,from); i<table.length && table[i]<=to; i++) {
+      let i=lowerBound(table,from);
+      if(window&&i<table.length&&table[i]<=to)
+        window.until=Math.min(window.until,day*BUS_DAY+table[i]+window.back);
+      for (; i<table.length && table[i]<=to; i++) {
         if (!window) { callback(this.trip(plan,day,i,follow)); continue; }
         const ordinal=day*table.length+i;
         let trip=window.byOrdinal.get(ordinal);
@@ -478,24 +481,40 @@ export class BusDepotOperations {
         window.last=ordinal;
         callback(trip);
       }
+      // The earliest currently excluded departure entering the scan window.
+      if(window&&i<table.length)
+        window.until=Math.min(window.until,day*BUS_DAY+table[i]-window.lead);
     }
   }
   // 只有虚拟调度与场站占用可借用只读记录。时钟跨日时序号连续，倒拨、
   // 估时改变、换班或临时拆解折返都会重新求值。每个方向仅保留本次窗口。
   current(plan, callback, readOnly=false) {
-    const now=this.now, s=this.scale;
+    const now=this.now, s=this.scale, back=plan.scanBack,
+      lead=Math.max(plan.turnLead||0,(plan.rangeOut+plan.maxYard+plan.maxWalk+24)*s);
     let view=null;
     if (readOnly) {
       view=this._nearWindows.get(plan);
       if (!view || view.scale!==s) {
-        view={scale:s,at:NaN,byOrdinal:new Map(),active:[]};
+        view={scale:s,at:NaN,until:NaN,byOrdinal:new Map(),active:[]};
         this._nearWindows.set(plan,view);
       }
-      if (view.at===now) { for (const trip of view.active) callback(trip); return; }
+      // The previous visit proved its exact active set until the first
+      // clock boundary (window membership, start/parked, or day rollover).
+      // Still emit every callback in original order, with live now used by
+      // the caller. Direction-specific mutations invalidate the same cache.
+      if(view.back===back&&view.lead===lead&&now>=view.at&&(now===view.at||now<view.until)){
+        for(const trip of view.active)callback(trip);return;
+      }
+      view.back=back;view.lead=lead;
+      view.until=Math.min((Math.floor((now-back)/BUS_DAY)+1)*BUS_DAY+back,
+                         (Math.floor((now+lead)/BUS_DAY)+1)*BUS_DAY-lead);
       view.first=Infinity; view.last=-Infinity; view.active.length=0;
     }
-    this.visit(plan,now-plan.scanBack,
-      now+Math.max(plan.turnLead||0,(plan.rangeOut+plan.maxYard+plan.maxWalk+24)*s),trip=>{
+    this.visit(plan,now-back,now+lead,trip=>{
+      if(view){
+        if(trip.walkStart>now)view.until=Math.min(view.until,trip.walkStart);
+        else if(now<trip.parked)view.until=Math.min(view.until,trip.parked);
+      }
       if (trip.walkStart>now || now>=trip.parked) return;
       const link=plan.next?.get(trip.index);
       if (link && !trip.nextViaDepot && !trip.next) trip.next=this.trip(link.plan,trip.day,link.index,false);
@@ -504,6 +523,9 @@ export class BusDepotOperations {
     },false,view);
     if (view) {
       view.at=now;
+      // Conservative microsecond cushion for inverse subtraction/addition
+      // rounding at an exact timetable boundary; never postpone a callback.
+      view.until-=1e-6;
       for (const k of view.byOrdinal.keys()) if (k<view.first || k>view.last) view.byOrdinal.delete(k);
     }
   }

@@ -892,8 +892,7 @@ export class World {
     let completed=false;
     try {
     if(staged)yield;
-    const arrivals=arrivalBoardAtlas(boards,this.city.lines,this.city.stops);
-    arrivals.update(this._arrivalSnapshot);
+    const arrivals=arrivalBoardAtlas(boards,this.city.lines,this.city.stops,this._arrivalSnapshot);
     this.arrivalBoardAtlases.add(arrivals);
     const oldDispose = grp.userData.dispose;
     grp.userData.dispose = () => { this.arrivalBoardAtlases.delete(arrivals); arrivals.dispose(); oldDispose?.(); };

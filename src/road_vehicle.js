@@ -116,29 +116,51 @@ export function vehiclePoint(v, x, y, z) {
   const f = z * cp - y * sp;
   return { x: v.x + s * f + c * x, y: (v.y || 0) + y * cp + z * sp, z: v.z + c * f - s * x };
 }
+// Static six-metre rail segment geometry, including the deck merge gap.
+// Cached per immutable city road graph and exact segment start; only the
+// original position/radius/height selection remains live. Return fresh boxes
+// to callers (collision references are never shared across calls).
+const railCache = new WeakMap();
+function railSegment(city, e, s, cache) {
+  let segments = cache.get(e);
+  if (!segments) {
+    if (cache.size >= 96) cache.delete(cache.keys().next().value);
+    cache.set(e, segments = new Map());
+  }
+  if (segments.has(s)) return segments.get(s);
+  const result = [];
+  const startGap = city.nodes[e.a].edges.length > 2 ? 16 : 0, endGap = city.nodes[e.b].edges.length > 2 ? 16 : 0;
+  const s0 = Math.max(s, startGap), s1 = Math.min(s + 6, e.length - endGap);
+  if (s1 > s0) {
+    const len = s1 - s0, p = edgeSample(city, e, (s0 + len / 2) / e.length);
+    const hw = city.edgeHalfWidth(e), sides = e.bridge && !e.gradeSep ? [-hw - 3, hw + 3] : [-hw - 0.45, hw + 0.45];
+    if (!e.oneway && e.median > 0) sides.push(0);
+    if (!(p.y < 0.9 && e.ramp)) for (const lat of sides) {
+      const bx = p.x - e.dir.z * lat, bz = p.z + e.dir.x * lat;
+      if (insideOtherDeck(city, e, bx, bz, p.y, RAIL_PAD)) continue;
+      result.push({ x: bx, z: bz, y: p.y + 0.12, height: 1.1, pitch: p.pitch, h: p.h,
+        len: len + 0.1, wid: lat === 0 ? 0.6 : 0.4, mass: 1e9, static: true, kind: 'rail', edge: e.id });
+    }
+    // Keep the original floating-point height (do not reverse the +0.12).
+    result.surfaceY = p.y;
+  }
+  if (segments.size >= 192) segments.delete(segments.keys().next().value);
+  segments.set(s, result);
+  return result;
+}
 /** Local analytic rail segments: independent of streamed renderer/chunk lifetime. */
 export function roadBarriers(city, x, z, radius = 20, y = 0) {
   const result = [], edges = city.edgesNear ? city.edgesNear(x, z, radius + 30) : city.edges;
+  let cache = railCache.get(city);
+  if (!cache) railCache.set(city, cache = new Map());
   for (const e of edges) {
     if (!(e.gradeSep || e.elevated || e.ramp || e.bridge)) continue;
     const a = city.nodes[e.a], along = (x - a.x) * e.dir.x + (z - a.z) * e.dir.z;
     if (along < -radius || along > e.length + radius) continue;
-    const hw = city.edgeHalfWidth(e), sides = e.bridge && !e.gradeSep ? [-hw - 3, hw + 3] : [-hw - 0.45, hw + 0.45];
-    if (!e.oneway && e.median > 0) sides.push(0);
     for (let s = Math.max(0, Math.floor((along - radius) / 6) * 6); s < Math.min(e.length, along + radius); s += 6) {
-      const startGap = city.nodes[e.a].edges.length > 2 ? 16 : 0, endGap = city.nodes[e.b].edges.length > 2 ? 16 : 0;
-      const s0 = Math.max(s, startGap), s1 = Math.min(s + 6, e.length - endGap);
-      if (s1 <= s0) continue;
-      const len = s1 - s0, p = edgeSample(city, e, (s0 + len / 2) / e.length);
-      if (Math.abs(p.y - y) > 4) continue;
-      for (const lat of sides) {
-        const bx = p.x - e.dir.z * lat, bz = p.z + e.dir.x * lat;
-        // 匝道分流/合流渐变段：落在另一幅桥面行车道里的护栏不存在（否则匝道口被护栏封死）
-        if (p.y < 0.9 && e.ramp) continue;   // 匝道落地段已是地面道路，不设防撞墙
-        if (insideOtherDeck(city, e, bx, bz, p.y, RAIL_PAD)) continue;
-        result.push({ x: bx, z: bz,
-          y: p.y + 0.12, height: 1.1, pitch: p.pitch, h: p.h, len: len + 0.1, wid: lat === 0 ? 0.6 : 0.4, mass: 1e9, static: true, kind: 'rail', edge: e.id });
-      }
+      const segment = railSegment(city, e, s, cache);
+      if (Math.abs(segment.surfaceY - y) > 4) continue;
+      for (const rail of segment) result.push({ ...rail });
     }
   }
   if (Math.abs(y) < 2) for (const r of city.roundabouts || []) {

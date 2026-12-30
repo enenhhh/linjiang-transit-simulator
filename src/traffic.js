@@ -610,6 +610,42 @@ const PROJECTION_LIMIT = 8 * 1024 * 1024;
 const roadKey = (from, to) => from.edge+':'+from.dirSign+':'+from.s.toFixed(2)+'>'+to.edge+':'+to.dirSign+':'+to.s.toFixed(2);
 
 // ---------------------------------------------------------------------------
+// Dispatch history can contain thousands of trips after a long drive.
+// Preserve Map insertion order and EXACT original expiration predicate.
+// oldest is a conservative lower bound; replacing/deleting the oldest
+// may trigger one unnecessary sweep, never a delayed deletion.
+export class OpsHistory extends Map {
+  constructor(stamp = v => v) {
+    super();
+    this.stamp = stamp;
+    this.oldest = Infinity;
+  }
+  set(key, value) {
+    const t = this.stamp(value);
+    if (t < this.oldest) this.oldest = t;
+    return super.set(key, value);
+  }
+  clear() {
+    this.oldest = Infinity;
+    super.clear();
+  }
+  prune(now, age) {
+    if (!(now - this.oldest > age)) return;
+    let oldest = Infinity;
+    for (const [key, value] of this) {
+      const t = this.stamp(value);
+      if (now - t > age) this.delete(key);
+      else if (t < oldest) oldest = t;
+    }
+    this.oldest = oldest;
+  }
+}
+function pruneOpsHistory(history, now, age, stamp) {
+  if (!history) return;
+  if (history instanceof OpsHistory) return history.prune(now, age);
+  for (const [key, value] of history) if (now - stamp(value) > age) history.delete(key);
+}
+const historyTime = value => value.t, historySeen = value => value.seen, historyValue = value => value;
 // 社会车辆 / 非机动车 共用的 lane-follow agent
 class Agent {
   constructor(id) { this.id = id; }
@@ -666,7 +702,7 @@ export class Traffic {
     if (Array.isArray(yards)&&yards.length) {
       this._ops=new BusDepotOperations(city,yards,factory,Math.max(1,Math.min(4, settings.timeScale||4)));
       this._opsRoadCache=new Map(); this._opsSnapshots=new Map();
-      this._opsLive=new Map(); this._opsFinished=new Map(); this._opsContinuity=new Map(); this._yardLocks=new Map();
+      this._opsLive=new Map(); this._opsFinished=new OpsHistory(); this._opsContinuity=new OpsHistory(historyTime); this._yardLocks=new Map();
     }
     // 新开游戏可换司机；无渲染的同种子回放完全确定，也可在设置里注入固定 driverSeed。
     const seed = settings.driverSeed ?? (scene ? Math.floor(Math.random() * 4294967296) : Math.floor(this._busClock * 1e6));
@@ -4149,7 +4185,7 @@ export class Traffic {
     // Do not silently swap drivers/vehicles when the previous duty is late.
     // If both cycles were observed, the delayed one must begin in the yard;
     // it cannot materialize at the first stop at its old projected time.
-    this._opsLate ||= new Map();
+    this._opsLate ||= new OpsHistory(historySeen);
     if (busy) {
       if (busy.opsTrip?.key!==trip.key && busy.opsTrip?.next?.key!==trip.key && !trip.hasPrior &&
           !this._opsLate.has(trip.key)) this._opsLate.set(trip.key,{seen:t});
@@ -4279,7 +4315,7 @@ export class Traffic {
       if (b._opsDone) {
         if (b.fleetId && b._yardParkedBay?.index>=0 &&
             o.bayFor(b.opsTrip)===b._yardParkedBay.index) {
-          this._opsActualParked ||= new Map();
+          this._opsActualParked ||= new OpsHistory(historyTime);
           this._opsActualParked.set(b.fleetId,{t:now,depotId:b.opsTrip.depot.id});
         }
         this._opsFinished.set(b.opsTrip.key,now);
@@ -4378,16 +4414,16 @@ export class Traffic {
       const view=o.depotOccupancy(depot.id,this._opsLive,this._opsFinished,this._opsExtras,this._opsActualParked);
       this._opsSnapshots.set(depot.id,view);
     }
-    for (const [k,s] of this._opsFinished) if (now-s>BUS_DAY*.5) this._opsFinished.delete(k);
+    pruneOpsHistory(this._opsFinished,now,BUS_DAY*.5,historyValue);
     if (o.overrides.size && (!this._opsNearTime || now-this._opsNearTime>90)) {
       const keep=new Set();
       for (const p of o.plans) o.current(p,trip=>keep.add(trip.key),true);
       for (const k of o.overrides.keys()) if (!keep.has(k) && !this.buses.some(b=>b.opsTrip?.key===k)) o.releaseOverride(k);
       this._opsNearTime=now;
     }
-    for (const [k,s] of this._opsContinuity) if (now-s.t>BUS_DAY*.5) this._opsContinuity.delete(k);
-    if (this._opsLate) for (const [k,v] of this._opsLate) if (now-v.seen>BUS_DAY*.5) this._opsLate.delete(k);
-    if (this._opsActualParked) for (const [id,v] of this._opsActualParked) if (now-v.t>BUS_DAY) this._opsActualParked.delete(id);
+    pruneOpsHistory(this._opsContinuity,now,BUS_DAY*.5,historyTime);
+    pruneOpsHistory(this._opsLate,now,BUS_DAY*.5,historySeen);
+    pruneOpsHistory(this._opsActualParked,now,BUS_DAY,historyTime);
   }
   /** 供“模拟乘坐”使用的专用公交：按司机效率调整加减速、目标车速和转弯速度 */
   addRideBus(lineId, efficiency = 'auto', busType = null, rev = false, styleOverrides = null) {

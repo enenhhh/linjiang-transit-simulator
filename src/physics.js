@@ -328,24 +328,23 @@ export function obbSupport(o, dx, dz) {
 
 // SAT OBB 重叠，返回最小穿透方向（从 b 指向 a）
 export function obbOverlap(a, b) {
-  if (!heightOverlap(a, b)) return null;
-  const axes = [];
-  const pushAxes = (o) => {
-    const s = Math.sin(o.h), c = Math.cos(o.h);
-    axes.push([s, c], [-c, s]);
-  };
-  pushAxes(a); pushAxes(b);
+  // Conservative axis-aligned upper bound for both rotated rectangles. Keep
+  // SAT as the final arbiter, including exact axis order and contact normal.
   const dx = a.x - b.x, dz = a.z - b.z;
+  const reach = (a.len + a.wid + b.len + b.wid) / 2;
+  if (Math.abs(dx) > reach || Math.abs(dz) > reach) return null;
+  if (!heightOverlap(a, b)) return null;
+  const as = Math.sin(a.h), ac = Math.cos(a.h), bs = Math.sin(b.h), bc = Math.cos(b.h);
   let best = Infinity, bx = 0, bz = 0;
-  const proj = (o, ax) => {
-    const s = Math.sin(o.h), c = Math.cos(o.h);
-    return Math.abs(s * ax[0] + c * ax[1]) * o.len / 2 + Math.abs(-c * ax[0] + s * ax[1]) * o.wid / 2;
-  };
-  for (const ax of axes) {
-    const d = dx * ax[0] + dz * ax[1];
-    const ov = proj(a, ax) + proj(b, ax) - Math.abs(d);
+  for (let i = 0; i < 4; ++i) {
+    const x = i === 0 ? as : i === 1 ? -ac : i === 2 ? bs : -bc;
+    const z = i === 0 ? ac : i === 1 ? as : i === 2 ? bc : bs;
+    const d = dx * x + dz * z;
+    const pa = Math.abs(as * x + ac * z) * a.len / 2 + Math.abs(-ac * x + as * z) * a.wid / 2;
+    const pb = Math.abs(bs * x + bc * z) * b.len / 2 + Math.abs(-bc * x + bs * z) * b.wid / 2;
+    const ov = pa + pb - Math.abs(d);
     if (ov <= 0) return null;
-    if (ov < best) { best = ov; const sg = d >= 0 ? 1 : -1; bx = ax[0] * sg; bz = ax[1] * sg; }
+    if (ov < best) { best = ov; const sg = d >= 0 ? 1 : -1; bx = x * sg; bz = z * sg; }
   }
   return { nx: bx, nz: bz, depth: best };
 }

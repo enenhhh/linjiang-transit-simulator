@@ -217,6 +217,50 @@ function roadMaskOffsets(geo, mask) {
   return offsets;
 }
 
+// Repeated main / rear / shadow views share the same live index buffer.
+// Keep independently prepared prefixes only when the exact winding and
+// road-mask inputs match. Geometry-disposal releases their CPU copies; a
+// process-wide byte cap prevents large itineraries retaining spare buffers.
+const prefixLimit = 12 * 1024 * 1024;
+// An optional synchronous render scope. Moving/external/other modes do
+// not even allocate alternate index storage; preserve their existing path.
+let prefixMemoEnabled = false;
+export function setStaticPrefixMemo(enabled) {
+  const old = prefixMemoEnabled;prefixMemoEnabled=!!enabled;return old;
+}
+const prefixStore = new Map();
+let prefixBytes = 0;
+function dropPrefix(entry) {
+  if (!prefixStore.delete(entry)) return;
+  prefixBytes -= entry.indices.byteLength + entry.selected.byteLength;
+  entry.indices = entry.selected = null;
+}
+function rememberPrefix(entry, indices, selected, n, filter, maskVersion, eye) {
+  const bytes = n * indices.BYTES_PER_ELEMENT + selected.byteLength;
+  if (n < 480 || bytes > prefixLimit / 4) return;
+  // Moving eyes normally cannot reuse a filtered prefix. Only copy it once
+  // the exact same eye comes back; stationary queues still warm rapidly.
+  if (filter && (!entry.probed || !entry.probeEye.equals(eye))) {
+    entry.probeEye.copy(eye);entry.probed=true;return;
+  }
+  const needNew = !entry.indices || entry.indices.length < n || entry.selected.length < selected.length;
+  if (needNew) {
+    dropPrefix(entry);
+    while (prefixBytes + bytes > prefixLimit) dropPrefix(prefixStore.keys().next().value);
+    entry.indices = new indices.constructor(n);entry.selected = new Uint32Array(selected.length);
+    prefixBytes += bytes;
+  } else prefixStore.delete(entry);
+  entry.indices.set(indices.subarray(0,n));entry.selected.set(selected);entry.n=n;entry.count=selected.length;
+  entry.filter = filter; entry.maskVersion = maskVersion;
+  if (filter) entry.eye.copy(eye);
+  prefixStore.set(entry, true);
+}
+function equalOrdinals(a, count, b) {
+  if (count !== b.length) return false;
+  for (let i=0; i<count; i++) if(a[i] !== b[i]) return false;
+  return true;
+}
+
 const cameraPoint = new THREE.Vector3(), local = new THREE.Matrix4();
 // 仅用于 GeoBuilder 生成的静态、独占、非索引 Mesh。单次提交，变化时只上传可见索引。
 // Three r170 在 onBeforeRender / onBeforeShadow 后绑定并更新 index buffer。
@@ -245,6 +289,11 @@ export function* cullStaticMeshSteps(mesh,size=220,fine=false,staged=true,farMas
   let filtered = false;
   const lastView=new THREE.Matrix4();
   let cached=false;
+  // 3 slots cover the shadow camera, forward eye and rear mirror. Only
+  // material-filter / exact local eye / selected span order / mask version
+  // equal to the original full reconstruction may hit. Regular camera
+  // movement retains the original <=3 m cached-eye policy below.
+  let prefixes = null;
   geo.setIndex(new THREE.BufferAttribute(indices, 1).setUsage(THREE.DynamicDrawUsage));
   geo.setDrawRange(0, 0);
   const select = (camera, screen) => {
@@ -271,6 +320,19 @@ export function* cullStaticMeshSteps(mesh,size=220,fine=false,staged=true,farMas
     previous.set(selected);previousN=selected.length;
     filtered = filter;
     if (filter) eye.copy(cameraPoint);
+    if (prefixMemoEnabled && !prefixes) {
+      prefixes=Array.from({length:3},()=>({eye:new THREE.Vector3(), probeEye:new THREE.Vector3(), indices:null,selected:null}));
+      geo.addEventListener('dispose',()=>{for(const entry of prefixes)dropPrefix(entry);});
+    }
+    const hit=prefixMemoEnabled && prefixes.find(entry=>entry.indices && entry.filter===filter && entry.maskVersion===maskVersion &&
+      (!filter || entry.eye.equals(eye)) && equalOrdinals(entry.selected,entry.count,selected));
+    if(hit){
+      // Keep the single GPU resource, upload only the live prefix. This
+      // avoids stale VAOs / un-disposed alternate WebGL index buffers.
+      prefixStore.delete(hit);prefixStore.set(hit,true);
+      indices.set(hit.indices.subarray(0,hit.n));geo.setDrawRange(0,hit.n);
+      uploadPrefix(geo.index,hit.n);return;
+    }
     let n = 0;
     for (let j = 0; j < selected.length; j++) {
       const i=selected[j]*8;
@@ -290,6 +352,12 @@ export function* cullStaticMeshSteps(mesh,size=220,fine=false,staged=true,farMas
     }
     geo.setDrawRange(0, n);
     uploadPrefix(geo.index, n);
+    // Avoid copying huge prefixes (or copying every frame as a vehicle
+    // travels): one slot per pass role, overwrite its previous reconstruction.
+    if (prefixMemoEnabled) {
+      const slot=screen?(camera.far<=150?2:1):0;
+      rememberPrefix(prefixes[slot],indices,selected,n,filter,maskVersion,eye);
+    }
   };
   mesh.onBeforeRender = (renderer, scene, camera) => select(camera, true);
   mesh.onBeforeShadow = (renderer, object, camera, shadowCamera) => select(shadowCamera, false);

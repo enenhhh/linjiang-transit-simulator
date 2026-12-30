@@ -1,6 +1,6 @@
 // 实车 ATO。排图/初始布车仍以 signal.js 的定员基准车为准；同一张时刻表上
 // 的实车持有各自的操纵参数，既不为每列车重排时刻表，也不改变 ATP 和联锁。
-import { CBTC, curveV } from './signal.js';
+import { CBTC, curveV, upcomingTargetIndex } from './signal.js';
 
 const KMH=1/3.6;
 const clamp01=x=>Math.max(0,Math.min(1,x));
@@ -68,15 +68,15 @@ export class ServiceATO {
     // 否则刚出站就会在 35 km/h 渡线前继续牵引，逼到 ATP 常用制动介入。
     const td=CBTC.tDelay+CBTC.tWarn+.35;
     const guardB=Math.min(P.guardBrake,Math.max(.54,CBTC.aGuaranteed+9.81*Math.min(0,grade)-.06));
-    for(const T of prof.targets) {
+    for(let i=upcomingTargetIndex(prof.targets,d);i<prof.targets.length;i++) {
+      const T=prof.targets[i];
       const D=T.d-d;
       if(D<=0)continue;
       if(D>1700)break;
       const vt=Math.max(0,T.v-margin);
-      const vr=curveV(D,vt,guardB,td);
-      if(vr<target) {
-        target=vr;kind='limit';
-        feed=vr>vt+.001?guardB*v/(vr+guardB*td):0;
+      if(vt<target){
+        const vr=curveV(D,vt,guardB,td);
+        if(vr<target){target=vr;kind='limit';feed=vr>vt+.001?guardB*v/(vr+guardB*td):0;}
       }
       if(releaseSpeed>vt&&D<(releaseSpeed*releaseSpeed-vt*vt)/(2*guardB)+releaseSpeed*(td+lead*.65))earlyCoast=true;
     }

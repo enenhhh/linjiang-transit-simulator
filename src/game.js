@@ -9,6 +9,7 @@ import { bumperGap } from './player_artic.js';
 import { FrameBuildBudget } from './frame_build_budget.js';
 import { playerBusWrap } from './bus_liveries.js';
 import { World, renderWorld } from './world.js';
+import { setStaticPrefixMemo } from './visible_geometry.js';
 import { SignalSystem } from './signals.js';
 import { BUS_TYPES, createBusMesh, MIRROR_LAYER, busTypeForLine, setBlobShadows } from './vehicles.js';
 import { scaleStep, startQuality, applyGfx, autoQualityStep, resizeScene } from './gfx.js';
@@ -677,15 +678,21 @@ export class Game {
     // 等地铁与相机更新完再画镜面，两次渲染间没有物体运动。仅当场景层一致
     // （不投影的镜面层除外）时，主镜头可直接复用本帧刚算出的太阳阴影。
     this.world?.updateMobileShadows?.(dt);
-    const mirrored = active && !this._inspectCamera && this.updateMirror(dt);
-    const r = this.renderer, scene = this.scene;
-    if(this._inspectCamera){renderWorld(this,this._inspectCamera());return;}
-    if (!mirrored) { renderWorld(this, this.camera); return; }
-    const oldMatrices = scene.matrixWorldAutoUpdate, oldShadows = r.shadowMap.autoUpdate;
-    scene.matrixWorldAutoUpdate = false;
-    if ((this.camera.layers.mask & ~(1 << MIRROR_LAYER)) === this.mirrorCam.layers.mask) r.shadowMap.autoUpdate = false;
-    try { renderWorld(this, this.camera); }
-    finally { scene.matrixWorldAutoUpdate = oldMatrices; r.shadowMap.autoUpdate = oldShadows; }
+    // A stationary driver alternates the same main, rear and shadow views.
+    // Never retain / compute alternate prefixes during moving or exterior
+    // views, and never leak the opt-in across a render error or mode switch.
+    const prefixScope = setStaticPrefixMemo(!this._inspectCamera && !!this.rig.inside && !!this.mesh.userData.mirror && Math.abs(this.phys.speed) <= .05);
+    try {
+      const mirrored = active && !this._inspectCamera && this.updateMirror(dt);
+      const r = this.renderer, scene = this.scene;
+      if(this._inspectCamera){renderWorld(this,this._inspectCamera());return;}
+      if (!mirrored) { renderWorld(this, this.camera); return; }
+      const oldMatrices = scene.matrixWorldAutoUpdate, oldShadows = r.shadowMap.autoUpdate;
+      scene.matrixWorldAutoUpdate = false;
+      if ((this.camera.layers.mask & ~(1 << MIRROR_LAYER)) === this.mirrorCam.layers.mask) r.shadowMap.autoUpdate = false;
+      try { renderWorld(this, this.camera); }
+      finally { scene.matrixWorldAutoUpdate = oldMatrices; r.shadowMap.autoUpdate = oldShadows; }
+    } finally { setStaticPrefixMemo(prefixScope); }
   }
   autoQuality(dt) { autoQualityStep(this, this.fps, dt, (t) => this.ui.toast(t, 'info', 1500)); }
 

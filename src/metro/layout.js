@@ -110,9 +110,12 @@ export class TrackPath {
   }
   // Dynamics need only the original interpolated curvature and altitude at
   // the train centre. Avoid synthesising yaw, cant and pitch for these probes.
-  dynamicsAt(d,out) {
+  dynamicsAt(d,out,referenceGrade=false) {
     const i=this._i(d), j=i+1, u=(d-this.d[i])/(this.d[j]-this.d[i]||1);
     out.curvature=lerp(this.k[i],this.k[j],u);out.y=lerp(this.y[i],this.y[j],u);
+    // The offline reference ATO also needs the exact local gradient; live
+    // dynamics still use the train-length averaged grade. No full yaw/pitch/pose.
+    if(referenceGrade)out.grade=(this.y[j]-this.y[i])/(Math.hypot(this.x[j]-this.x[i],this.z[j]-this.z[i])||1);
     return out;
   }
   // 车体坡度、轨道占用等只需要一个标量。和 pointAt 完全相同的端点外推，
@@ -764,7 +767,31 @@ const SHAFT_PAD = 2.4 + 0.35;
 // 斜井在站厅层（标高 −8 ~ −4.5）的占位：a < −4.4 处扶梯/楼梯底板已低于通道顶板
 function shaftOBB(e, botA) { const a0 = botA - 0.2, a1 = -4.4, c = (a0 + a1) / 2; return { cx: e.x + Math.sin(e.h) * c, cz: e.z + Math.cos(e.h) * c, h: e.h, hl: (a1 - a0) / 2, hw: 2.4 }; }
 function obbHit(o, x, z, pad) { if (o.box) pad = Math.min(pad, 2.6); const dx = x - o.cx, dz = z - o.cz, s = Math.sin(o.h), c = Math.cos(o.h), u = dx * s + dz * c, v = -dx * c + dz * s; return Math.abs(u) < o.hl + pad && Math.abs(v) < o.hw + pad; }
-function segClear(a, b, obs, pad) { const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.5)); for (let k = 0; k <= n; k++) { const x = a.x + (b.x - a.x) * k / n, z = a.z + (b.z - a.z) * k / n; for (const o of obs) if (obbHit(o, x, z, pad)) return false; } return true; }
+function segClear(a, b, obs, pad) {
+  // Same half-metre samples and strict OBB test. Precompute each obstacle's
+  // rotation/clearance and exclude only disjoint axis-aligned envelopes.
+  // The small roundoff margin keeps borderline samples in the exact test.
+  const dx = b.x - a.x, dz = b.z - a.z;
+  const minX = Math.min(a.x,b.x), maxX = Math.max(a.x,b.x), minZ = Math.min(a.z,b.z), maxZ = Math.max(a.z,b.z);
+  const near = [];
+  for (const o of obs) {
+    const p = o.box ? Math.min(pad,2.6) : pad, hl = o.hl+p, hw = o.hw+p;
+    const s = Math.sin(o.h), c = Math.cos(o.h);
+    const rx = Math.abs(s)*hl+Math.abs(c)*hw+1e-7, rz = Math.abs(c)*hl+Math.abs(s)*hw+1e-7;
+    if (o.cx+rx < minX || o.cx-rx > maxX || o.cz+rz < minZ || o.cz-rz > maxZ) continue;
+    near.push({cx:o.cx,cz:o.cz,s,c,hl,hw});
+  }
+  if (!near.length) return true;
+  const n = Math.max(1, Math.ceil(Math.hypot(dx,dz)/0.5));
+  for (let k=0;k<=n;k++) {
+    const x=a.x+dx*k/n,z=a.z+dz*k/n;
+    for (const o of near) {
+      const dx=x-o.cx,dz=z-o.cz;
+      if (Math.abs(dx*o.s+dz*o.c)<o.hl && Math.abs(-dx*o.c+dz*o.s)<o.hw) return false;
+    }
+  }
+  return true;
+}
 function avoidShafts(LA, S, e, botA, wpts, yC, P) {
   const others = [];
   for (const T of LA.M.stations) { if (Math.abs(T.x - S.x) > 500 || Math.abs(T.z - S.z) > 500) continue; for (const q of T.entrances) if (!q.stair && q !== e) others.push(shaftOBB(q, botA)); }
@@ -807,16 +834,40 @@ function avoidShafts(LA, S, e, botA, wpts, yC, P) {
   const si = free(idx(s0)), ti = free(idx(tOut));
   if (si < 0 || ti < 0) return wpts;
   const g = new Float64Array(N).fill(Infinity), prev = new Int32Array(N).fill(-1), done = new Uint8Array(N);
-  const H = (k) => Math.hypot((k % nx) - (ti % nx), Math.floor(k / nx) - Math.floor(ti / nx));
-  const heap = [[H(si), si]]; g[si] = 0;
-  const push = (it) => { heap.push(it); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
-  const pop = () => { const top = heap[0], l2 = heap.pop(); if (heap.length) { heap[0] = l2; let i = 0; for (;;) { const a = 2 * i + 1, b = a + 1; let m = i; if (a < heap.length && heap[a][0] < heap[m][0]) m = a; if (b < heap.length && heap[b][0] < heap[m][0]) m = b; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  const tiX=ti%nx, tiZ=Math.floor(ti/nx);
+  const H = k => Math.hypot(k%nx-tiX,Math.floor(k/nx)-tiZ);
+  // Parallel numeric heaps avoid allocating a [cost,key] tuple and temporary
+  // swap arrays for every relaxation; preserve the original tie ordering.
+  const costs=[H(si)], keys=[si]; g[si]=0;
+  const push=(cost,key)=>{
+    let i=costs.length;costs.push(cost);keys.push(key);
+    while(i>0){const p=(i-1)>>1;if(costs[p]<=cost)break;
+      costs[i]=costs[p];keys[i]=keys[p];i=p;
+    }
+    costs[i]=cost;keys[i]=key;
+  };
+  const pop=()=>{
+    const top=keys[0],cost=costs.pop(),key=keys.pop();
+    if(costs.length){let i=0;
+      for(;;){const a=2*i+1,b=a+1;let m=i,best=cost;
+        if(a<costs.length&&costs[a]<best){m=a;best=costs[a];}
+        if(b<costs.length&&costs[b]<best)m=b;
+        if(m===i)break;
+        costs[i]=costs[m];keys[i]=keys[m];i=m;
+      }
+      costs[i]=cost;keys[i]=key;
+    }
+    return top;
+  };
   const D8 = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
   let found = false;
-  while (heap.length) {
-    const [, k] = pop(); if (done[k]) continue; done[k] = 1; if (k === ti) { found = true; break; }
-    const i = k % nx, j = Math.floor(k / nx);
-    for (const [di, dj, w] of D8) { const ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= nx || jj >= nz) continue; const q = jj * nx + ii; if (blocked[q] || done[q]) continue; const ng = g[k] + w; if (ng < g[q]) { g[q] = ng; prev[q] = k; push([ng + H(q), q]); } }
+  while(costs.length){
+    const k=pop();if(done[k])continue;done[k]=1;if(k===ti){found=true;break;}
+    const i=k%nx,j=Math.floor(k/nx),gk=g[k];
+    for(let d=0;d<8;d++){const off=D8[d],ii=i+off[0],jj=j+off[1];if(ii<0||jj<0||ii>=nx||jj>=nz)continue;
+      const q=jj*nx+ii;if(blocked[q]||done[q])continue;
+      const ng=gk+off[2];if(ng<g[q]){g[q]=ng;prev[q]=k;push(ng+H(q),q);}
+    }
   }
   if (!found) return wpts;
   const cells = []; for (let k = ti; k !== -1; k = prev[k]) cells.push({ x: x0 + ((k % nx) + 0.5) * C, y: yC, z: z0 + (Math.floor(k / nx) + 0.5) * C });

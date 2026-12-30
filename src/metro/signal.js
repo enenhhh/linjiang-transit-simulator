@@ -4,6 +4,13 @@ import { CONSIST } from './train.js';
 import { XO } from './layout.js';
 
 const KMH = 1 / 3.6;
+const orderedTargets=new WeakSet();
+export function upcomingTargetIndex(targets,d) {
+  if(!orderedTargets.has(targets)||!Number.isFinite(d)||targets.length<16)return 0;
+  let lo=0,hi=targets.length;
+  while(lo<hi){const m=(lo+hi)>>>1;if(targets[m].d<=d)lo=m+1;else hi=m;}
+  return lo;
+}
 const floor5 = (v) => Math.floor(v * 3.6 / 5) * 5 * KMH;
 export const CBTC = {
   protection: 40,          // 移动闭塞安全防护距离（前车车尾 → MA 终点）
@@ -52,6 +59,7 @@ export function speedProfile(path, LL, opt = {}) {
   // 限速下降点：限速前沿在车头前（vp 下降处）
   const targets = [];
   for (let i = 1; i < n; i++) if (vp[i] < vh[i - 1] - 0.01 && vp[i] < vp[i - 1] - 0.01) targets.push({ d: i * step, v: vp[i] });
+  orderedTargets.add(targets);
   return (path._profile = { step, v: vh, raw: vp, targets });
 }
 export const limitAt = (prof, d) => prof.v[Math.max(0, Math.min(prof.v.length - 1, Math.floor(d / prof.step)))];
@@ -93,12 +101,15 @@ export function atpSupervise(st) {
   if (mode === 'RM') { vCeil = Math.min(vCeil, CBTC.rmSpeed); vPerm = vCeil; vEBI = vCeil + 3 * KMH; vTarget = vCeil; }
   const consider = (D, vt, k, dEB = CBTC.dEBIceil) => {
     if (D > 4000) return;
-    const pe = curveV(D - v * CBTC.tWarn, vt, aE, CBTC.tDelay), eb = curveV(D, vt + dEB, aE, CBTC.tDelay);
-    if (pe < vPerm - 1e-6) { vPerm = pe; vTarget = vt; dTarget = D; kind = k; }
-    if (eb < vEBI) vEBI = eb;
+    // curveV never lies below its target speed. A target already above
+    // the current envelope cannot change either exact minimum.
+    if(vt<vPerm-1e-6){const pe=curveV(D-v*CBTC.tWarn,vt,aE,CBTC.tDelay);
+      if(pe<vPerm-1e-6){vPerm=pe;vTarget=vt;dTarget=D;kind=k;}}
+    const ebTarget=vt+dEB;
+    if(ebTarget<vEBI){const eb=curveV(D,ebTarget,aE,CBTC.tDelay);if(eb<vEBI)vEBI=eb;}
   };
   if (mode !== 'EUM') {
-    for (const T of prof.targets) { if (T.d <= d) continue; if (T.d - d > 4000) break; consider(T.d - d, Math.min(T.v, mode === 'RM' ? CBTC.rmSpeed : T.v), 'limit'); if (!preview && T.v < vCeil0 - 0.1 && T.d - d < 1500) preview = { d: T.d - d, v: T.v }; }
+    for (let i=upcomingTargetIndex(prof.targets,d);i<prof.targets.length;i++) { const T=prof.targets[i];if (T.d <= d) continue; if (T.d - d > 4000) break; consider(T.d - d, Math.min(T.v, mode === 'RM' ? CBTC.rmSpeed : T.v), 'limit'); if (!preview && T.v < vCeil0 - 0.1 && T.d - d < 1500) preview = { d: T.d - d, v: T.v }; }
     if (st.ma != null) consider(st.ma - d, 0, 'ma', 0);
   } else { vPerm = vEBI = 120 * KMH; }
   // 无防护目标时，目标距离显示到下一停站点（CM 推荐）
@@ -130,7 +141,7 @@ export class ATO {
     const aB = P.aBrake;
     let binding = 'cruise';
     if (atp.vPerm - 3 * KMH < vRef) { vRef = Math.max(0, atp.vPerm - 3 * KMH); binding = 'atp'; }
-    for (const T of st.prof.targets) { if (T.d <= d) continue; if (T.d - d > 3000) break; const vr = Math.sqrt(Math.max(0, (T.v - P.cruiseMargin) ** 2 + 2 * aB * (T.d - d - 5))); if (vr < vRef) { vRef = vr; binding = 'limit'; } }
+    for (let i=upcomingTargetIndex(st.prof.targets,d);i<st.prof.targets.length;i++) { const T=st.prof.targets[i];if (T.d <= d) continue; if (T.d - d > 3000) break; const vr = Math.sqrt(Math.max(0, (T.v - P.cruiseMargin) ** 2 + 2 * aB * (T.d - d - 5))); if (vr < vRef) { vRef = vr; binding = 'limit'; } }
     let stopping = false, Dstop = Infinity;
     const stopT = (D) => Math.sqrt(Math.max(0, 2 * aB * Math.max(0, D)));
     if (st.stopD != null) { Dstop = st.stopD - d; const vr = stopT(Dstop); if (vr <= vRef + 0.01 || Dstop < P.stopZone) { vRef = Math.min(vRef, vr); binding = 'stop'; stopping = true; } }

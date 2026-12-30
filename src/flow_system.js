@@ -13,16 +13,21 @@ const sum=(m,k,d)=>{const n=(m.get(k)||0)+d;if(n)m.set(k,n);else m.delete(k);};
 const lower=(a,v)=>{let l=0,h=a.length;while(l<h){const m=(l+h)>>>1;if(a[m]<v)l=m+1;else h=m;}return l;};
 const secDay=t=>Math.floor(t/DAY), hour=t=>Math.floor((t%DAY+DAY)%DAY/3600);
 class Heap {
- constructor(){this.a=[];this.next=0;}
- push(t,tag,d){if(!Number.isFinite(t))return;const e={t,tag,d,n:this.next++},a=this.a;let i=a.length;a.push(e);while(i){const j=(i-1)>>1;if(!this.less(e,a[j]))break;a[i]=a[j];i=j;}a[i]=e;}
+ constructor(){this.a=[];this.next=0;this.dead=0;}
+ push(t,tag,d){if(!Number.isFinite(t))return;const e={t,tag,d,n:this.next++,queued:true},a=this.a;let i=a.length;a.push(e);while(i){const j=(i-1)>>1;if(!this.less(e,a[j]))break;a[i]=a[j];i=j;}a[i]=e;return e;}
+ // Expiry of a passenger group that has already boarded can never act again.
+ // Drop its payload immediately, and compact dead records amortized, preserving
+ // the exact (time,serial) event ordering. Taxi/tram clock retiming may sort a.
+ cancel(e){if(!e?.queued||e.d===null)return;e.d=null;this.dead++;if(this.dead>=256&&this.dead*2>=this.a.length)this.compact();}
+ compact(){const a=this.a;let n=0;for(const e of a){if(e.tag==='expire'&&e.d===null)e.queued=false;else a[n++]=e;}a.length=n;this.dead=0;for(let i=(n>>1)-1;i>=0;i--){const e=a[i];let k=i;while(2*k+1<n){let j=2*k+1;if(j+1<n&&this.less(a[j+1],a[j]))j++;if(!this.less(a[j],e))break;a[k]=a[j];k=j;}a[k]=e;}}
  less(a,b){return a.t<b.t || (a.t===b.t&&a.n<b.n);}
- pop(){const a=this.a,x=a[0],v=a.pop();if(a.length){let i=0;while(2*i+1<a.length){let j=i*2+1;if(j+1<a.length&&this.less(a[j+1],a[j]))j++;if(!this.less(a[j],v))break;a[i]=a[j];i=j;}a[i]=v;}return x;}
+ pop(){const a=this.a,x=a[0],v=a.pop();if(a.length){let i=0;while(2*i+1<a.length){let j=i*2+1;if(j+1<a.length&&this.less(a[j+1],a[j]))j++;if(!this.less(a[j],v))break;a[i]=a[j];i=j;}a[i]=v;}if(x){x.queued=false;if(x.tag==='expire'&&x.d===null)this.dead--;}return x;}
 }
 const emptyDay=()=>({boardings:0,waitSum:0,denied:0,deniedEvents:0,alighted:0,tripStarts:0,board:new Map(),stops:new Map(),dirs:new Map(),hours:new Array(24).fill(0),transfers:new Map(),completedTransfers:new Map(),ops:new Map()});
 const emptyLive=()=>({generated:0,planning:0,walking:0,waiting:0,bus:0,metro:0,tram:0,completed:0,abandoned:0,reroutes:0,visits:0,extraDwellSec:0,physicalStops:0,physicalDwellSec:0});
 const normStop=(s,mode='bus')=>s==null?null:typeof s==='string'&&s.includes(':')?s:mode+':'+s;
 export class CityFlow {
- constructor(city,opts={}){this.city=city;this.opts=opts;this.net=opts.net||null;this.demand=opts.demand||null;this.ready=false;this.physicalMetro=false;this.physicalTram=false;this.now=null;this.target=null;this.q=new Map();this.queueCounts=new Map();this.byStop=new Map();this.runs=new Map();this.heap=new Heap();this.live=emptyLive();this.daily=emptyDay();this.day=null;this.pending=new Map();this.fallback=[];this.walkingId=0;this.serial=0;this.batch=[];this.clockHint=null;this.workSeq=0;this.statsCache=null;this.aggregateLine=new Map();this.lastVisits=new Map();this.abandonReasons={access:0,noRoute:0,replanNoRoute:0,patience:0,withdrawal:0};this.planPerf={batches:0,routes:0,workerErrors:0,fallback:0,lateRoutes:0};}
+ constructor(city,opts={}){this.city=city;this.opts=opts;this.net=opts.net||null;this.demand=opts.demand||null;this.ready=false;this.physicalMetro=false;this.physicalTram=false;this.now=null;this.target=null;this.q=new Map();this.queueCounts=new Map();this.byStop=new Map();this.runs=new Map();this.heap=new Heap();this._expiry=new WeakMap();this.live=emptyLive();this.daily=emptyDay();this.day=null;this.pending=new Map();this.fallback=[];this.walkingId=0;this.serial=0;this.batch=[];this.clockHint=null;this.workSeq=0;this.statsCache=null;this.aggregateLine=new Map();this.lastVisits=new Map();this.abandonReasons={access:0,noRoute:0,replanNoRoute:0,patience:0,withdrawal:0};this.planPerf={batches:0,routes:0,workerErrors:0,fallback:0,lateRoutes:0};}
  // Precompile the 100k existing lots after the menu appears; coalesce overlapping
  // requests and yield between batches rather than stall a driving frame.
  prepare(){if(this.ready)return Promise.resolve(this);if(this.preparing)return this.preparing;
@@ -77,7 +82,7 @@ export class CityFlow {
  _loseWorker(){this.worker?.terminate();this.worker=null;this.planPerf.workerErrors++;for(const [id] of this.pending)this.fallback.push(id);}
  _lineKey(s){return s.mode+':'+s.line;}
  _queueKey(stop,svc){return stop+'!'+svc;}
- _schedule(t,tag,d){this.heap.push(t,tag,d);}
+ _schedule(t,tag,d){return this.heap.push(t,tag,d);}
  _start(t){this._init();this.sampledSince=t;this.now=t;this.target=t;this.day=secDay(t);this.nextDemand=t;this.hire?.start(t);
    for(const s of this.net.services){if(s.mode==='tram'&&this.physicalTram)continue;if(!s.departures?.length||!s.stops?.length)continue;
     const dur=s.arrivals?.at(-1)||0;for(let day=secDay(t)-1;day<=secDay(t);day++){const base=day*DAY,ds=s.departures;
@@ -125,7 +130,7 @@ export class CityFlow {
     case 'physical-tram':this._physicalTramEvent(e.d);break;
     case 'walk':this._arriveWalk(e.d);break;
     case 'egress':this.live.walking-=e.d.n;this.live.completed+=e.d.n;e.d.state='done';break;
-    case 'expire':if(e.d.g.state==='wait'&&e.d.g.n>0&&e.d.g.token===e.d.token)this._expire(e.d.g);break;
+    case 'expire':if(e.d&&e.d.g.state==='wait'&&e.d.g.n>0&&e.d.g.token===e.d.token)this._expire(e.d.g);break;
    }
   }
  }
@@ -162,9 +167,9 @@ export class CityFlow {
   this._schedule(Math.max(this.now,g.born)+Math.max(0,(leg.walkSec||0)+(g.access||0)/1.3-(g.initialWalk||0)),'walk',g);g.initialWalk=0;g.access=0;}
  _arriveWalk(g){this.live.walking-=g.n;const l=g.legs[g.leg];g.state='wait';g.since=this.now;g.token++;g.key=this._queueKey(l.from,l.service);
   let q=this.q.get(g.key);if(!q)this.q.set(g.key,q=new Set());q.add(g);sum(this.queueCounts,g.key,g.n);sum(this.byStop,l.from,g.n);this.live.waiting+=g.n;
-  this._schedule(this.now+(g.profile.maxWaitSec||1800),'expire',{g,token:g.token});}
+  this._expiry.set(g,this._schedule(this.now+(g.profile.maxWaitSec||1800),'expire',{g,token:g.token}));}
  _dequeue(g,n){sum(this.queueCounts,g.key,-n);sum(this.byStop,g.at,-n);this.live.waiting-=n;
-  if(n===g.n){const q=this.q.get(g.key);q?.delete(g);if(q&&!q.size)this.q.delete(g.key);g.token++;}}
+  if(n===g.n){const q=this.q.get(g.key);q?.delete(g);if(q&&!q.size)this.q.delete(g.key);this.heap.cancel(this._expiry.get(g));this._expiry.delete(g);g.token++;}}
  _expire(g){this._dequeue(g,g.n);if(g.at===g.to){g.state='done';this.live.completed+=g.n;return;}
   if(g.attempt++<1){this.live.reroutes+=g.n;this._request(g,g.legs[g.leg].service);this._flush();}else{this.abandonReasons.patience+=g.n;g.state='abandon';this.live.abandoned+=g.n;}}
  waiting(stop,svc){const k=normStop(stop);return !svc?(this.byStop.get(k)||0):(this.queueCounts.get(this._queueKey(k,svc))||0);}

@@ -7,7 +7,7 @@ import { OUTSIDE_TRANSFER_PENALTY } from './paid_transfer.js';
 import { inService, METRO_SERVICE } from './service.js';
 import { getMetroLayout, PLAT } from './layout.js';
 import { CONSIST, TrainDynamics, TrainDoors, trainSpec, metroCarPax } from './train.js';
-import { speedProfile, atpSupervise, ATO, Interlocking, CBTC, limitAt } from './signal.js';
+import { speedProfile, atpSupervise, ATO, Interlocking, CBTC, limitAt, ATO_PARAM } from './signal.js';
 import { ServiceATO, metroStyle, metroEfficiency } from './service_ato.js';
 import { startMetroDepartureNotice, updateMetroPassengerInfo } from './passenger_info.js';
 import { headwayAt, effectiveHeadways, METRO_MAX_TRAINS } from './headway.js';
@@ -22,6 +22,11 @@ const MIN_TURN = 100;          // 终点站最短折返时间（清客 + 换端�
 const DWELL = { min: 14, max: 28, base: 10, flow: 24 * 1.0 };   // 站停时间：基础 + 上下客（24 门 × 1 人/s/门）
 
 let _tid = 1;
+// Track geometry/profile and the offline, half-loaded reference run are
+// deterministic for the immutable layout. Store one result per path, weakly
+// owned by that path; every operating session receives its own arrays.
+const referenceRuns=new WeakMap();
+const copyRef=r=>({path:r.path,t:r.t.slice(),d:r.d.slice(),stopArr:r.stopArr.slice(),runTime:r.runTime});
 class MetroTrain {
   constructor(ops, ln, opt) {
     this.id = _tid++; this.ops = ops; this.lineId = ln.id; this.ln = ln;
@@ -73,6 +78,7 @@ export class MetroOps {
     this._atoSlots = new Set(); this._nextSlot = 0;
     this._atoSeed = opts.atoSeed ?? (Math.random() * 0x100000000 >>> 0);
     this._atoPreset = opts.atoEfficiency;
+    this._maDistances=new WeakMap();
     this.interlock = new Interlocking(); this.trains = []; this.frame = 0; this.focus = null; this.wet = false;
     this.lines = new Map();
     this.stats = { updateMs: 0, maxUpdateMs: 0, steps: 0 };
@@ -130,17 +136,27 @@ export class MetroOps {
   // ---------------- 参考运行（单列 ATO，无干扰）：运行时分、站间时分，用于时刻表/ETA/路径规划 ----------------
   _simulateRef(ln, dir, express = false) {
     const path = this.layout.tripPath(ln.id, dir, MAIN(dir), MAIN(dir), {express});
+    const prof=speedProfile(path,ln.LL),dt=.25;
+    const cacheable=this._env===MetroOps.prototype._env&&this._grade===MetroOps.prototype._grade;
+    const key=cacheable?JSON.stringify([ln.spec,CBTC,ATO_PARAM,this.wet]):null;
+    const previous=cacheable?referenceRuns.get(path):null;
+    if(previous?.prof===prof&&previous.key===key){
+      // The original reference train consumes one ID although not registered.
+      // Retain that exact numbering, including deterministic far-train update phases.
+      _tid++;
+      return copyRef(previous.result);
+    }
     const t = new MetroTrain(this, ln, { dir, path, d: path.stops[0].d, state: 'run', stopIdx: 1, mode: 'ATO' });
     t.ato = new ATO();  // 基准运行用于排图，不消耗实车档位
     t.dyn.setPax(ln.spec.capAW2 * 0.5);
-    const prof = speedProfile(path, ln.LL), dt = 0.25;
+    const refProbe={};
     const T = [0], D = [t.d], arr = [0];
     let time = 0, dwell = 0;
     for (let it = 0; it < 4 * 3 * 3600 && t.stopIdx < path.stops.length; it++) {
       const st = path.stops[t.stopIdx];
       if (dwell > 0) { dwell -= dt; if (dwell <= 0) t.stopIdx++; }
       else {
-        const mid = path.pointAt(t.d - TL / 2), grade = this._grade(t);
+        const mid = typeof path.dynamicsAt==='function' ? path.dynamicsAt(t.d-TL/2,refProbe,true) : path.pointAt(t.d-TL/2), grade=this._grade(t);
         const atp = atpSupervise({ d: t.d, v: t.v, grade: mid.grade, mode: 'ATO', ma: path.length - 3, doorsLocked: true, nextStop: st, prof });
         const cmd = t.ato.control({ d: t.d, v: t.v, prof, atp, stopD: st.d, maD: null, dyn: t.dyn, grade });
         t.d += t.dyn.step(dt, cmd, this._env(t, grade, mid));
@@ -149,7 +165,9 @@ export class MetroOps {
       time += dt;
       if (it % 4 === 0) { T.push(time); D.push(t.d); }
     }
-    return { path, t: Float64Array.from(T), d: Float64Array.from(D), stopArr: arr, runTime: time };
+    const result={path,t:Float64Array.from(T),d:Float64Array.from(D),stopArr:arr,runTime:time};
+    if(cacheable)referenceRuns.set(path,{prof,key,result:copyRef(result)});
+    return result;
   }
   // 参考时刻：路径距离 d → 参考时间（单调）
   refTime(ln, dir, d, express=false) { const R = (express ? ln.fastRef : ln.ref)[dir]; let lo = 0, hi = R.d.length - 1; if (d <= R.d[0]) return 0; if (d >= R.d[hi]) return R.t[hi]; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (R.d[m] <= d) lo = m; else hi = m; } return R.t[lo] + (R.t[hi] - R.t[lo]) * (d - R.d[lo]) / (R.d[hi] - R.d[lo] || 1); }
@@ -357,7 +375,15 @@ export class MetroOps {
           const lo = Math.min(pc.s0, pc.s1), hi = Math.max(pc.s0, pc.s1);
           if (e.sMax < lo - 0.01 || e.sMin > hi + 0.01) continue;
           const sNear = pc.dirS > 0 ? Math.max(e.sMin, lo) : Math.min(e.sMax, hi);
-          const dObs = P.distOf(e.elem, sNear, pc.d0 - 0.01);
+          // Occupancy records are immutable until the original refresh.
+          // Multiple trains on a shared path ask the same inverse arc lookup.
+          // Cache only the geometric result, never train velocity, authority
+          // or route decisions; the original loop order/tie handling is intact.
+          let byPiece=this._maDistances.get(e);
+          if(!byPiece){byPiece=new Map();this._maDistances.set(e,byPiece);}
+          let rec=byPiece.get(pc);
+          if(!rec||rec.path!==P||rec.s!==sNear){rec={path:P,s:sNear,d:P.distOf(e.elem,sNear,pc.d0-.01)};byPiece.set(pc,rec);}
+          const dObs=rec.d;
           if (dObs == null || dObs < head - 0.5) continue;
           if (dObs - CBTC.protection < ma) {
             ma = dObs - CBTC.protection; why = 'train';
