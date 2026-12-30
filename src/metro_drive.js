@@ -3,7 +3,7 @@ import { trackSound, doorSound } from './metro/sound.js';
 // 结构与 Game / ExploreGame 一致：constructor(opts) 自建 scene/camera/World；frame()（setAnimationLoop）；resize()；applyRenderSettings()；dispose()。
 import * as THREE from 'three';
 import { FrameBuildBudget } from './frame_build_budget.js';
-import { World } from './world.js';
+import { World, renderWorld } from './world.js';
 import { SignalSystem } from './signals.js';
 import { Traffic } from './traffic.js';
 import { Announcer } from './audio.js';
@@ -22,7 +22,7 @@ import { MetroAudio, MetroAnn } from './metro/drive_audio.js';
 import { metroGuide, pendingSight, updateSight } from './metro/destination_pa.js';
 import { drawCabScreens } from './metro/drive_dmi.js';
 
-import { startQuality, applyGfx, autoQualityStep } from './gfx.js';
+import { startQuality, applyGfx, autoQualityStep, resizeScene } from './gfx.js';
 const CAMS = ['cab', 'platform', 'chase', 'free'];
 const CAM_LABEL = { cab: '司机室', platform: '站台', chase: '车外', free: '自由' };
 const TL = CONSIST.length;
@@ -128,12 +128,7 @@ export class MetroDriveGame {
     else if (k === 'voiceAnnounce') this.ann.setVoice(!!v);
     else if (k === 'showFps') this.showFps = !!v;
   }
-  resize() {
-    const el = this.container, w = el.clientWidth || window.innerWidth, h = el.clientHeight || window.innerHeight;
-    this.renderer.setSize(w, h, false);
-    this.renderer.domElement.style.width = '100%'; this.renderer.domElement.style.height = '100%';
-    this.camera.aspect = w / Math.max(1, h); this.camera.updateProjectionMatrix();
-  }
+  resize(pixelRatio) { resizeScene(this, pixelRatio); }
   autoQuality(dt) { autoQualityStep(this, this.fps, dt, (t) => this.hud.toast(t, 'info', 1500)); }
 
   // ================= 输入动作 =================
@@ -396,7 +391,7 @@ export class MetroDriveGame {
       this.view?.finishVisualFrame?.();
     }
     const t1 = performance.now();
-    this.renderer.render(this.scene, this._inspectCamera?.()??this.camera);
+    renderWorld(this, this._inspectCamera?.()??this.camera);
     this.drawCalls = this.renderer.info.render.calls;
     const t2 = performance.now();
     this.perf.update = this.perf.update * 0.95 + (t1 - t0) * 0.05; this.perf.render = this.perf.render * 0.95 + (t2 - t1) * 0.05;

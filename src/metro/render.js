@@ -26,6 +26,17 @@ const TL = CONSIST.length;
 
 // ---------------- 共享材质 ----------------
 let MATS = null;
+// Near glass is shared across trains and reused after leaving a view. Only
+// restore visibility if this view hid it, not if it was already hidden.
+function resetNearGlass(view) {
+  const glass = view.mats.trainGlassNear;
+  glass.opacity = 0.16;
+  if (view._hidNearGlass) {
+    glass.visible = true;
+    view._hidNearGlass = false;
+  }
+  return glass;
+}
 function glyphAtlas() {
   const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d');
   g.fillStyle = '#ffffff'; g.fillRect(0, 192, 64, 64);
@@ -798,7 +809,7 @@ export class MetroView {
     const { tunnelK, trackAxis } = this.mats.det.userData;
     tunnelK.value = 0;
     trackAxis.value.set(0, 0, 0);
-    this.mats.trainGlassNear.opacity = 0.16;
+    const glass = resetNearGlass(this);
     if (!camera.isCamera || cls.k <= 0) return;
     const cp = camera.position;
     for (const v of this.views.values()) for (const car of v.cars) {
@@ -813,7 +824,15 @@ export class MetroView {
       const smooth = THREE.MathUtils.smoothstep;
       // 车窗所在位置接近站台或洞口时逐渐恢复外景，车头、车尾分别过渡。
       tunnelK.value = smooth(d, 65, 110) * smooth(-at.y, 6.5, 10) * smooth(cls.k, .3, .85);
-      this.mats.trainGlassNear.opacity = .16 * (1 - tunnelK.value);
+      glass.opacity = .16 * (1 - tunnelK.value);
+      // At exactly zero alpha both passes of this unshadowed window leave
+      // the destination unchanged. Keep even the faintest transition visible.
+      if (glass.opacity === 0 && glass.visible && glass.transparent &&
+          glass.blending === THREE.NormalBlending && !glass.premultipliedAlpha &&
+          !glass.depthWrite && !glass.stencilWrite && !glass.alphaToCoverage) {
+        glass.visible = false;
+        this._hidNearGlass = true;
+      }
       if (car.cab && Math.abs(lz) > car.len / 2 - 2.6) {
         trackAxis.value.set(m[8], m[9], m[10]).applyQuaternion(this._tmp.q.copy(camera.quaternion).invert());
       }
@@ -989,6 +1008,7 @@ export class MetroView {
     return { pos: V3(F.W(0, 0, yP + 1.7)), look: V3(F.W(20, 0, yP + 1.5)) };
   }
   dispose() {
+    if (this._hidNearGlass) resetNearGlass(this);
     if(this.concourse)updateConcourse(this,null,null,0);
     if (this._job) { try { this._job.gen.return(); } catch (e) { /* ignore */ } this._job = null; }
     for (const s of this.segs.values()) this._freeGroup(s.g); this.segs.clear();

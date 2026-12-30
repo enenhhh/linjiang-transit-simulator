@@ -245,9 +245,8 @@ export class SignalSystem {
   setTimeScale(v) { this.timeScale = Math.max(0.5, Math.min(3, +v || 1)); }
 
   // 内部：返回某组在当前时刻的 {color, remain}
-  _groupState(info, g) {
+  _groupState(info, g, t = (this.time + info.offset) % info.cycle) {
     const { gA, gB, cycle, Y, R } = info;
-    const t = (this.time + info.offset) % cycle;
     // A 时段: [0,gA) 绿, [gA, gA+Y) 黄, 之后到 B 绿之前为红
     const aEnd = gA + Y + R;
     if (g === 'A') {
@@ -292,7 +291,8 @@ export class SignalSystem {
     if (!info) return null;
     const g = info.groups.get(edgeId);
     if (!g) return null;
-    const other = this._groupState(info, g === 'A' ? 'B' : 'A');
+    const t = (this.time + info.offset) % info.cycle;
+    const other = this._groupState(info, g === 'A' ? 'B' : 'A', t);
     // 末段清空：最后放行的行人必须能在黄灯+全红内走完整个横断面（宽度 / 1.0m/s）
     const e = this.city.edges[edgeId];
     const w = e ? (this.city.edgeHalfWidth ? this.city.edgeHalfWidth(e) * 2 : 12) : 12;
@@ -302,7 +302,6 @@ export class SignalSystem {
       return { walk: true, remain: other.remain, displayRemain: other.remain - tail };
     }
     const start = g === 'A' ? info.gA + info.Y + info.R : 0;
-    const t = (this.time + info.offset) % info.cycle;
     const wait = t < start ? start - t : info.cycle - t + start;
     return { walk: false, remain: 0, displayRemain: wait };
   }
@@ -320,10 +319,10 @@ export class SignalSystem {
     if (!info) return 0;
     const g = info.groups.get(inEdgeId);
     if (!g) return 0;
-    const st = this._groupState(info, g);
+    const t = (this.time + info.offset) % info.cycle;
+    const st = this._groupState(info, g, t);
     if (st.color !== 'green') return 0;
     if (info.tspAt != null && this.time - info.tspAt < info.cycle) return 0;
-    const t = (this.time + info.offset) % info.cycle;
     const start = g === 'A' ? 0 : info.gA + info.Y + info.R;
     const elapsed = t - start;
     const e = Math.min(ext, maxExt, elapsed);

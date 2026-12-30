@@ -29,8 +29,9 @@ import { buildTrolleyWires } from './trolley.js';
 import { MOBILE_BOOST } from './settings.js';
 import { GFX } from './gfx.js';
 import { Sky } from './sky.js';
+import { freezeStaticNetwork } from './static_network.js';
 import { BusDepotScene } from './bus_depot_scene.js';
-import { saveUnlitWork } from './local_lights.js';
+import { guardedLights, saveUnlitWork } from './local_lights.js';
 import { cullStaticMesh, cullStaticMeshSteps, instanceCullPass, instanceStream, localFrustum, skyStream, exactStaticSelector, uploadPrefix } from './visible_geometry.js';
 
 // Ground proof is valid only for the actual opaque depth-writing terrain.
@@ -116,6 +117,32 @@ export function freezeCityBlock(group){
   };
 }
 
+// Three skips scene.onAfterRender if a material, upload or draw throws.
+// Return borrowed instance arrays before another simulation tick can write to them.
+export function renderWorld(host, camera) {
+  try { host.renderer.render(host.scene, camera); }
+  catch (error) {
+    host.world?.restoreRenderState?.();
+    throw error;
+  }
+}
+
+// Skyline roofs face +Y and start at 12 m. Only a normal low perspective
+// view can omit them: leave at least 8 m vertical clearance, and bound even
+// the far corners of the frustum to avoid grazing views at extreme range.
+const skyIdentity = new THREE.Matrix4(), skyCheck = new THREE.Matrix4(), skyUnit = new THREE.Vector3(1, 1, 1);
+function belowSkyRoofs(camera) {
+  if (!camera.isPerspectiveCamera || camera.isArrayCamera || camera.parent) return false;
+  const {position, quaternion, near, far} = camera, p = camera.projectionMatrix.elements;
+  if (!(position.y >= -200 && position.y <= 4 && Math.abs(position.x) <= 20000 && Math.abs(position.z) <= 20000 &&
+        Math.abs(quaternion.lengthSq() - 1) < 1e-10 && camera.scale.equals(skyUnit) &&
+        near >= .02 && far > near && p[0] >= .5 && p[0] <= 8 && p[5] >= .5 && p[5] <= 8 &&
+        far * far * (1 + 1 / (p[0] * p[0]) + 1 / (p[5] * p[5])) <= 4096 * 4096)) return false;
+  skyCheck.set(p[0],0,0,0, 0,p[5],0,0, 0,0,-(far+near)/(far-near),-2*far*near/(far-near), 0,0,-1,0);
+  return camera.projectionMatrix.equals(skyCheck) && camera.matrixWorld.equals(skyCheck.compose(position, quaternion, skyUnit)) &&
+    camera.matrixWorldInverse.equals(skyCheck.invert());
+}
+
 export class World {
   constructor(scene, city, quality = 'medium', staged = false) {
     this.scene = scene; this.city = city; this.q = QUAL[quality] ? quality : 'medium';
@@ -147,20 +174,26 @@ export class World {
     yield [50, '正在整理场景分区…'];
     const start = now();
     // 常驻跨城的网格按三角形串裁剪，避免一个路口入画就提交整个城市。
-    for (const o of this.root.children) if (o.isMesh && o !== this.sky.mesh) cullStaticMesh(o, 320);
+    for (const o of this.root.children) if (o.isMesh && o !== this.sky.mesh) {
+      cullStaticMesh(o, 320, false, o === this.farRoads ? this._farMask : null);
+    }
     for (const o of this.globalGrp.children) cullStaticMesh(o);
     // 常驻出入口按 1600 m 格子合批，不能因为一座楼梯入镜就提交整格。
     // 只处理独占的出入口静态网格，不改共享的列车、区间或动态盖板。
     if (this.metroPerm) for (const tile of this.metroPerm.group.children) {
       if (tile.isGroup && !tile.userData.key) for (const obj of tile.children) cullStaticMesh(obj, 48, MOBILE_BOOST);
     }
+    // These two networks change visibility and material state, never child poses.
+    freezeStaticNetwork(this.trolley);
+    freezeStaticNetwork(this.metroPerm?.group);
     this._beforeRender = scene.onBeforeRender;
     this._afterRender = scene.onAfterRender;
     const instances = this._instancePass = instanceCullPass(MOBILE_BOOST);
     const hidden=[];
     const restoreBlocks=()=>{for(const g of hidden)g.visible=true;hidden.length=0;};
+    this.restoreRenderState = () => { instances.restore(); restoreBlocks(); this._restoreSkyRange?.(); };
     scene.onAfterRender = (renderer, sc, camera) => {
-      instances.restore();restoreBlocks();
+      this.restoreRenderState();
       this._afterRender.call(scene, renderer, sc, camera);
     };
     scene.onBeforeRender = (renderer, sc, camera, target) => {
@@ -190,7 +223,7 @@ export class World {
         for (const o of this.root.children) if(o.visible && !o.isLight && o!==this.sun.target && o!==this.halls.current.root) {
           hidden.push(o);o.visible=false;
         }
-      }else if(MOBILE_BOOST && safePass){
+      }else if(safePass){
         const view=localFrustum(camera,this.chunkRoot);
         for(const g of this.chunks.values())if(g.visible&&g._cityBox&&!view.intersectsBox(g._cityBox)){
           hidden.push(g);g.visible=false;
@@ -471,7 +504,8 @@ export class World {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 farChunk; varying vec2 vFarChunk;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFarChunk = farChunk;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vFarChunk; uniform sampler2D uFarChunks;').replace('void main() {', 'void main() {\n  if (texture2D(uFarChunks, vFarChunk).r > 0.5) discard;');
     };
-    const far = new THREE.Mesh(buildFarRoads(city), farMat); far.receiveShadow = true; this.root.add(far);
+    this.farRoads = new THREE.Mesh(buildFarRoads(city), farMat);
+    this.farRoads.receiveShadow = true; this.root.add(this.farRoads);
     // 外围道路的路灯和行道树（常驻）
     const { trees, lamps } = streetFurniture(city, rnd32(5), this.globalEdges, () => false);
     // 外围树木稀疏：只保留 1/3
@@ -514,8 +548,28 @@ export class World {
     //  1) 盒子不要底面（永远看不见）：每栋 12 → 10 个三角形；
     //  2) 整片瓦片按距离剔除：超出雾的可见距离（viewDist）的瓦片不画，见 _cullSky()。以前只做视锥剔除，朝市中心看时全城的楼都在画。
     const geo = new THREE.BoxGeometry(1, 1, 1); geo.translate(0, 0.5, 0);
-    { const ix = geo.index.array, keep = []; const g = geo.groups.find((q, i) => i === 3) || { start: 18, count: 6 }; for (let i = 0; i < ix.length; i++) if (i < g.start || i >= g.start + g.count) keep.push(ix[i]); geo.setIndex(keep); geo.clearGroups(); }
+    // Two contiguous ranges in ONE immutable index buffer. Keep the original
+    // order, attributes, instance prefix and sort sphere in either range.
+    const ix = geo.index.array, full = [], walls = [];
+    for (const {start, count} of geo.groups) {
+      const ny = geo.attributes.normal.getY(ix[start]);
+      if (ny < 0) continue;
+      for (let j = start; j < start + count; j++) {
+        full.push(ix[j]); if (ny === 0) walls.push(ix[j]);
+      }
+    }
+    geo.setIndex(full.concat(walls)); geo.clearGroups();
+    const restore = this._restoreSkyRange = () => geo.setDrawRange(0, full.length);
+    restore();
     const m = new THREE.MeshStandardMaterial({ roughness: 0.9, emissive: 0xffd28a, emissiveIntensity: 0 });
+    function chooseRange(renderer, scene, camera, geometry, material) {
+      if (geometry === geo && material === m && !scene.overrideMaterial && !renderer.xr?.isPresenting &&
+          !this.castShadow && !this.receiveShadow && this.matrixWorld.equals(skyIdentity) &&
+          m.side === THREE.FrontSide && !m.transparent && !m.wireframe && !m.displacementMap &&
+          (m.onBeforeCompile === THREE.Material.prototype.onBeforeCompile || m.onBeforeCompile === guardedLights) &&
+          belowSkyRoofs(camera)) geo.setDrawRange(full.length, walls.length);
+      else restore();
+    }
     const TS = 2000, tk = (l) => Math.floor((l.x + 20000) / TS) * 1000 + Math.floor((l.z + 20000) / TS);
     const groups = new Map(); for (const l of lots) { const k = tk(l); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(l); }
     const col = new THREE.Color();
@@ -527,6 +581,12 @@ export class World {
         col.set(SKY_COL[l.type] || '#c8c4bc').multiplyScalar(0.9 + (l.v || 0.5) * 0.2); sky.setColorAt(i, col);
         const k = chunkKey(l.x, l.z); if (!this._skyByChunk.has(k)) this._skyByChunk.set(k, []); this._skyByChunk.get(k).push([sky, i]);
       });
+      // _skyMat uses only yaw and positive scales. skyStream takes an immutable
+      // copy; loading a block toggles enabled bits, never scales a building to 0.
+      const safe = list.every(l => l.w >= 6 && l.w <= 512 && l.d >= 6 && l.d <= 512 &&
+        l.h >= 12 && l.h <= 1024 && Number.isFinite(l.rot) && Math.abs(l.x) <= 20000 && Math.abs(l.z) <= 20000);
+      sky.onBeforeRender = safe ? chooseRange : restore;
+      sky.onBeforeShadow = restore;
       sky.computeBoundingSphere(); sky.stream = skyStream(sky);
       sky.castShadow = false; sky.receiveShadow = false;
       this.root.add(sky); this.skyTiles.push(sky);
@@ -643,7 +703,7 @@ export class World {
     // The freeze helper would scan every geometry for a bounding box after
     // attachment. Complete those exact local bounds in the staged producer,
     // while the block is still private. No partly prepared object is rendered.
-    if(MOBILE_BOOST){
+    {
       const objects=[];grp.traverse(o=>objects.push(o));
       const bounds=function*(o){
         const g=o.geometry,a=g?.attributes.position;
@@ -658,7 +718,7 @@ export class World {
     this.chunkRoot.add(grp);
     // Streamed blocks contain only fixed meshes. Timetables and lighting
     // animate via textures or material uniforms. No vehicles live here.
-    if(MOBILE_BOOST)freezeCityBlock(grp);
+    freezeCityBlock(grp);
     this.chunks.set(k, grp); committed = true;
     this._skyShow(k, false);
     this.stats.chunksBuilt++;
@@ -729,7 +789,7 @@ export class World {
         return o;
       };
       a.trunk=swap(a.trunk,tb);a.crown=swap(a.crown,cb);a.count=count;
-      if(MOBILE_BOOST)freezeCityBlock(grp);
+      freezeCityBlock(grp);
       this.stats.treeSwaps=(this.stats.treeSwaps||0)+1;
     }
   }

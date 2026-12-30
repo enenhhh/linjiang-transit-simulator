@@ -50,6 +50,26 @@ export function resolveGfx(quality, S = {}) {
   return P;
 }
 
+// 菜单和各模式共用 renderer；以它当前的逻辑尺寸为准，不能沿用上个场景的缓存。
+const rendererSize = new THREE.Vector2();
+export function resizeRenderer(r, w, h, pixelRatio) {
+  const size = r.getSize?.(rendererSize);
+  if (pixelRatio !== undefined && pixelRatio !== r.getPixelRatio?.()) {
+    // r170 的 setPixelRatio 内部也会 setSize；一次提交尺寸和 DPR 即可同步视口。
+    if (r.setDrawingBufferSize) return r.setDrawingBufferSize(w, h, pixelRatio);
+    r.setPixelRatio(pixelRatio);
+  }
+  if (size?.x !== w || size?.y !== h) r.setSize(w, h, false);
+  else r.setViewport?.(0, 0, w, h);
+}
+
+export function resizeScene({ renderer, container, camera }, pixelRatio) {
+  const w = container.clientWidth || window.innerWidth, h = container.clientHeight || window.innerHeight;
+  resizeRenderer(renderer, w, h, pixelRatio);
+  renderer.domElement.style.width = '100%'; renderer.domElement.style.height = '100%';
+  camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
+}
+
 /** 三个模式共用的渲染设置：分辨率、阴影、世界画质、远裁剪面 */
 export function applyGfx(host) {
   const S = host.settings, r = host.renderer, P = resolveGfx(host.quality, S);
@@ -57,13 +77,13 @@ export function applyGfx(host) {
   const dpr = Math.min(window.devicePixelRatio || 1, IS_MOBILE ? Math.min(P.dprCap, 1.85) : P.dprCap);
   host._nativeRatio=dpr*(S.resolution||1)*P.px;
   host._resolutionState=null;
-  r.setPixelRatio(host._nativeRatio);
   r.shadowMap.enabled = P.shadow;
   r.shadowMap.type = THREE.PCFSoftShadowMap;
   if (host.world) { host.world.renderer = r; host.world.setQuality(host.quality, P); }
   if (host.traffic) host.traffic.gfx = P;
   if (host.camera) { host.camera.far = (host.world?.viewDist || P.viewDist) + 200; host.camera.updateProjectionMatrix?.(); }
-  host.resize && host.resize();
+  if (host.resize) host.resize(host._nativeRatio);
+  else if (r.getPixelRatio?.() !== host._nativeRatio) r.setPixelRatio(host._nativeRatio);
   return P;
 }
 

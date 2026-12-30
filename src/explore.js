@@ -11,7 +11,7 @@ import { stopZones } from './stop_zones.js';
 import * as THREE from 'three';
 import { FrameBuildBudget } from './frame_build_budget.js';
 import { lineInService, serviceText } from './bus_fit.js';
-import { World } from './world.js';
+import { World, renderWorld } from './world.js';
 import { SignalSystem } from './signals.js';
 import { Traffic } from './traffic.js';
 import { nearMapStops } from './minimap.js';
@@ -31,7 +31,7 @@ import { ExploreCamera } from './explore/camera.js';
 import { ExploreInput } from './explore/input.js';
 import { ExploreHUD } from './explore/hud.js';
 import { AutoQuality } from './explore/quality.js';
-import { startQuality, applyGfx } from './gfx.js';
+import { startQuality, applyGfx, resizeScene } from './gfx.js';
 import { setBlobShadows } from './vehicles.js';
 import { findSummonSpot } from './explore/summon.js';
 import { OnFootState } from './explore/state_foot.js';
@@ -186,13 +186,7 @@ export class ExploreGame {
 
   // ================= 渲染设置 =================
   applyRenderSettings() { const P = applyGfx(this); setBlobShadows(P.blob); }
-  resize() {
-    const w = this.container.clientWidth || window.innerWidth, h = this.container.clientHeight || window.innerHeight;
-    this.renderer.setSize(w, h, false);
-    this.renderer.domElement.style.width = '100%'; this.renderer.domElement.style.height = '100%';
-    this.camera.aspect = w / Math.max(1, h); this.camera.updateProjectionMatrix();
-    this.phone?.resize?.();
-  }
+  resize(pixelRatio) { resizeScene(this, pixelRatio); }
   onSettingsChanged(k, v) {
     if (k === 'timeMode') {
       this.timeAuto = v !== 'fixed';
@@ -668,7 +662,7 @@ export class ExploreGame {
     this.world?.updateMobileShadows?.(dt);
     // The ride map is fully opaque. Keep every simulation step and visual
     // lifecycle callback, skip only the street submission hidden underneath.
-    if(!this.taxi?.panel.el)this.renderer.render(this.scene, this._inspectCamera?.()??this.camera);
+    if(!this.taxi?.panel.el)renderWorld(this, this._inspectCamera?.()??this.camera);
   }
   update(dt, inputPolled=false) {
     if (!inputPolled) this.input.poll(dt);

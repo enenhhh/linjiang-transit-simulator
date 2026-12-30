@@ -199,13 +199,31 @@ export function indexImmutableQuads(geo){
   return geo;
 }
 
+// buildFarRoads assigns the same texel centre to all three corners of a road
+// triangle. Only those constant samples can be rejected before rasterization.
+// Keep the shader as the fallback for mixed UVs, small meshes and other passes.
+function roadMaskOffsets(geo, mask) {
+  const uv = geo.attributes.farChunk;
+  if (!uv || uv.itemSize !== 2 || uv.count !== geo.attributes.position.count) return null;
+  const {width, height} = mask.image;
+  const offsets = new Int32Array(uv.count / 3).fill(-1);
+  for (let i = 0; i < uv.count; i += 3) {
+    const u = uv.getX(i), v = uv.getY(i), x = u * width - .5, y = v * height - .5;
+    if (Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x < width && y < height &&
+        u === uv.getX(i + 1) && u === uv.getX(i + 2) && v === uv.getY(i + 1) && v === uv.getY(i + 2)) {
+      offsets[i / 3] = (y * width + x) * 4;
+    }
+  }
+  return offsets;
+}
+
 const cameraPoint = new THREE.Vector3(), local = new THREE.Matrix4();
 // 仅用于 GeoBuilder 生成的静态、独占、非索引 Mesh。单次提交，变化时只上传可见索引。
 // Three r170 在 onBeforeRender / onBeforeShadow 后绑定并更新 index buffer。
-export function cullStaticMesh(mesh, size = 220, fine = false) {
-  const gen=cullStaticMeshSteps(mesh,size,fine,false);for(;;)if(gen.next().done)return;
+export function cullStaticMesh(mesh, size = 220, fine = false, farMask = null) {
+  const gen=cullStaticMeshSteps(mesh,size,fine,false,farMask);for(;;)if(gen.next().done)return;
 }
-export function* cullStaticMeshSteps(mesh,size=220,fine=false,staged=true){
+export function* cullStaticMeshSteps(mesh,size=220,fine=false,staged=true,farMask=null){
   if (!mesh.isMesh || mesh.isInstancedMesh || Array.isArray(mesh.material)) return;
   const geo = mesh.geometry, position = geo.attributes.position;
   if (geo.index || !position || position.count < (fine ? 480 : 2400) || position.count % 3 || position.itemSize !== 3 || position.isInterleavedBufferAttribute ||
@@ -218,6 +236,8 @@ export function* cullStaticMeshSteps(mesh,size=220,fine=false,staged=true){
   const visible=yield* spanSelectorSteps(spans,192,staged),previous=new Uint32Array(spans.length/8);
   let previousN=0;
   // 地铁 MB 的发光网格在列车运行中流式生成，仅裁剪整段，不复制大块属性。
+  const maskOffsets = farMask && roadMaskOffsets(geo, farMask);
+  let lastMaskVersion = -1;
   const count=position.count,order=geo.attributes.emit?null:yield* compactCornersSteps(geo,false,staged);
   const Index = position.count > 65535 ? Uint32Array : Uint16Array;
   const indices = new Index(count);
@@ -233,10 +253,13 @@ export function* cullStaticMeshSteps(mesh,size=220,fine=false,staged=true){
     const filter = !!(screen && camera.isPerspectiveCamera && mesh.material.side === THREE.FrontSide &&
       mesh.material.isMeshStandardMaterial && !mesh.material.transparent &&
       (mesh.material.onBeforeCompile === THREE.Material.prototype.onBeforeCompile || mesh.material.onBeforeCompile === guardedLights));
-    if(cached && filter===filtered && lastView.equals(projection))return;
-    lastView.copy(projection);cached=true;
+    // Streaming can reveal or replace roads even with a stationary camera.
+    const mask = screen && maskOffsets ? farMask.image.data : null;
+    const maskVersion = mask ? farMask.version : -1;
+    let dirty = filter !== filtered || maskVersion !== lastMaskVersion;
+    if(cached && !dirty && lastView.equals(projection))return;
+    lastView.copy(projection);cached=true;lastMaskVersion=maskVersion;
     const planes=frustum.setFromProjectionMatrix(projection).planes;
-    let dirty = filter !== filtered;
     if (filter) {
       cameraPoint.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(local.copy(mesh.matrixWorld).invert());
       if (cameraPoint.distanceToSquared(eye) > 9) dirty = true;
@@ -253,12 +276,13 @@ export function* cullStaticMeshSteps(mesh,size=220,fine=false,staged=true){
       const i=selected[j]*8;
       // The shadow pass uses the original winding. Copy each contiguous
       // range without re-reading every corner through a JavaScript loop.
-      if(!filter && order){
+      if(!filter && order && !mask){
         const begin=spans[i],end=spans[i+1];
         indices.set(order.subarray(begin,end),n);n+=end-begin;
         continue;
       }
       for (let v = spans[i], last = spans[i + 1]; v < last; v += 3) {
+        if (mask && mask[maskOffsets[v / 3]] > 127) continue;
         const a = order ? order[v] : v, b = order ? order[v + 1] : v + 1, c = order ? order[v + 2] : v + 2;
         if (filter && backFacing(position.array, a, b, c, eye)) continue;
         indices[n++] = a; indices[n++] = b; indices[n++] = c;
@@ -380,22 +404,32 @@ function selectInstances(state, camera) {
   }
   // 原始整批边界还用来确定 Three 的绘制排序，不要让首帧镜头决定后续排序。
   if (!mesh.boundingSphere) mesh.computeBoundingSphere();
-  const view = localFrustum(camera, mesh);
   const data = matrix.array, rgb = color?.array, base = mesh.geometry.boundingSphere;
   if (!state.slots) {
     state.slots = new Int32Array(matrix.count).fill(-1);
     state.matrices = new Float32Array(data.length);
+    state.view = new THREE.Matrix4();
+    state.bounds = new THREE.Sphere();
   }
   if (rgb && !state.rgb) state.rgb = new Float32Array(rgb.length);
-  const fresh = state.version !== matrix.version || state.colorVersion !== color?.version;
-  if (fresh) state.slots.fill(-1);
-  let dirty = false, n = 0;
+  const fresh = state.version !== matrix.version || state.colorVersion !== color?.version ||
+    state.original !== data || state.originalRgb !== rgb;
   // Explicit opt-in only. For a shader whose sole instance-index use is a
   // binary prefix predicate, retain ALL of a mixed prefix at original IDs.
   // The suffix stays a suffix; all-same classification needs no fixed slots.
   const threshold=state.proof?.indexClassBoundary?.() ?? 0;
   const fixed=threshold>0 && threshold<mesh.count ? Math.ceil(threshold) : 0;
   const pad=state.proof?.localVertexRadius ?? 0;
+  // A single exact hit reuses the prefix already in the buffers. A different
+  // camera (including a mirror), parent transform or rider boundary must miss.
+  projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(mesh.matrixWorld);
+  if (!fresh && state.count === mesh.count && state.fixed === fixed && state.pad === pad &&
+      state.view.equals(projection) && state.bounds.equals(base)) return useInstancePrefix(state);
+  state.view.copy(projection); state.bounds.copy(base);
+  state.fixed = fixed; state.pad = pad;
+  const view = frustum.setFromProjectionMatrix(projection);
+  if (fresh) state.slots.fill(-1);
+  let dirty = false, n = 0;
   for (let i = 0; i < mesh.count; i++) {
     if(i>=fixed){
       instMatrix.fromArray(data, 16 * i);
@@ -414,10 +448,7 @@ function selectInstances(state, camera) {
   }
   state.count = mesh.count;
   state.original = data; state.originalRgb = rgb;
-  mesh.count = n;
-  if (n === 0) { mesh.visible = false; return true; }
-  matrix.array = state.matrices;
-  if (rgb) color.array = state.rgb;
+  state.selected = n;
   // 即使扩大前缀时槽位恰与缓存相同，也要把新露出的尾部送给 GPU。
   // 上一个镜头可能在实际上传前就被 Three 的整批边界判定为不可见。
   if (dirty || n > state.uploaded) {
@@ -427,6 +458,17 @@ function selectInstances(state, camera) {
   }
   state.version = matrix.version;
   state.colorVersion = color?.version;
+  return useInstancePrefix(state);
+}
+
+function useInstancePrefix(state) {
+  const mesh = state.mesh;
+  mesh.count = state.selected;
+  if (!mesh.count) mesh.visible = false;
+  else {
+    mesh.instanceMatrix.array = state.matrices;
+    if (state.originalRgb) mesh.instanceColor.array = state.rgb;
+  }
   return true;
 }
 

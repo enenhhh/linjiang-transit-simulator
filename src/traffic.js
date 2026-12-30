@@ -47,6 +47,7 @@ const smooth = (t) => t * t * (3 - 2 * t);
 const wrapA = (a) => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
 const RANK_T = { highway: 5, expressway: 4, arterial: 3, secondary: 2, branch: 1 };
 const RANK = new Proxy(RANK_T, { get: (o, k) => o[k] ?? 2 });
+const SPAWN_WEIGHT = Object.fromEntries(Object.entries(RANK_T).map(([cls, rank]) => [cls, Math.min(1, (rank / 3) ** 1.5)]));
 const PRIO = { straight: 2, right: 1, left: 1, uturn: 0 };   // 路口内通行次序：直行 > 转弯 > 掉头
 export const isMotorway = (e) => e.cls === 'highway' || e.cls === 'expressway';
 let _seed = 987654321;
@@ -834,7 +835,7 @@ export class Traffic {
     for (let tries = 0; tries < 60; tries++) {
       const candidates = tries<22 && nearby?.length ? nearby : pool;
       const e = candidates[Math.floor(rnd() * candidates.length)];
-      const w = Math.min(1, (RANK[e.cls] / 3) ** 1.5);
+      const w = SPAWN_WEIGHT[e.cls] ?? SPAWN_WEIGHT.secondary;
       if (rnd() > w) continue;
       const dir = e.oneway || (rnd() < 0.5 ? 1 : -1), U = city.usableLength(e);
       if (!canDrive(city, e, dir)) continue;
@@ -1513,8 +1514,13 @@ export class Traffic {
     const dc = a.decision;
     if (dc && H > dJ) {
       // 预取进入路口后的轨迹（与实际进入路口时用的同一条曲线；变道后重算）
-      if (!dc._pts || dc._lane !== a.lane) {
+      const rePaired = !!this.signals?.nodes?.get(dc.node)?.rePaired;
+      if (!dc._pts || dc._lane !== a.lane || dc._peak !== this.busLanePeak ||
+          dc._permit !== !!a.busOK || dc._paired !== rePaired || dc._from !== a.e ||
+          dc._inDir !== a.dir || dc._to !== dc.edge || dc._toDir !== dc.dir || dc._turn !== dc.tt) {
         const ol = this._outLane(a, dc);
+        dc._peak = this.busLanePeak; dc._permit = !!a.busOK; dc._paired = rePaired;
+        dc._from = a.e; dc._inDir = a.dir; dc._to = dc.edge; dc._toDir = dc.dir; dc._turn = dc.tt;
         let pts = carTurnCurve(this.city,dc.node, a.e, a.dir, a.lane, dc.edge, dc.dir, ol,a);
         if (!pts || pts.length < 2) pts = null;
         dc._pts = pts; dc._cum = pts ? polyLen(pts) : null; dc._lane = a.lane; dc._ol = ol;
@@ -1561,7 +1567,7 @@ export class Traffic {
     const changing = !!(a.lc?.phase === 'move' || Math.abs((a.lanePos ?? a.lane) - a.lane) > .03);
     // 必须记录实际出口道：公交专用道启闭会让两股直行汇到同一车道。
     const body = sweepClass(a, changing);
-    const keyTag = `${a.e.id}:${a.dir}:${a.lane}:${a.decision.edge.id}:${outLane}:${+changing}:${body}${a.e===a.decision.edge && a.len>=6.5 ? ':longU' : ''}`;
+    const keyTag = `${a.e.id}:${a.dir}:${a.lane}:${a.decision.edge.id}:${a.decision.dir}:${outLane}:${tt}:${+changing}:${body}${a.e===a.decision.edge && a.len>=6.5 ? ':longU' : ''}`;
     if (a._rcNode === node && a._rcKeyTag && a._rcKeyTag !== keyTag) this._rcRelease(a);
     let path = this._rcPaths.get(keyTag);
     if (!path) {
@@ -1600,9 +1606,15 @@ export class Traffic {
       // Keep the physical tail reservation. Advance the individual
       // conflict envelope only along a verified continuation of its lane.
       if(p.booking?.verified && a.mode==='lane' && a.e===p.edge && a.dir===p.dir &&
-          !a.lc && a.lane===p.lane && Math.abs(a.lanePos-a.lane)<.01 && Number.isFinite(travel))
+          !a.lc && !a.lcCarry && a.lane===p.lane && a.lanePos===a.lane &&
+          (a.hOff ?? 0)===0 && (a.latExtra ?? 0)===0 && Number.isFinite(travel))
         p.booking.travel+=travel;
-      else if(p.booking) p.booking=null;
+      else if(p.booking) {
+        // The controller still owns this object. Keep the full conflict envelope when continuation fails.
+        p.booking.travel=0;
+        p.booking.verified=false;
+        p.booking=null;
+      }
       p.left -= travel;
       if (p.left < 0) { this.roadControl.release(p.node, a.id); pending.splice(i, 1); }
     }
@@ -1650,7 +1662,7 @@ export class Traffic {
     if(!ring && this._shortQueueReserved(a,edge,dir,lane,need))return true;
     const p = this.city.laneCenter(edge, dir, lane, 0);
     const fx = edge.dir.x * dir, fz = edge.dir.z * dir;
-    const list = this.hash.query(p.x, p.z, need + 12, this._tmp);
+    const list = this.hash.query(p.x, p.z, need + 12, this._tmp, true);
     for (const o of list) {
       if (o.ref === a || o.kind === 'ped' || o.kind === 'bike' || o.ref?.ped || o.speed > 1.5) continue;
       const dx = o.x - p.x, dz = o.z - p.z, s = dx * fx + dz * fz;

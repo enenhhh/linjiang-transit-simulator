@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { createBusMesh, disposeObject3D, BUS_TYPES, setBlobShadows } from './vehicles.js';
 import { Sky } from './sky.js';
-import { resolveGfx } from './gfx.js';
+import { resolveGfx, resizeRenderer } from './gfx.js';
 import bridgeView from './linjiang-bridge-public.svg';
 
 export class Garage {
@@ -85,7 +85,7 @@ export class Garage {
     this.r.shadowMap.enabled = P.shadow; setBlobShadows(P.blob);
     this.sun.castShadow = P.shadow; this.sun.shadow.mapSize.set(Math.min(2048, P.shadowSize), Math.min(2048, P.shadowSize)); this.sun.shadow.radius = P.shadowRadius;
     if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
-    this.r.setPixelRatio(Math.min(window.devicePixelRatio || 1, P.dprCap) * (this.settings.resolution || 1) * P.px);
+    this._resize(Math.min(window.devicePixelRatio || 1, P.dprCap) * (this.settings.resolution || 1) * P.px);
     this.sky.u.uDetail.value = P.clouds ? 1 : 0;
     this.sky._envT = 1e9; this.sky.updateEnv(this.r, this.scene, 0, P.envSize ? 1e9 : 0, P.envSize || 128, 'garage');
     this.scene.environmentIntensity = 0.6;
@@ -94,12 +94,20 @@ export class Garage {
     const loop = () => { if (!this.running) return; this._raf = requestAnimationFrame(loop); this._frame(); };
     this._raf = requestAnimationFrame(loop);
   }
+  _resize(pixelRatio) {
+    const el = this.container, w = el.clientWidth || window.innerWidth, h = el.clientHeight || window.innerHeight;
+    // start 传入 DPR，切回菜单时即使容器大小没变也要核对共享 renderer。
+    if (pixelRatio === undefined && w === this._w && h === this._h) return;
+    this._w = w; this._h = h;
+    resizeRenderer(this.r, w, h, pixelRatio);
+    this.camera.aspect = w / Math.max(1, h);
+  }
   _frame() {
     const now = performance.now(), dt = Math.min(0.1, (now - this._last) / 1000); this._last = now;
     if (document.hidden) return;
     if (!this._reduceMotion?.matches) this.t += dt;
-    const el = this.container, w = el.clientWidth || window.innerWidth, h = el.clientHeight || window.innerHeight;
-    if (w !== this._w || h !== this._h) { this._w = w; this._h = h; this.r.setSize(w, h, false); this.camera.aspect = w / Math.max(1, h); }
+    this._resize();
+    const w = this._w, h = this._h;
     this._focusNow += (this.focus - this._focusNow) * Math.min(1, dt * 3); this._zoomNow += (this.zoom - this._zoomNow) * Math.min(1, dt * 3);
     // 远景裁切与透视地平线同步。竖屏的车停在标题与模式选择之间，横屏留出左侧导航。
     const portrait = w <= h || (w <= 560 && h >= 480);

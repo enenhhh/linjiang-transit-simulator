@@ -8,10 +8,10 @@ import * as THREE from 'three';
 import { bumperGap } from './player_artic.js';
 import { FrameBuildBudget } from './frame_build_budget.js';
 import { playerBusWrap } from './bus_liveries.js';
-import { World } from './world.js';
+import { World, renderWorld } from './world.js';
 import { SignalSystem } from './signals.js';
 import { BUS_TYPES, createBusMesh, MIRROR_LAYER, busTypeForLine, setBlobShadows } from './vehicles.js';
-import { scaleStep, startQuality, applyGfx, autoQualityStep } from './gfx.js';
+import { scaleStep, startQuality, applyGfx, autoQualityStep, resizeScene } from './gfx.js';
 import { wireStops, wireShift } from './wire_shift.js';
 import { solveTrolleyRouteContact } from './trolley_contact.js';
 import { DriverPower } from './driver_power.js';
@@ -229,12 +229,7 @@ export class Game {
     else if (k === 'passengerRate') this.passengers.setDemandScale(v);
     void S;
   }
-  resize() {
-    const el = this.container, w = el.clientWidth || window.innerWidth, h = el.clientHeight || window.innerHeight;
-    this.renderer.setSize(w, h, false);
-    this.renderer.domElement.style.width = '100%'; this.renderer.domElement.style.height = '100%';
-    this.camera.aspect = w / Math.max(1, h); this.camera.updateProjectionMatrix();
-  }
+  resize(pixelRatio) { resizeScene(this, pixelRatio); }
   setWeather(w) { this.weather = w; this.audio.playRain(w === 'rain'); }
 
   // ================= 线路 =================
@@ -441,7 +436,7 @@ export class Game {
     this.mirrorCam.lookAt(target.x, target.y, target.z);
     const old = this.renderer.getRenderTarget();
     this.renderer.setRenderTarget(this.mirrorRT);
-    try { this.renderer.render(this.scene, this.mirrorCam); }
+    try { renderWorld(this, this.mirrorCam); }
     finally { this.renderer.setRenderTarget(old); }
     return true;
   }
@@ -684,12 +679,12 @@ export class Game {
     this.world?.updateMobileShadows?.(dt);
     const mirrored = active && !this._inspectCamera && this.updateMirror(dt);
     const r = this.renderer, scene = this.scene;
-    if(this._inspectCamera){r.render(scene,this._inspectCamera());return;}
-    if (!mirrored) { r.render(scene, this.camera); return; }
+    if(this._inspectCamera){renderWorld(this,this._inspectCamera());return;}
+    if (!mirrored) { renderWorld(this, this.camera); return; }
     const oldMatrices = scene.matrixWorldAutoUpdate, oldShadows = r.shadowMap.autoUpdate;
     scene.matrixWorldAutoUpdate = false;
     if ((this.camera.layers.mask & ~(1 << MIRROR_LAYER)) === this.mirrorCam.layers.mask) r.shadowMap.autoUpdate = false;
-    try { r.render(scene, this.camera); }
+    try { renderWorld(this, this.camera); }
     finally { scene.matrixWorldAutoUpdate = oldMatrices; r.shadowMap.autoUpdate = oldShadows; }
   }
   autoQuality(dt) { autoQualityStep(this, this.fps, dt, (t) => this.ui.toast(t, 'info', 1500)); }

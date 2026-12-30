@@ -23,9 +23,11 @@ void main(){
     vec2 uv = d.xz / (h + 0.16) * 0.55 + vec2(uTime * 0.006, uTime * 0.002);
     float n = fbm(uv);
     float c = smoothstep(0.78 - uCloud * 0.62, 1.02 - uCloud * 0.5, n + 0.18);
-    float shade = fbm(uv * 2.3 + 5.0);
-    vec3 cc = mix(uCloudCol * 0.72, uCloudCol, shade) + uSunCol * uSunK * pow(sd, 10.0) * 0.25;
-    col = mix(col, cc, c * smoothstep(0.0, 0.14, h) * (0.55 + 0.4 * uCloud));
+    if (c > 0.0) {
+      float shade = fbm(uv * 2.3 + 5.0);
+      vec3 cc = mix(uCloudCol * 0.72, uCloudCol, shade) + uSunCol * uSunK * pow(sd, 10.0) * 0.25;
+      col = mix(col, cc, c * smoothstep(0.0, 0.14, h) * (0.55 + 0.4 * uCloud));
+    }
     if (uNight > 0.05) { vec2 sp = floor(d.xz / (h + 0.3) * 160.0); float st = step(0.9975, hash(sp)) * uNight * (1.0 - c) * smoothstep(0.05, 0.4, h); col += vec3(st) * (0.5 + 0.5 * hash(sp + 3.0)); }
   }
   gl_FragColor = vec4(col, 1.0);
