@@ -2067,6 +2067,12 @@ export function createPedestrianMesh(seed = 1, opt = {}) {
  * 数值参考常见 B 级轿车 / 紧凑型 SUV：整备质量、轴距、功率、极速、最小转弯半径。
  */
 export const CAR_TYPES = {
+  mpv: {
+    key:'mpv',name:'商务 MPV',length:5,width:1.9,height:1.85,wheelbase:3.06,frontOverhang:.95,
+    mass:2140,maxPowerKW:177,maxDriveForce:7450,turnRadius:5.95,steerRate:.79,wheelRadius:.36,
+    gearRatio:8.6,maxSpeed:175/3.6,corneringFront:10.3,corneringRear:11.6,cd:.33,crr:.013,
+    belt:.93,seatEye:1.43,maxBrakeDecel:9.4,tireMu:.95,absEff:.9,
+  },
   sedan: {
     key: 'sedan', name: '轿车', length: 4.75, width: 1.84, height: 1.46, wheelbase: 2.75,
     frontOverhang: 0.95, mass: 1500, maxPowerKW: 110, maxDriveForce: 5600, turnRadius: 5.5,
@@ -2305,12 +2311,12 @@ export function shareBikeInstGeometry(color = 0xf2b705) {
  * 玩家驾驶的小汽车：开窗可见的车内（座椅/方向盘/仪表）、可开启的驾驶侧车门、
  * 前轮转向、刹车灯/倒车灯/转向灯/双闪。左舵（驾驶位在 +x 侧）。
  */
-export function createPlayerCarMesh(typeKey = 'sedan', color = 0xd8dde3) {
+export function createPlayerCarMesh(typeKey = 'sedan', color = 0xd8dde3, hire=null) {
   const T = CAR_TYPES[typeKey] || CAR_TYPES.sedan;
   const L = T.length, W = T.width, H = T.height, hw = W / 2, zF = L / 2, zR = -L / 2, wr = T.wheelRadius;
   const fAx = zF - T.frontOverhang, rAx = fAx - T.wheelbase;
   const belt = T.belt, base = 0.24;
-  const suv = typeKey === 'suv';
+  const suv = typeKey === 'suv'||typeKey==='mpv';
   const zWs = suv ? zF - 1.25 : zF - 1.5;           // 风挡下沿
   const zRoofF = zWs - (suv ? 0.55 : 0.75);         // 车顶前沿
   const zRoofR = suv ? zR + 0.35 : zR + 1.25;       // 车顶后沿
@@ -2336,9 +2342,11 @@ export function createPlayerCarMesh(typeKey = 'sedan', color = 0xd8dde3) {
   box(body, M.dark, W - 0.5, 0.16, L - 0.5, 0, base + 0.02, 0);
   // ---- 侧围（避开轮拱；驾驶侧前门单独）----
   const doorGap = [[zDoorR, zWs - 0.02]];
+  const rearEnd=Math.max(zDoorR-1.04,rAx+wr+.075);
+  const hireGap=hire?[[rearEnd,zDoorR-.02]]:[];
   for (const sx of [1, -1]) {
     const x = sx * (hw - 0.04);
-    const gaps = sx > 0 ? doorGap : [];
+    const gaps = sx > 0 ? doorGap : hireGap;
     for (const [a, b] of subtract(zR + 0.12, zF - 0.12, [...arch, ...gaps])) box(body, paint, 0.08, belt - base, b - a, x, (belt + base) / 2, (a + b) / 2, { cast: true });
     for (const [a0, b0] of arch) {
       const segs = subtract(Math.max(a0, zR + 0.12), Math.min(b0, zF - 0.12), gaps);
@@ -2346,7 +2354,7 @@ export function createPlayerCarMesh(typeKey = 'sedan', color = 0xd8dde3) {
       box(body, trim, 0.1, 0.05, b0 - a0, x, archTop, (a0 + b0) / 2);
     }
     box(body, trim, 0.09, 0.07, L - 0.5, x, base + 0.04, 0);                    // 侧裙
-    if (sx < 0) for (const z of [zWs - 0.85, zDoorR - 0.5]) box(body, M.chrome, 0.1, 0.03, 0.14, x - sx * 0.01, belt - 0.12, z); // 门把手
+    if (sx < 0) for (const z of hire?[zWs-.85]:[zWs - 0.85, zDoorR - 0.5]) box(body, M.chrome, 0.1, 0.03, 0.14, x - sx * 0.01, belt - 0.12, z); // 门把手
   }
   // ---- 前后 ----
   box(body, paint, W - 0.02, belt - base - 0.06, 0.12, 0, (belt + base) / 2 - 0.03, zF - 0.06, { cast: true });
@@ -2383,7 +2391,17 @@ export function createPlayerCarMesh(typeKey = 'sedan', color = 0xd8dde3) {
   const yT = roofY - 0.04;
   const zAtA = (y) => zWs + (zRoofF - zWs) * (y - belt) / (yT - belt);
   const zAtC = (y) => zRw + (zRoofR - zRw) * (y - belt) / (yT - belt);
-  sideWin([[zDoorR + 0.03, belt], [zAtC(belt), belt], [zAtC(yT), yT], [zDoorR + 0.03, yT]].map(([z, y]) => [z, y]).reverse(), -(hw - 0.06));
+  const rearPivot=hire?new THREE.Group():null;
+  if(hire){
+    rearPivot.position.set(-hw+.04,0,zDoorR-.02);g.add(rearPivot);
+    const len=zDoorR-.02-rearEnd;
+    box(rearPivot,paint,.08,belt-base,len,0,(belt+base)*.5,-len*.5);
+    box(rearPivot,M.chrome,.1,.03,.14,-.01,belt-.12,-len+.16);
+    const topRear=Math.max(rearEnd,zAtC(yT)+.025);
+    const pane=sideWin([[zDoorR-.02,belt],[rearEnd,belt],[topRear,yT],[zDoorR-.02,yT]],0,rearPivot);
+    pane.position.z=-(zDoorR-.02);
+    sideWin([[rearEnd,belt],[zAtC(belt),belt],[zAtC(yT),yT],[topRear,yT]],-(hw-.06));
+  }else sideWin([[zDoorR + 0.03, belt], [zAtC(belt), belt], [zAtC(yT), yT], [zDoorR + 0.03, yT]].map(([z, y]) => [z, y]).reverse(), -(hw - 0.06));
   sideWin([[zDoorR + 0.03, belt], [zAtC(belt), belt], [zAtC(yT), yT], [zDoorR + 0.03, yT]], hw - 0.06);
   sideWin([[zDoorR - 0.03, belt], [zWs - 0.04, belt], [zAtA(yT) - 0.02, yT], [zDoorR - 0.03, yT]].reverse(), -(hw - 0.06));
   // 驾驶侧前门（铰链在前沿）
@@ -2463,6 +2481,46 @@ export function createPlayerCarMesh(typeKey = 'sedan', color = 0xd8dde3) {
   mergeStatic(body, skip); mergeStatic(inside, skip.add(scr));
   const lc = makeLightController(lamps);
   let doorT = 0;
+  if(hire){
+    const cab=hire.kind==='cab';
+    let lamp=null,flag=null,display=null;
+    if(cab){
+      box(g,M.black,.65,.05,.24,0,H+.026,-.15);
+      lamp=box(g,new THREE.MeshBasicMaterial({color:0xa3ffca}),.59,.16,.19,0,H+.125,-.15);
+      flag=box(g,new THREE.MeshBasicMaterial({color:0x56ee8c}),.24,.09,.06,-.48,belt+.095,zWs-.3);
+      for(const side of [-1,1])box(g,colorMat(0xffdf86),.014,.065,Math.min(1.6,L*.34),side*(hw+.004),belt-.195,.3);
+    }
+    if(typeof document!=='undefined'){
+      const screen=(width,height,w,h,x,y,z,rotation)=>{
+        const cv=document.createElement('canvas');cv.width=width;cv.height=height;
+        const map=new THREE.CanvasTexture(cv);map.colorSpace=THREE.SRGBColorSpace;
+        const m=new THREE.Mesh(PLANE(),new THREE.MeshBasicMaterial({map,toneMapped:false,side:THREE.DoubleSide}));
+        m.scale.set(w,h,1);m.position.set(x,y,z);m.rotation.y=rotation;g.add(m);
+        return (text,bg,col,size=52)=>{
+          const ctx=cv.getContext('2d');ctx.fillStyle=bg;ctx.fillRect(0,0,width,height);
+          ctx.fillStyle=col;ctx.font='bold '+size+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+          ctx.fillText(text,width/2,height/2,width-10);map.needsUpdate=true;
+        };
+      };
+      for(const dir of [-1,1]){
+        const ev=hire.kind==='eco';
+        screen(256,72,.48,.14,0,base+(dir===1?.2:.38),dir*(L*.5+.074),dir===1?0:Math.PI)(hire.plate,ev?'#8ee4ae':'#1c4ea5',ev?'#112f30':'#ffffff',44);
+        if(cab)screen(256,64,.56,.13,0,H+.127,-.15+dir*.098,dir===1?0:Math.PI)('临江  TAXI','#c6ffe2','#095343',48);
+      }
+      display=screen(320,110,.27,.091,0,belt+.09,zWs-.46,Math.PI);
+    }
+    Object.assign(g.userData,{
+      rearPivot, rearEye:new THREE.Vector3(-eyeX*.52,T.seatEye+.045,seatZ-.85),
+      rearSeat:new THREE.Vector3(-eyeX,base+.36,seatZ-.95),
+      rearOutside:{x:-hw-.48,z:(zDoorR+rearEnd)*.5},
+      setRear(t){rearPivot.rotation.y=Math.max(0,Math.min(1,t))*.91;},
+      meter(text,vacant){
+        if(lamp){lamp.material.color.set(vacant?0x9affd1:0xffc858);flag.visible=vacant;}
+        if(this._reading!==text){display?.(text,'#092325',vacant?'#8effc6':'#ffd07a',51);this._reading=text;}
+      }
+    });
+    g.userData.meter(cab?'空车':'在线',true);
+  }
   Object.assign(g.userData, {
     type: T, typeKey, length: L, width: W, height: H, lamps, steeringWheel: swSpin, doorPivot,
     driverEye: new THREE.Vector3(eyeX, T.seatEye + 0.05, seatZ - 0.1),

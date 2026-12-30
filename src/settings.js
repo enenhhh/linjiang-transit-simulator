@@ -45,6 +45,7 @@ export const defaults = {
   autoHold: true,         // 停车自动驻车（自动手刹）
   units: 'kmh',           // 'kmh'|'mph'
   showFps: false,
+  pickupMode:'balanced',
   showRideSpeed: false,
   lineId: null,
   busType: 'b12',
@@ -101,6 +102,7 @@ export function mergeStored(obj, legacyMetro = null) {
     if (d && typeof d === 'object') { if (v && typeof v === 'object') settings[k] = { ...clone(d), ...clone(v) }; }
     else settings[k] = v;
   }
+  if(!['fast','balanced','real'].includes(settings.pickupMode))settings.pickupMode='balanced';
   settings.showRideSpeed = obj.rev >= 12 && obj.showRideSpeed === true;
   if (!(obj.rev >= 10)) { if (obj.timeScale === 10) settings.timeScale = 4; }   // 旧版默认 10 倍流速 → 4 倍
   if (!(obj.rev >= 11)) {

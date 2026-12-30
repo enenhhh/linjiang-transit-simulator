@@ -1,0 +1,61 @@
+.hire-modal,.hire-trip,.hire-pin{--mint:#6ef3ca;--border:#ffffff21;--hi:#edfff9;--sub:#a5c5c7;color:var(--hi);font:500 14px/1.4 system-ui,"Microsoft YaHei",sans-serif;-webkit-tap-highlight-color:transparent;font-variant-numeric:tabular-nums;box-sizing:border-box}
+/* #ui > * disables pointer hit testing. Own the entire modal, including canvas, search and selects. */
+#ui > .hire-modal{pointer-events:auto}
+.hire-modal{position:fixed;inset:0;background:radial-gradient(ellipse at 35% 0%,#123342,#030a12 82%);display:grid;place-items:center;z-index:3100;pointer-events:auto;padding:max(9px,env(safe-area-inset-top)) max(13px,env(safe-area-inset-right)) max(9px,env(safe-area-inset-bottom)) max(13px,env(safe-area-inset-left))}
+.hire-modal *{box-sizing:border-box}
+.hire-modal header,.hc-row,.hc-stat,.hc-search,.hire-modal nav{display:flex;align-items:center;gap:6px}
+.hc-window,.hc-start{background:#0d202c;border:1px solid #8cc2d450;box-shadow:0 24px 70px #01071292;border-radius:19px;overflow:hidden;width:min(1020px,100%);height:min(650px,100%);display:flex;flex-direction:column;min-height:0}
+.hire-modal header{background:#0b1a24;padding:9px 16px;min-height:50px;border-bottom:1px solid var(--border);gap:16px}
+.hire-modal header strong{font-size:18px;letter-spacing:.08em;color:var(--mint)}
+.hire-modal header nav,.hc-start header span{flex:1}
+.hire-modal button,.hire-modal input,.hire-modal select,.hire-trip button{background:#213847;color:var(--hi);border:1px solid transparent;padding:8px 12px;font:inherit;font-weight:600;border-radius:10px;min-height:36px;cursor:pointer;touch-action:manipulation;white-space:nowrap}
+.hire-modal select{max-width:40%;padding:7px;font-size:13px}
+.hire-modal nav button{background:transparent;color:var(--sub)}
+.hire-modal button:hover,.hire-modal button.active,.hire-modal input:focus{background:#123f43;color:var(--mint);border-color:#55edbc87;outline:none}
+.hire-modal .hc-go,.hire-trip button:not(:first-child){background:var(--mint);color:#08272b;font-weight:750}
+.hc-go{flex:1}
+.hire-modal button:active,.hire-trip button:active{filter:brightness(1.2)}
+.hc-main{display:grid;grid-template-columns:minmax(0,1fr) clamp(330px,40%,430px);min-height:0;flex:1;position:relative}
+.hc-map{position:relative;min-height:0;overflow:hidden}
+.hc-map canvas{touch-action:none;cursor:crosshair;position:absolute;inset:0;display:block;width:100%;height:100%}
+.hc-map>span{position:absolute;left:14px;top:12px;background:#0a1825e6;color:var(--hi);padding:7px 11px;border-radius:9px;pointer-events:none;font-size:12px}
+.hc-map aside{position:absolute;right:12px;bottom:14px;display:grid;gap:4px}
+.hc-map aside button{padding:6px 10px;font-size:14px}
+.hc-main main{display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--border)}
+.hc-content{flex:1;overflow:auto;overscroll-behavior:contain;min-height:0;padding:15px 16px;scrollbar-width:thin}
+.hc-bottom{display:flex;flex-direction:column;gap:6px;padding:10px 14px;background:#102634;border-top:1px solid var(--border)}
+.hc-bottom:empty{display:none}
+.hc-bottom>.hc-go{min-height:44px;font-size:16px}
+.hc-fields,.hc-choices,.hc-start-cars{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.hc-fields button{text-align:left;overflow:hidden;text-overflow:ellipsis}
+.hc-fields i{display:inline-block;width:8px;height:8px;background:#72edb9;border-radius:50%;margin-right:7px}
+.hc-fields button+button i{background:#ffbf64}
+.hc-search{margin:8px 0}
+.hire-modal input{flex:1;min-width:0;cursor:text;user-select:text;background:#081722;border-color:var(--border)}
+.hire-modal input::placeholder{color:#9db2c2;font-weight:400}
+.hire-modal small,.hire-modal p,.hc-stat span{color:var(--sub);font-size:13px;font-weight:400}
+.hire-modal p{margin:6px 0 9px}
+.hire-modal h3{font-size:20px;margin:0 0 10px}
+.hire-modal h4{font-size:14px;margin:14px 0 7px}
+.hire-modal h2{font-size:26px;margin:4px 0;color:var(--mint)}
+.hc-hits button,.hire-modal .hc-near{width:100%;display:flex;justify-content:space-between;align-items:center;background:none;border-bottom:1px solid var(--border);border-radius:0}
+.hc-choices button{display:flex;justify-content:space-between;gap:3px;padding:8px;font-size:13px}
+.hc-choices b,.hire-trip strong{color:var(--mint)}
+.hc-stat{justify-content:space-between;padding:5px 0;gap:12px}
+.hc-row{justify-content:space-between;flex-wrap:wrap}
+.hc-row+ .hc-row,.hc-box{margin-top:8px}
+.hc-row button{flex:1;padding:6px 7px;font-size:13px}
+.hc-plate{display:inline-block;padding:5px 8px;margin-right:6px;color:#0b2830;background:var(--mint);border-radius:6px;font-size:16px;font-weight:800;letter-spacing:.06em}
+.hc-box{padding:12px;background:#091b26;border-radius:12px;border:1px solid var(--border)}
+.hc-start{width:min(620px,100%);height:auto;max-height:100%}
+.hc-start-body{padding:16px 24px;overflow:auto}
+.hc-start-cars{margin:12px 0;gap:9px}
+.hc-start-cars button{display:grid;gap:5px;text-align:left;padding:13px 18px}
+.hc-start-cars span{font-size:17px}
+.hc-start-cars b{color:var(--mint);font-size:13px}
+.hire-trip:not([hidden]){position:absolute;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));display:flex;align-items:center;border:1px solid #baebff45;border-radius:15px;pointer-events:auto;box-shadow:0 6px 14px #0004;background:#091b29ef;gap:4px;padding:3px;z-index:7}
+.hire-trip button{background:none;padding:6px 10px}
+.hire-pin{position:absolute;transform:translate(-50%,-100%);background:#15383ce8;border:1px solid var(--mint);color:var(--mint);border-radius:12px;padding:3px 9px;font-size:12px;pointer-events:none;z-index:1}
+.hire-pin:after{content:'';position:absolute;left:50%;top:100%;width:2px;height:17px;background:var(--mint)}
+@media(max-height:480px){.hire-modal{font-size:13px}.hire-modal header{padding:5px 10px;min-height:43px}.hire-modal header strong{font-size:16px}.hire-modal button,.hire-modal input{min-height:33px;padding:5px 9px}.hc-content{padding:9px 12px}.hc-search{margin:5px 0}.hc-bottom{padding:6px 10px}.hc-bottom>.hc-go{min-height:36px}.hire-modal p{margin:4px 0 6px;font-size:12px}.hc-start-body{padding:10px 18px}.hc-start-cars button{padding:8px 11px;gap:1px}.hc-start-cars span{font-size:15px}.hire-modal h2{font-size:20px}.hc-start-cars{margin:7px 0}.hire-trip button{font-size:12px;min-height:30px}.hire-trip:not([hidden]){bottom:max(6px,env(safe-area-inset-bottom))}}
+@media(max-width:620px){.hc-main{grid-template-columns:1fr;grid-template-rows:minmax(90px,42%) minmax(0,1fr)}.hire-modal header{gap:4px;padding:5px 7px}.hire-modal header strong{font-size:14px}.hire-modal header button{padding:5px;font-size:12px}.hire-modal nav{gap:1px}.hire-modal{padding:5px}.hc-map aside{display:flex;bottom:4px}.hc-row{gap:3px}.hc-row button{padding:5px}.hc-start-cars button{padding:8px}.hc-start-body{padding:12px}.hire-trip:not([hidden]){max-width:96vw;overflow:auto}}

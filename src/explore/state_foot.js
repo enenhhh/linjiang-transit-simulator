@@ -48,13 +48,18 @@ export class OnFootState extends PlayerState {
     if (ride && !this.visit.site.wood && (dx || dy)) {
       ride.pan = true;
     }
+    if((dx||dy)&&this.G.taxi)this.G.taxi.face=null;
     super.look(dx, dy, zoom);
   }
   update(dt, phoneOpen) {
     const G = this.G, p = G.player, inp = G.input, cam = G.xcam;
     const visit = this.visit;
     if(visit.ride){ visit.advance(dt); return; }
-    const m = phoneOpen || G.hud.helpOpen ? { x: 0, y: 0, mag: 0 } : inp.move();
+    let m = phoneOpen || G.hud.helpOpen ? { x: 0, y: 0, mag: 0 } : inp.move();
+    if(G.taxi?.walking||G.taxi?.face){
+      const tracking=G.taxi.panel.el&&G.taxi.panel.tab==='order';
+      m=G.taxi.walkInput(m,dt,(!phoneOpen||tracking)&&!G.hud.helpOpen&&!visit.inside);
+    }
     const run = inp.run() && m.y > -0.3, slow = inp.slow();
     let vmax = run ? RUN : slow ? SLOW : WALK;
     let target = 0, wantH = p.h;
@@ -253,10 +258,10 @@ export class OnFootState extends PlayerState {
     else if (n.stray) out.push({ key: 'E', text: '扫码骑车', action: 'interact', short: '扫码' });
     else if (n.emptyDock) out.push({ text: '这个停放点暂时没有车' });
     if (n.ent) out.push(G.metroHook ? { text: `${n.ent.station.name}站 ${n.ent.ent.label || ''} · 走进出入口即可进站`, dim: true } : { key: 'E', text: `进站 · ${n.ent.station.name}站 ${n.ent.ent.label || ''}`, action: 'interact', short: '进站' });
-    if (!out.some(o => o.action) && !G.touch && !n.hall) {
+    if (!G.taxi?.order && !G.taxi?.driver && !out.some(o => o.action) && !G.touch && !n.hall) {
       if (!G.car || Math.hypot(G.car.phys.x - G.player.x, G.car.phys.z - G.player.z) > 60) out.push({ key: 'G', text: '召唤车辆', dim: true });
     }
-    if (G.touch && !n.hall) out.push({ text: '召唤', action: 'summon', short: '召唤车辆', touch: false });
+    if (G.touch && !G.taxi?.order && !G.taxi?.driver && !n.hall) out.push({ text: '召唤', action: 'summon', short: '召唤车辆', touch: false });
     return out;
   }
   rightPanel() {

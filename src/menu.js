@@ -1,3 +1,4 @@
+import {driverMenu} from './taxi/phone.js';
 import {tramSetup} from './tram/setup.js';
 import { hasBusReverse, loopDirection, loopArrow } from './bus_directions.js';
 // 主菜单 / 出车准备 / 设置（第 10 轮重做）。
@@ -110,6 +111,10 @@ export function installMenu(UI, K) {
           pin.title = '在地图上选择城市漫游的出生点'; pin.setAttribute('aria-haspopup','dialog');
           pin.onclick = () => { this.cb.onUiSound?.('ok'); this.cb.onSpawnMap(pin); };
           row.append(b,pin); nav.appendChild(row);
+        } else if(en==='SETTINGS'&&this.cb.onHire){
+          const row=h('div','mm-explore-row'),pin=h('button','mm-spawn-entry hire-open','出租 / 网约');
+          pin.title='出租车与网约车司机';pin.onclick=()=>driverMenu(this);
+          row.append(b,pin);nav.appendChild(row);
         } else nav.appendChild(b);
       });
       side.appendChild(nav); scr.appendChild(side);
@@ -565,7 +570,8 @@ export function installMenu(UI, K) {
           const autoIs = IS_MOBILE ? '触屏' : '键盘';
           pick('controlMode', '控制方式', [['auto', '自动'], ['keyboard', '键盘'], ['touch', '触屏']],
             v => (v === 'auto' ? `按设备判断，当前是${autoIs}界面` : v === 'touch' ? '屏幕上显示方向盘、踏板和按钮；键盘仍然可用' : '不显示屏幕按键；手柄随时可用'));
-          toggle('showRideSpeed', '乘坐时显示速度', '公交、地铁和有轨电车乘坐时显示车速，模拟乘坐公交时同时显示司机风格。驾驶仪表始终保留。');
+          pick('pickupMode','打车接驾',[['fast','快速'],['balanced','均衡'],['real','真实']],v=>v==='real'?'只由附近空车接驾':(v==='fast'?'目标 5–15 秒':'目标 10–30 秒')+'，以安全和实际路况为准');
+          toggle('showRideSpeed', '乘坐时显示速度', '公交、地铁、电车和打车时显示车速，模拟乘坐公交时同时显示司机风格。驾驶仪表始终保留。');
           toggle('autoHold', '自动手刹', '停稳后自动驻车');
           range('steerSensitivity', '转向灵敏度', 0.3, 2, 0.05, x);
           pick('units', '单位', [['kmh', '公制 km/h · 米'], ['mph', '英制 mph · 英尺']], '公交驾驶速度与里程；地铁仪表、漫游和导航使用公制');

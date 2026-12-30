@@ -37,6 +37,8 @@ export function resolveIndicators(b,turn,d,service) {
 export function carSignal(a,U) {
   const m=a.lc||a.lcCarry?.lc, pos=a.lcCarry?.pos??a.lanePos;
   if(m&&Math.abs(m.target-pos)>.001)return m.target<pos?'left':'right';
+  if(a.mode==='lane'&&a.hireStop?.edge===a.e?.id&&a.dir===a.hireStop?.dir&&
+     a.hireStop.s-a.s<42&&a.hireStop.s-a.s>=-.25)return 'right';
   if(a.mode!=='turn'&&U-a.s>=50)return null;
   const tt=a.decision?.tt;
   return tt==='right'?'right':tt==='left'||tt==='uturn'?'left':null;

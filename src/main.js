@@ -1,3 +1,4 @@
+import {attachMarket} from './taxi/flow.js';
 import {createFrameSampler,sampleText} from './local_frame_sample.js';
 import './tram/style.css';
 import './flow_browser.js';
@@ -86,6 +87,7 @@ async function enter(mode, cfg = {}) {
     cityFlow.setTramScale(scale);
     cityFlow.setEventDay(settings.eventDay||'auto');
     cityFlow.setDemandScale(settings.passengerRate??1);
+    attachMarket(cityFlow,{scale,weather:settings.weather});
     const opts = { renderer, container, ui, settings, city, audio, cityFlow };
     if (isBus) {
       session = new Game({ ...opts, config: cfg }, true);
@@ -96,6 +98,7 @@ async function enter(mode, cfg = {}) {
     } else {
       const { ExploreGame } = await import('./explore.js');
       session = new ExploreGame({ ...opts, ride: isRide ? cfg : null,
+        hireConfig:mode==='explore'?cfg.hire:null,
         spawnRequest: mode === 'explore' ? cfg.spawn : null,
         onExit: () => { explore = null; quitToMenu(true); } }, true);
     }
@@ -164,6 +167,7 @@ const ui = renderer && new UI(uiRoot, settings, {
   qualityContext:()=>({aa:renderer.getContext().getContextAttributes()?.antialias??null,wantAA:startQuality(settings)!=='low'}),
   onStart: (cfg) => start(cfg),
   onExplore: () => startExplore(),
+  onHire:hire=>enter('explore',{hire}),
   onSpawnMap: source => {
     if (!city || inMode() || entering) return;
     const resume = garage.running;

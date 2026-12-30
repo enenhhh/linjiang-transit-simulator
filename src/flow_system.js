@@ -78,7 +78,7 @@ export class CityFlow {
  _lineKey(s){return s.mode+':'+s.line;}
  _queueKey(stop,svc){return stop+'!'+svc;}
  _schedule(t,tag,d){this.heap.push(t,tag,d);}
- _start(t){this._init();this.sampledSince=t;this.now=t;this.target=t;this.day=secDay(t);this.nextDemand=t;
+ _start(t){this._init();this.sampledSince=t;this.now=t;this.target=t;this.day=secDay(t);this.nextDemand=t;this.hire?.start(t);
    for(const s of this.net.services){if(s.mode==='tram'&&this.physicalTram)continue;if(!s.departures?.length||!s.stops?.length)continue;
     const dur=s.arrivals?.at(-1)||0;for(let day=secDay(t)-1;day<=secDay(t);day++){const base=day*DAY,ds=s.departures;
       for(let i=lower(ds,t-base-dur-1);i<ds.length&&ds[i]+base<t;i++){const dep=base+ds[i];const ix=lower(s.arrivals,t-dep);if(ix<s.stops.length)this._startService(s,dep,ix,dep+s.arrivals[ix]);}}
@@ -121,6 +121,7 @@ export class CityFlow {
    this.heap.pop();switch(e.tag){
     case 'departure':this._startService(e.d,e.t,0,e.t);this._nextDeparture(e.d,e.t+0.01);break;
     case 'remote':this._remote(e.d);break;
+    case 'hire':this.hire.process(e.d);break;
     case 'physical-tram':this._physicalTramEvent(e.d);break;
     case 'walk':this._arriveWalk(e.d);break;
     case 'egress':this.live.walking-=e.d.n;this.live.completed+=e.d.n;e.d.state='done';break;
@@ -137,7 +138,7 @@ export class CityFlow {
    else{this._retire(r,s.stops[ix]);}
  }
  add(o){const n=Math.floor(o.count);if(n<=0||!Number.isFinite(n))return;
-  const g={id:++this.serial,n,from:o.from,to:o.to,at:o.from,born:o.departSec??this.now,plannedAt:this.now,purpose:o.purpose,profile:o.profile||{},orig:o.originZone??o.from,dest:o.destinationZone??o.to,attempt:0,legs:null,leg:0,token:0,deniedDay:-Infinity};
+  const g={id:++this.serial,demandId:o.demandId,n,from:o.from,to:o.to,at:o.from,born:o.departSec??this.now,plannedAt:this.now,purpose:o.purpose,profile:o.profile||{},orig:o.originZone??o.from,dest:o.destinationZone??o.to,attempt:0,legs:null,leg:0,token:0,deniedDay:-Infinity};
   this.live.generated+=n;this.daily.tripStarts+=n;
   g.initialWalk=o.initialWalk||0;g.access=o.accessM||0;g.egress=o.egressM||0;g.accessChoices=o.accessChoices;g.egressChoices=o.egressChoices;
   if(o.direct){this.live.planning+=n;this._accept(g,{from:g.from,to:g.to,access:0,egress:15,legs:[o.direct]});}
@@ -150,6 +151,7 @@ export class CityFlow {
  _flush(){if(this.worker&&this.batch.length){const jobs=this.batch.splice(0);try{this.worker.postMessage({jobs,now:this.now,crowding:this._crowd()});this.planPerf.batches++;}catch{this._loseWorker();}}}
  _fallback(until){if(this.worker){this._flush();return;}let n=0;while(n<this.fallback.length&&performance.now()<until){const id=this.fallback[n++],g=this.pending.get(id);if(!g)continue;this.pending.delete(id);this.planPerf.fallback++;this._accept(g,pickFlowPath(this.net,this._job(g),this.now,this._crowd(),g.avoid));}if(n)this.fallback.splice(0,n);}
  _accept(g,result){this.live.planning-=g.n;const legs=result?.legs;
+  if(this.hire&&!this.hire.offer(g,result))return;
   g.accessChoices=null;g.egressChoices=null;
   if(result?.walkOnly){g.state='walk';this.live.walking+=g.n;this._schedule(Math.max(this.now,g.born)+Math.max(0,(result.access+result.egress)/1.3-(g.initialWalk||0)),'egress',g);return;}
   if(!legs?.length){this.abandonReasons[result?.why==='access'?'access':g.attempt?'replanNoRoute':'noRoute']+=g.n;g.state='abandon';this.live.abandoned+=g.n;return;}
@@ -181,7 +183,7 @@ export class CityFlow {
    for(const id of targets){const ls=r.loads.get(id);if(!ls)continue;
     while(ls.length&&limit>0){let g=ls[0];const n=Math.min(limit,g.n);if(n===g.n)ls.shift();else{g.n-=n;g={...g,n};}limit-=n;a+=n;r.load-=n;this.live[s.mode]-=n;g.lastMode=s.mode;
      if(id!==stop){this._rerouteFrom(g,stop);}else if(++g.leg<g.legs.length){sum(this.daily.transfers,s.mode+'→'+(this.net.serviceById.get(g.legs[g.leg].service)?.mode??'?'),n);this._walk(g);}
-     else {g.state='walk';this.live.walking+=n;this._schedule(this.now+(g.egress||0)/1.3+(g.legs.at(-1)?.egressSec||0),'egress',g);}
+     else {if(this.hire&&g.egress>=380&&!this.hire.offer(g,null,stop))continue;g.state='walk';this.live.walking+=g.n;this._schedule(this.now+(g.egress||0)/1.3+(g.legs.at(-1)?.egressSec||0),'egress',g);}
     }if(!ls.length)r.loads.delete(id);}}
   const key=this._queueKey(stop,s.id),q=this.q.get(key),usable=Math.max(0,r.cap-(o.reserved||0)),alimit=o.boardLimit??Infinity;
   if(boardOk&&q){for(const g of q){const l=g.legs[g.leg];if(l.boardIndex!=null&&ix>=0&&l.boardIndex!==ix)continue;
@@ -233,6 +235,7 @@ export class CityFlow {
  // events unchanged, including events invalidated by an intervening claim.
  retimeHandoffs(scale){
   if(!Number.isFinite(scale)||scale<1||scale>4||this.now==null)return;
+  this.hire?.retime(scale);
   let changed=false;
   for(const e of this.heap.a){
    if(e.tag!=='remote'||!e.d.handoffScale||e.d.handoffScale===scale)continue;

@@ -1,3 +1,5 @@
+import {TaxiSession} from './taxi/session.js';
+import {TaxiPassenger} from './taxi/ride.js';
 import {TramState} from './tram/state.js';
 import { stationWalk } from './metro/walk.js';
 import { SimTickClock } from './sim_tick_clock.js';
@@ -130,9 +132,10 @@ export class ExploreGame {
     this.input.bindJoystick(this.hud.$.joy, this.hud.$.knob);
     this.input.bindHold(this.hud.$.pedals.querySelector('.throttle'), 'throttle');
     this.input.bindHold(this.hud.$.pedals.querySelector('.brake'), 'brake');
+    if(this.cityFlow?.hire)this.taxi=new TaxiSession(this);
     this._initPhone();
 
-    this.states = { tram:new TramState(this),
+    this.states = { taxiPassenger:new TaxiPassenger(this), tram:new TramState(this),
       onFoot: new OnFootState(this), cycling: new CyclingState(this), driving: new DrivingState(this),
       busPassenger: new BusPassengerState(this), metroPassenger: new MetroPassengerState(this),
     };
@@ -149,6 +152,7 @@ export class ExploreGame {
       this.spawnRequest = null;
     }
     this.setState('onFoot', { spawn: true });
+    if(this.hireConfig)this.taxi?.startDriver(this.hireConfig);
     this.xcam.yaw = this.player.h; this.xcam._blendT = 1;
 
     if (this.rideConfig) this._setupRide(this.rideConfig);
@@ -247,6 +251,7 @@ export class ExploreGame {
       }
       return;
     }
+    if(this.taxi?.act(a,p))return;
     if(this.mode==='tram' && a!=='fullscreen')return this.state.action(a,p);
     // H 在开车时是喇叭，所以开车时按 H 不弹帮助；F1 在任何状态下都是帮助
     if (a === 'help' && !(this.state && this.state.name === 'driving' && p.code === 'KeyH')) { this.hud.showHelp(this.hud.helpOpen ? null : helpHTML(this.touch)); return; }
@@ -298,7 +303,7 @@ export class ExploreGame {
         getRoadNav: () => this.roadNav,
         onStartNav: (dest, mode, route) => this.startRoadNav(dest, mode, route),
         onStopNav: () => this.stopRoadNav(true),
-        onClose: () => {},
+        onClose: () => this.taxi?.panel.close(),
       });
     } catch (e) { console.warn('[phone]', e); this.phone = null; }
   }
@@ -308,6 +313,9 @@ export class ExploreGame {
     this.phone.toggle();
   }
   serviceAction(a, d = {}) {
+    if(this.taxi&&['taxi','taxiHistory','taxiLive'].includes(a)){
+      this.taxi.open(a==='taxiHistory'?'history':a==='taxiLive'?'live':null);return;
+    }
     if (a === 'summon') this.summonCar(d.type || 'sedan');
     else if (a === 'recall') this.recallCar();
     else if (a === 'wait') {
@@ -508,12 +516,13 @@ export class ExploreGame {
   }
 
   // ================= 召唤车辆 =================
-  summonCar(type = this.car?.type || 'sedan') {
+  summonCar(type = this.car?.type || 'sedan',hire=null,berth=null) {
+    if(this.taxi?.order||this.taxi?.driver){this.hud.toast('营运与叫车期间不能换车');return false;}
     if (this.state.name === 'driving') { this.hud.toast('正在驾驶中'); return false; }
     if (this.state.name === 'busPassenger' || this.state.name === 'metroPassenger') { this.hud.toast('乘车途中无法召唤车辆'); return false; }
     const p = this.location();
     const extra = this.car ? [] : [];
-    const spot = findSummonSpot(this.city, this.traffic, p.x, p.z, { len: CAR_TYPES[type].length, wid: CAR_TYPES[type].width, player: p, extra });
+    const spot = berth||findSummonSpot(this.city, this.traffic, p.x, p.z, { len: CAR_TYPES[type].length, wid: CAR_TYPES[type].width, player: p, extra });
     if (!spot) { this.hud.toast('附近没有可以安全停车的路边位置', 'warn'); return false; }
     this.recallCar(true);
     const T = CAR_TYPES[type];
@@ -522,18 +531,20 @@ export class ExploreGame {
     phys.reset(spot.x, spot.z, spot.h, spot.y || 0, spot.pitch || 0);
     phys.edgeHint = { edge: spot.edge, dirSign: spot.dir };
     const colors = [0xd8dde3, 0x1d3f7a, 0x8b1a1a, 0x2b2f33, 0xe8e8e8];
-    const mesh = createPlayerCarMesh(type, colors[(this._carN = (this._carN || 0) + 1) % colors.length]);
+    const mesh = createPlayerCarMesh(type, hire?.color??colors[(this._carN = (this._carN || 0) + 1) % colors.length],hire);
     mesh.position.set(spot.x, phys.y, spot.z); mesh.rotation.order = 'YXZ'; mesh.rotation.set(-phys.pitch, spot.h, 0);
     this.scene.add(mesh);
     const obs = { x: spot.x, y: phys.y, pitch: phys.pitch, height: phys.height, z: spot.z, h: spot.h, len: T.length, wid: T.width, speed: 0, kind: 'car', v: 0, playerCar: true };
     this.car = { type, T, phys, mesh, parked: true, obs, fadeT: 0, hazard: true, hazardT: 3.5, gear: 'P', y: phys.y, lightsMode: 'auto' };
     mesh.userData.fadeIn(0.01);
     this.audio.playCardBeep?.();
+    if(hire)return true;
     const d = Math.round(spot.dist);
     this.hud.banner(`${T.name}已停在路边 · 距你约 ${d} m · 双闪提示中`, 4);
     return true;
   }
   recallCar(silent = false) {
+    if(this.taxi?.driver){if(!silent)this.hud.toast('营运车辆不能收回');return;}
     if (!this.car) return;
     if (this.state.name === 'driving') { if (!silent) this.hud.toast('请先下车'); return; }
     this.scene.remove(this.car.mesh);
@@ -640,7 +651,7 @@ export class ExploreGame {
     this.traffic?.beginVisualFrame?.();
     const sim = this.simClock ??= new SimTickClock();
     try { if (!this.paused) {
-      this.aq.tick(raw);                      // auto quality uses actual render intervals
+      if(!this.taxi?.panel.el)this.aq.tick(raw);                      // auto quality uses actual render intervals
       this.input.poll(dt);                    // sample edges even on frames with no simulation tick
       if (!this.paused && !this._exited) sim.advance(raw*(this._inspectRate??1), tick => {
         if (this.paused || this._exited) return false;
@@ -655,7 +666,9 @@ export class ExploreGame {
     this.traffic?.finishVisualFrame?.();
     sim.display(this,this.paused);
     this.world?.updateMobileShadows?.(dt);
-    this.renderer.render(this.scene, this._inspectCamera?.()??this.camera);
+    // The ride map is fully opaque. Keep every simulation step and visual
+    // lifecycle callback, skip only the street submission hidden underneath.
+    if(!this.taxi?.panel.el)this.renderer.render(this.scene, this._inspectCamera?.()??this.camera);
   }
   update(dt, inputPolled=false) {
     if (!inputPolled) this.input.poll(dt);
@@ -685,6 +698,7 @@ export class ExploreGame {
     if (this.car && this.car.parked) this.traffic.extraObstacles.push(this.car.obs);
     const pl = this.state.playerObstacle();
     this.traffic.update(dt, { player: pl, depotBoarding:true, timeOfDay: this.tod, weather: this.weather, grip: this.weather === 'rain' ? 0.7 : 1, audio: this.audio, passengers: this.passengers, onEvent: (e) => this.state.onTrafficEvent?.(e) });
+    this.taxi?.update(dt);
     this.world.syncDepotVisuals(dt);
     this.world.syncPlatformGates(this.traffic.buses);
     this.passengers.update(dt, { timeOfDay: this.tod, weather: this.weather, player: pos, buses: this.traffic.buses, onEvent: (e) => this.state.onPaxEvent?.(e) });
@@ -701,7 +715,7 @@ export class ExploreGame {
     const metro = this.mode === 'metroPassenger', station = metro && this.state.hook?.space !== 'train';
     this.audio.updateScene?.(dt, {
       mode: this.mode, listener: pos, camera: this.camera, trams: this.traffic.trams, buses: this.traffic.buses, occupied: this.state.bus,
-      cabin: (this.mode==='tram'&&this.state.view!==1)||this.mode === 'busPassenger' || (this.mode === 'driving' && this.state.view !== 'chase'),
+      cabin: (this.mode==='taxiPassenger'&&this.state.inner)||(this.mode==='tram'&&this.state.view!==1)||this.mode === 'busPassenger' || (this.mode === 'driving' && this.state.view !== 'chase'),
       hour: this.tod, cars: this.traffic.cars.length, wet: this.weather === 'rain' && !this.world.halls?.inside && !this.world.visitInside, metro, station: station || this.world.halls?.inside || this.world.visitInside,
       walker: station || this.mode === 'onFoot' ? this.player : null
     });
@@ -745,6 +759,8 @@ export class ExploreGame {
     }
     this.hud.setStatus(s.hudStatus());
     const pr = s.prompts();
+    this.taxi?.hud();
+    if(this.taxi?.boardable())pr.unshift({key:'E',text:'打开右后门',short:'上车',action:'hireBoard'});
     const actions = s.touchActions ? s.touchActions(pr) : pr.filter(p => p.action).slice(0, 3)
       .map((p, i) => ({ id: p.action, label: p.short || p.text, primary: i === 0 }));
     // 触屏有同样文字的可按按钮时，不再出一条复制品。保留比按钮多的指引，以及电脑键位提示。
@@ -757,7 +773,7 @@ export class ExploreGame {
     this.hud.setDrive(s.driveHud ? s.driveHud() : null);
     // 城市通导航（含地铁）：地面上指向进站口；站内 / 车内由 MetroRide 自己更新
     if (this.metroHook && s.name !== 'metroPassenger') this.hud.setGuide(this.metroHook.footGuide(this));
-    if (this.phone?.isOpen) this.phone.setLocation?.(this.location());
+    if (this.phone?.isOpen&&!this.phone.coveredByCab) this.phone.setLocation?.(this.location());
   }
 
   // ================= 地铁 =================
@@ -806,6 +822,7 @@ export class ExploreGame {
       this.audio.playRain(false); this.audio.playHorn(false); this.ann?.dispose?.();
       this.audio.update({ speed: 0, motorLoad: 0, motorRpm: 0, regen: 0, inside: false, doorsMoving: false, indicator: false, raining: false, wind: 0 });
     } catch (e) { /* ignore */ }
+    this.taxi?.dispose();
     this.input?.dispose();
     try { this.phone?.dispose?.(); } catch (e) { /* ignore */ }
     try { this.route?.dispose(); } catch (e) { /* ignore */ }

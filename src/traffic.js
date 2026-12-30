@@ -1,3 +1,4 @@
+import {obbOverlap} from './physics.js';
 import { localDoors, doorPoint } from './door_geometry.js';
 import {sampleDemand} from './traffic_demand.js';
 import {personGeometry} from './indoor_people.js';
@@ -865,15 +866,42 @@ export class Traffic {
     const dx = x - pl.x, dz = z - pl.z, d = Math.hypot(dx, dz) || 1;
     return (dx * Math.sin(pl.h || 0) + dz * Math.cos(pl.h || 0)) / d > 0.5;
   }
-  _spawnCar(px, pz, rMin, rMax) {
-    const c = this._pickEdgeNear(px, pz, rMin, rMax); if (!c) return false;
-    const kind = weighted(CAR_KINDS);
+  // A hire is an additional ordinary car with an explicit, checked entry.
+  // It never consumes an ambient vehicle slot or bypasses the spatial hash.
+  spawnHire(spot,kind,mesh,initialSpeed=0) {
+    const e=this.city.edges[spot.edge];
+    if(!canDrive(this.city,e,spot.dir)||e.closed||e.ramp||e.busLane||e.roundaboutRole||
+        spot.lane!==e.lanes-1||spot.s<15||this.city.usableLength(e)-spot.s<15||
+        !['sedan','suv','taxi','mpv'].includes(kind))return null;
+    const p=this.city.laneCenter(e,spot.dir,spot.lane,spot.s);
+    // query() returns *whole cells*, including walkers on the sidewalk
+    // or the opposite carriageway. Check the padded swept footprint here.
+    const footprint={...p,len:5.45,wid:2.55,height:2};
+    for(const b of this.hash.query(p.x,p.z,60,[])){
+      if(!heightOverlap(p,b))continue;
+      if(obbOverlap(footprint,b))return null;
+      const dx=b.x-p.x,dz=b.z-p.z;
+      const front=dx*Math.sin(p.h)+dz*Math.cos(p.h),side=dx*Math.cos(p.h)-dz*Math.sin(p.h);
+      if(Math.abs(side)<2+(b.wid||1)/2 && Math.abs(front)<6+(b.len||1)/2+
+        (front<0?Math.max(8,(b.speed||0)*1.9):Math.max(8,initialSpeed*1.9)))return null;
+    }
+    const a=this._spawnCar(0,0,0,0,{...spot,e,kind,mesh,initialSpeed});
+    if(a){this.hireCount=(this.hireCount||0)+1;return a;}return null;
+  }
+  retireHire(a){
+    if(!a?.hire)return false;
+    const i=this.cars.indexOf(a);if(i<0)return false;
+    this._despawn(this.cars,i);return true;
+  }
+  _spawnCar(px, pz, rMin, rMax, hire=null) {
+    const c = hire || this._pickEdgeNear(px, pz, rMin, rMax); if (!c) return false;
+    const kind = hire?.kind || weighted(CAR_KINDS);
     const a = new Agent(this._nid++);
     a.type = 'car'; a.kind = kind;
-    a.busOK = kind === 'taxi' && rnd() < 0.05;
-    const lane = Math.floor(rnd() * (this.maxLane(c.e, a) + 1));
+    a.busOK = !hire && kind === 'taxi' && rnd() < 0.05;
+    const lane = hire ? c.lane : Math.floor(rnd() * (this.maxLane(c.e, a) + 1));
     const p = this.city.laneCenter(c.e, c.dir, lane, c.s);
-    if (this.hash.query(p.x, p.z, 12, this._tmp).some(o => heightOverlap(p, o))) return false;
+    if (!hire&&this.hash.query(p.x, p.z, 12, this._tmp).some(o => heightOverlap(p, o))) return false;
     const D = this._drivers.take(a);
     a.pers = D.pace < .3 ? 'calm' : D.pace > .75 ? 'aggressive' : 'normal';
     a.P = this._individual(PERS.normal, kind, a);
@@ -883,12 +911,16 @@ export class Traffic {
     Object.assign(a, { e: c.e, dir: c.dir, lane, lanePos: lane, s: c.s, mode: 'lane', route: [], lc: null,
       latExtra: 0, roll: 0, waitT: 0, blockT: 0, honkCd: 0, panic: 0, flash: 0, cutT: 0, lcCd: 2 + rnd() * 4, prevColor: null, decision: null });
     a.v = Math.min(this._v0(a, c.e) * 0.7, 10);
-    a.mesh = this._mesh(kind);
+    if(hire){
+      a.hire=true;a.lcCd=0;a.v=clamp(hire.initialSpeed,0,a.v);
+      a.mesh=hire.mesh;
+      if(a.mesh){a.len=a.mesh.userData.length;a.wid=a.mesh.userData.width;this.scene?.add(a.mesh);}
+    }else a.mesh = this._mesh(kind);
     this._place(a);
     this.cars.push(a);
     // 立即登记到空间哈希：同一帧内（尤其首帧批量生成）后续车辆不会生成在它身上
     this.hash.add({ x: a.x, y: a.y || 0, pitch: a.pitch || 0, height: a.height, z: a.z, h: a.h, len: a.len, wid: a.wid, speed: a.v, acc:a.acc, kind, ref: a });
-    return true;
+    return hire?a:true;
   }
   /** 每辆车独立的驾驶风格：性格基线 + 车型 + 个体随机抖动 */
   _individual(base, kind, a) {
@@ -937,7 +969,7 @@ export class Traffic {
     const a = list[i];
     this._skewForget(a);
     this._drivers.release(a);
-    this._release(a.kind, a.mesh);
+    if(a.hire){this.hireCount--;a.mesh?.removeFromParent();}else this._release(a.kind, a.mesh);
     this._rcRelease(a);
     if (a._rcPendingExit) this._rcAdvanceExit(a, Infinity);
     if (a.jn != null) this.junctionOcc.get(a.jn)?.delete(a);
@@ -2598,7 +2630,9 @@ export class Traffic {
     if (!a.lc) a.overtake = null;
     if (a.cutT > 0) a.cutT -= dt;
     if (a.ghost > 0) a.ghost -= dt;
-    if (!a.decision && (!a.deadEnd||this.time>=(a._retryDead??0)) && U - a.s < (isMotorway(e) ? 260 : a.driver ? 108 + a.v * 3 + a.driver.lane * 18 : 90)) { this._decide(a); if(a.deadEnd)a._retryDead=this.time+3; }
+    const stoppingHere=a.hireStop&&a.hireStop.edge===e.id&&a.hireStop.dir===a.dir&&
+      a.hireStop.s>=a.s-.25&&a.lane===a.hireStop.lane&&!a.lc;
+    if (!stoppingHere&&!a.decision && (!a.deadEnd||this.time>=(a._retryDead??0)) && U - a.s < (isMotorway(e) ? 260 : a.driver ? 108 + a.v * 3 + a.driver.lane * 18 : 90)) { this._decide(a); if(a.deadEnd)a._retryDead=this.time+3; }
     if (a.deadEnd && U - a.s < a.len / 2 + 1) {
       this._rcRelease(a);
       a.v = 0; a.s = Math.min(a.s, U - a.len / 2 - 0.1);
@@ -2787,6 +2821,20 @@ export class Traffic {
     acc = clamp(acc - 9.81 * Math.sin(a.pitch || 0), -8*(a._adhesion||1), a.P.a * (a.v < 8 ? 1.8 : 1.2));
     // 已停稳等人时不再用普通停止线控制器向前补齐最后几十厘米。
     if (a._yieldPed && a.v < .1 && distLine < 3.5) acc = Math.min(acc, 0);
+    // Approach the booked kerb along the current lane. Only the correct
+    // outside lane can be a stop. Never force a merge to make a deadline.
+    const kerb=a.hireStop;
+    const nearKerb=kerb&&e.id===kerb.edge&&a.dir===kerb.dir&&a.s<=kerb.s+.25;
+    const room=nearKerb&&a.lane===kerb.lane&&!a.lc?Math.max(0,kerb.s-a.s):Infinity;
+    if(room<90){
+      // Feed the deceleration of the speed profile forward. Purely reactive
+      // tracking left ~1 m/s at the last centimetre and hit the hard clamp.
+      const comfort=1.65*(a._adhesion||1);
+      const remain=Math.max(0,room-.35);
+      const target=Math.min(11,Math.sqrt(2*comfort*remain),remain*.95);
+      const ff=target>=11?0:Math.min(comfort,target*.95);
+      acc=Math.min(acc,clamp((target-a.v)*2.2-ff,-6,2));
+    }
     const priorStart=acc;
     if (a._lightWait) acc = holdForStart(a, this.time, acc, ds === Infinity && mergeLimit(a, this.time) === Infinity && !a._pedCreep &&
       !a._yieldPed && (!lead.obj || lead.gap > 5) && this.time - (a._yAt ?? -Infinity) > .25);
@@ -2804,8 +2852,14 @@ export class Traffic {
     const solid=Math.min(this._adjacentTurnBody(a,distLine,dt),this._leftPocket(a,distLine,ctx),this._occupiedSkew(a,distLine),this._stoppedTransitLimit(a,distLine,dt));
     if(solid!==Infinity) acc=Math.min(acc,stopAccel(a.v,solid,Math.max(2,a.P.b)));
     a.acc = acc;
-    const resolved=Math.min(dt>0?solid/dt:Infinity, Math.max(0,a.v+acc*dt));
-    if (solid<Infinity && dt>0) a.acc=(resolved-a.v)/dt;
+    if(room<90){
+      const dd=Math.max(0,room-.18);
+      // Lock out downhill creep at a stop and keep the final braking reserve.
+      if(a.v>.02&&dd<Math.max(1,a.v*a.v/3.7))acc=Math.min(acc,Math.max(-6,-a.v*a.v/(2*Math.max(.035,dd))));
+      if(room<.49&&a.v<.14)acc=Math.min(acc,-.7);
+    }
+    const resolved=Math.min(dt>0?Math.min(room,solid)/dt:Infinity, Math.max(0,a.v+acc*dt));
+    if ((solid<Infinity||room<Infinity) && dt>0) a.acc=(resolved-a.v)/dt;
     a.v=resolved;
     // 远处车辆每两帧更新一次，积分最后一步不能越过仍未获准的停止线。
     if ((holdLine || a._redTime > 0 || ds!==Infinity&&(a._yieldPed||a._phase?.color==='yellow')) && distLine >= 0 && dt > 0) a.v = Math.min(a.v, Math.max(0, distLine - 0.05) / dt);
@@ -2818,6 +2872,16 @@ export class Traffic {
     }
     detectLine(this,a,rcNode!=null?rcNode+':'+e.id:null,distLine-a.v*dt,a._phase?.color,a._rightRed);
     a.s += a.v * dt;
+    if(a.hire&&!a.lc&&(a.latExtra||room<19)){
+      const goal=room<19?Math.max(0,Math.min(.54,(e.laneWidth-a.wid)*.5-.22)):0;
+      const step=Math.max(0,a.v*dt)*.048;
+      if(step>0){
+        const shift=clamp(goal-a.latExtra,-step,step);
+        if(!shift||(!this.hash.query(a.x,a.z,7,this._tmp).some(o=>o.ref!==a&&heightOverlap(o,a)&&
+          Math.abs((o.x-a.x)*Math.cos(a.h)-(o.z-a.z)*Math.sin(a.h)-shift*-1)<(a.wid+(o.wid||.5))*.5+.32&&
+          Math.abs((o.x-a.x)*Math.sin(a.h)+(o.z-a.z)*Math.cos(a.h))<(a.len+(o.len||.5))*.5+.75)))a.latExtra+=shift;
+      }
+    }
     if (a._rcPendingExit) this._rcAdvanceExit(a, a.v * dt);
     // 4) 变道
     this._laneChange(a, dt, U, ctx);
@@ -3103,7 +3167,11 @@ export class Traffic {
     const nearPlayer = this._playerNear(a, 24, 5.5);
     // 强制：为转向提前进入正确车道
     let want = null, mandatory = false;
-    if (a.decision) {
+    const berth=a.hireStop;
+    if(berth&&berth.edge===e.id&&berth.dir===a.dir&&a.s<berth.s+1){
+      if(a.lane===m||berth.s-a.s<Math.max(15,a.v*2.2))return;
+      want=a.lane+1;mandatory=true;
+    }else if (a.decision) {
       const dl = this._desiredLane(a, a.decision.tt);
       if (dl !== a.lane) { want = a.lane + Math.sign(dl - a.lane); mandatory = true; }
     }
@@ -6263,7 +6331,7 @@ export class Traffic {
       this._hot = flow?.opts?.scale === 0 ? null : flow?.events?.nearby(pl.x, pl.z, Math.min(680, R));
     }
     const strength = this._hot?.strength || 0;
-    const maxCars = Math.round((1 + strength * (this._hot?.zone==='mall' ? .36 : .19)) * (S.maxCars ?? 160) * this.density * tf * mf);
+    const maxCars = (this.hireCount||0)+Math.round((1 + strength * (this._hot?.zone==='mall' ? .36 : .19)) * (S.maxCars ?? 160) * this.density * tf * mf);
     const maxBikes = Math.round(Math.max(S.maxBikes ?? 40, (S.maxCars ?? 160) * 0.34) * this.density * tf * (this._weather === 'rain' ? 0.4 : 1) * mf);
     const maxPeds = Math.round((1 + strength * (this._hot?.zone==='school' ? .62 : .36)) * (S.maxPeds ?? 120) * tf * (this._weather === 'rain' ? 0.6 : 1) * mf);
 
@@ -6284,7 +6352,7 @@ export class Traffic {
     // 2) 生成/回收：以玩家为中心的环带，首帧一次性生成
     const first = !this._warm; this._warm = true;
     const rMin = first ? 30 : strength ? Math.min(130, R * .55) : R * 0.55;
-    for (let i = this.cars.length - 1; i >= 0; i--) if (distanceAbove(this.cars[i].x-pl.x,this.cars[i].z-pl.z,R*1.15)) this._despawn(this.cars, i);
+    for (let i = this.cars.length - 1; i >= 0; i--) if (!this.cars[i].hire&&distanceAbove(this.cars[i].x-pl.x,this.cars[i].z-pl.z,R*1.15)) this._despawn(this.cars, i);
     for (let i = this.bikes.length - 1; i >= 0; i--) if (distanceAbove(this.bikes[i].x-pl.x,this.bikes[i].z-pl.z,R*1.0)) this._despawn(this.bikes, i);
     for (let i = this.peds.length - 1; i >= 0; i--) { const p = this.peds[i]; const dx=p.x-pl.x,dz=p.z-pl.z; if ((p.life < 0 && p.mode === 'walk' && distanceAbove(dx,dz,80) && !this._inView(p.x, p.z, pl)) || distanceAbove(dx,dz,R*.7)) this._killPed(i); }
     this._spawnFirst = first;
@@ -6369,7 +6437,7 @@ export class Traffic {
   }
   _despawnFarthest(list, pl) {
     let bi = -1, bd = -1;
-    list.forEach((a, i) => { const d = Math.hypot(a.x - pl.x, a.z - pl.z); if (d > bd) { bd = d; bi = i; } });
+    list.forEach((a, i) => { if(a.hire)return;const d = Math.hypot(a.x - pl.x, a.z - pl.z); if (d > bd) { bd = d; bi = i; } });
     if (bi >= 0 && bd > 120) this._despawn(list, bi);
   }
   _rebuildHash(pl) {

@@ -46,7 +46,8 @@ export class DrivingState extends PlayerState {
     this.lookT += dt;
     if (this.lookT > 1.2) { G.xcam.lookYaw *= Math.exp(-dt * 3); G.xcam.lookPitch *= Math.exp(-dt * 3); }
     if (this.phase === 'enter' || this.phase === 'exit') { this._door(dt); this._sync(dt, 0); return; }
-    const raw = phoneOpen || G.hud.helpOpen ? { throttle: 0, brake: 0, steerKey: 0, steerAxis: 0 } : inp.drive(dt);
+    const occupiedDoor=G.taxi?.duty?.passage||['waiting','drop'].includes(G.taxi?.driver?.current?.state);
+    const raw = occupiedDoor || phoneOpen || G.hud.helpOpen ? { throttle: 0, brake: 0, steerKey: 0, steerAxis: 0 } : inp.drive(dt);
     // 键盘转向：按住积分（速度越快打得越慢），松开回正
     const rate = 1.8 / (1 + Math.abs(P.speed) / 22), ret = 2.6;
     if (raw.steerKey) this.steerRaw = clamp(this.steerRaw + raw.steerKey * rate * dt * (Math.sign(this.steerRaw) === -raw.steerKey ? 2 : 1), -1, 1);
@@ -81,6 +82,7 @@ export class DrivingState extends PlayerState {
       const lc = P.lastCollision, ref = lc && lc.obb && lc.obb.ref;
       if (ref && 'panic' in ref) ref.panic = Math.max(ref.panic || 0, 1.2);
       if (s > 1.5) {
+        if(G.taxi?.driver?.current)G.taxi.driver.current.hits++;
         G.xcam.shake = Math.min(1.5, s * 0.25);
         G.audio.playCollision?.(clamp(s / 8, 0.2, 1));
         if (!this._colT || G.time - this._colT > 2.5) { this._colT = G.time; G.hud.toast(lc && lc.kind === 'building' ? '撞到路边建筑' : lc && lc.kind === 'ped' ? '小心行人！' : '发生碰撞，注意车距', 'warn'); }
@@ -118,7 +120,7 @@ export class DrivingState extends PlayerState {
     const head = Math.atan2(e.dir.x * prev.dirSign, e.dir.z * prev.dirSign);
     if (Math.cos(head - P.h) < 0.5) return;
     const st = G.signals.rawState ? G.signals.rawState(endNode, e.id) : null;
-    if (st && st.color === 'red') { G.hud.banner('⚠ 闯红灯！请遵守交通信号', 3); G.audio.playChime?.(); }
+    if (st && st.color === 'red') { if(G.taxi?.driver?.current)G.taxi.driver.current.hits++; G.hud.banner('⚠ 闯红灯！请遵守交通信号', 3); G.audio.playChime?.(); }
   }
   /** 车门 / 坐入动画；k: 0 = 上车中，1 = 正常 */
   _door(dt) {

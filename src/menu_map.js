@@ -67,7 +67,12 @@ export class CityMapView {
     this._onUp = this._onUp.bind(this);
     this._onDbl = this._onDbl.bind(this);
 
-    if (this.city) this._build();
+    // A child map can borrow its live parent’s read-only city geometry.
+    // Keep the viewport, selection, paths cache and pointers local to each canvas.
+    const parent = opt.baseMap;
+    if (this.city && parent?.city === this.city && !parent._disposed && parent.roads) {
+      for (const k of ['roads','linePaths','linePathsBack','parks','bounds','water','railByStation','metro']) this[k]=parent[k];
+    } else if (this.city) this._build();
     this._bind();
   }
 

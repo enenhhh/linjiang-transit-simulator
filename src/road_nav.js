@@ -65,8 +65,10 @@ export function planRoad(city, from, to, opt = {}) {
   const Ua = city.usableLength(ea), Ub = city.usableLength(eb);
   const sA = Math.max(0, Math.min(Ua, dirA === (a.dirSign || 1) ? a.s : Ua - a.s));
   const lenOf = (legs) => legs.reduce((t, l) => t + (city.edges[l.edge].length || 0) * (WEIGHT[mode][city.edges[l.edge].cls] || 1), 0);
-  let best = null;
-  for (const dirB of eb.oneway ? [eb.oneway] : [1, -1]) {
+  // The dispatcher has already selected the signed kerb. Reuse that
+  // exact path, especially when the opposite direction is a shorter drive.
+  let best = opt.directed?.length ? {legs:opt.directed,cost:-Infinity} : null;
+  if(!best) for (const dirB of eb.oneway ? [eb.oneway] : [1, -1]) {
     if (ends && city.canTraverse && !city.canTraverse(eb, dirB)) continue;
     const sB = Math.max(0, Math.min(Ub, dirB === (b.dirSign || 1) ? b.s : Ub - b.s));
     let legs;
@@ -89,7 +91,7 @@ export function planRoad(city, from, to, opt = {}) {
     const q = { x: p.x, z: p.z, y: p.y || 0, s, edge }; if (node != null) q.node = node; P.push(q);
   };
   // 驾车走中间车道（最外侧常是公交专用道 / 靠站车道），步行和骑行贴最外侧
-  const laneFor = (e) => (mode === 'drive' ? Math.max(0, Math.floor((e.lanes - 1) / 2)) : Math.max(0, e.lanes - 1));
+  const laneFor = (e) => (opt.directed&&!e.busLane?e.lanes-1:mode === 'drive' ? Math.max(0, Math.floor((e.lanes - 1) / 2)) : Math.max(0, e.lanes - 1));
   const L = best.legs;
   for (let k = 0; k < L.length; k++) {
     const l = L[k], e = city.edges[l.edge], U = city.usableLength(e), lane = laneFor(e);

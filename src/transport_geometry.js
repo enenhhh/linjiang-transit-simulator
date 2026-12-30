@@ -273,14 +273,14 @@ export function airportExterior(city,targets) {
       for(let i=1;i<n;i++) g.box(p.x+(q.x-p.x)*i/n,.045,p.z+(q.z-p.z)*i/n,4.8,.01,.52,h,C(white));
     };
     zebra(p,q,16);
-    for(const sidewalk of [A.brtBoardwalk || [], A.brtMetroSpur || [], ...(A.brtZebraApproaches||[])]) {
+    for(const sidewalk of [A.brtBoardwalk || [], A.brtMetroSpur || [], A.hireKerb?.path || [], ...(A.brtZebraApproaches||[])]) {
       for(let i=1;i<sidewalk.length;i++){
         path(sidewalk[i-1],sidewalk[i],3.0,.073,'#c3cccd');
         path(sidewalk[i-1],sidewalk[i],.22,.091,yellow);
       }
       // Cover the small wedge between every two real paved strips.
       if((A.brtZebraApproaches||[]).includes(sidewalk))for(const p of sidewalk)g.cyl(p.x,.073,p.z,1.5,1.5,.015,16,C('#c3cccd'));
-      if(sidewalk===A.brtMetroSpur)for(let i=1;i<sidewalk.length-1;i++){
+      if(sidewalk===A.brtMetroSpur||sidewalk===A.hireKerb?.path)for(let i=1;i<sidewalk.length-1;i++){
         const p=sidewalk[i];g.cyl(p.x,.073,p.z,1.5,1.5,.015,16,C('#c3cccd'));
       }
     }

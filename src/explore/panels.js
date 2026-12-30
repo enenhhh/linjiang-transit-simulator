@@ -74,8 +74,9 @@ export function servicesHTML(G) {
   const car = G.car;
   const drv = G.state && G.state.name === 'driving';
   const carLine = car ? `<p>${esc(car.T.name)} · ${drv ? '驾驶中' : '已停放 · 距你 ' + fmtD(Math.hypot(car.phys.x - p.x, car.phys.z - p.z))}</p>` : '<p>车辆会出现在离你最近、可以安全临时停车的路边车道上，顺行方向。</p>';
-  const busy = drv || (G.state && (G.state.name === 'busPassenger' || G.state.name === 'metroPassenger'));
+  const busy = G.taxi?.driver || G.taxi?.order || drv || (G.state && (G.state.name === 'busPassenger' || G.state.name === 'metroPassenger'));
   const cards = [];
+  if(G.taxi)cards.push(G.taxi.serviceCard());
   cards.push(`<div class="tp-svc-card"><h4>🚗 召唤车辆<em>${car ? '再次召唤会收回旧车' : ''}</em></h4>${carLine}
     <div class="tp-svc-row"><button class="tp-svc-btn" data-svc="summon" data-type="sedan"${busy ? ' disabled' : ''}>轿车</button><button class="tp-svc-btn" data-svc="summon" data-type="suv"${busy ? ' disabled' : ''}>SUV</button>${car && !drv ? '<button class="tp-svc-btn" data-svc="recall">收回</button>' : ''}</div></div>`);
   const docks = G.docks.docksNear(p.x, p.z, 700).map(d => ({ d, dist: Math.hypot(d.x - p.x, d.z - p.z) })).sort((a, b) => a.dist - b.dist).slice(0, 4);

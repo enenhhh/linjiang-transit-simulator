@@ -365,7 +365,7 @@ export class TransitPhone {
   }
 
   refresh() {
-    if (!this.isOpen || document.hidden) return;
+    if (!this.isOpen || this.coveredByCab || document.hidden) return;
     this._readData();
     this._updateClock();
     this._renderOrigin();
@@ -609,7 +609,7 @@ export class TransitPhone {
   }
 
   _drawMap() {
-    if (!this.isOpen || this._tab !== 'map' || !this._mapView) return;
+    if (!this.isOpen || this.coveredByCab || this._tab !== 'map' || !this._mapView) return;
     if (!this.mapCanvas || this.mapCanvas.clientWidth < 2 || this.mapCanvas.clientHeight < 2) return;
     this._lastMapAt = performance.now();
     const loc = this._loc;
@@ -1794,7 +1794,7 @@ export class TransitPhone {
     const svc = e.target.closest('[data-svc]');
     if (svc && this.opts.services) {
       try { this.opts.services.onAction?.(svc.dataset.svc, { ...svc.dataset }); } catch (err) { console.warn('[phone svc]', err); }
-      this._svcHtml = null; this._renderServices();
+      this._svcHtml = null; if(!this.coveredByCab)this._renderServices();
       return;
     }
     const modeBtn = e.target.closest('[data-nav-mode]');

@@ -189,6 +189,26 @@ export function installAirport(city) {
       minZ:Math.min(...p.map(v=>v.z))-2,maxZ:Math.max(...p.map(v=>v.z))+2,
       segments:routes.flatMap(path=>path.slice(1).map((q,i)=>{const u=path[i],dx=q.x-u.x,dz=q.z-u.z;return {x:u.x,z:u.z,dx,dz,len2:dx*dx+dz*dz};}))};
   }
+  // Separate public kerb on the terminal side of the feeder. It connects
+  // to the existing terminal approach without crossing the BRT lane or gore.
+  // The same footprint is used by rendering and on-foot surface queries.
+  const curb=city.edges[13680],anchorWalk=A.brtBoardwalk?.at(-2);
+  if(curb?.name==='机场地铁接驳路'&&city.canTraverse(curb,-1)&&!curb.busLane&&
+     Math.abs(city.usableLength(curb)-336.06)<.5&&anchorWalk&&A.brtPavement){
+    const pts=[272,288,304].map(s=>{
+      const p=city.laneCenter(curb,-1,curb.lanes-1,s),r=curb.laneWidth/2+(curb.bikeW||0)+1.55;
+      return {x:p.x-Math.cos(p.h)*r,z:p.z+Math.sin(p.h)*r};
+    });
+    const path=[pts[0],pts[2],anchorWalk];
+    A.hireKerb={edge:curb.id,dir:-1,lo:275,hi:301,center:pts[1],path};
+    const a=A.brtPavement;
+    for(const p of pts){a.minX=Math.min(a.minX,p.x-2);a.maxX=Math.max(a.maxX,p.x+2);
+      a.minZ=Math.min(a.minZ,p.z-2);a.maxZ=Math.max(a.maxZ,p.z+2);}
+    for(let i=1;i<path.length;i++){
+      const u=path[i-1],v=path[i],dx=v.x-u.x,dz=v.z-u.z;
+      a.segments.push({x:u.x,z:u.z,dx,dz,len2:dx*dx+dz*dz});
+    }
+  }
   if(A.brtPavement){
     const selected=stops.filter(st=>st.airportTransferPlatform);
     const walks=[...h.access.filter(l=>l.stopId!=null),...(A.brtMetroTransfer?.routes || []),...(A.brtZebraApproaches||[]).map(points=>({points}))].flatMap(l=>l.points.slice(1).map((b,i)=>{
