@@ -692,10 +692,10 @@ export class UI {
       if(this.r?.cabPanel.open)hud.classList.remove('more-open');
     });
     for(const key of ['cabPower','cabStart']) {
-      this.r[key].addEventListener('pointerdown',e=>e.stopPropagation()); this.r[key].onclick=()=>this._act(key);
+      this.r[key].addEventListener('pointerdown',e=>e.stopPropagation()); this.r[key].onclick=e=>this._act(key,undefined,e);
     }
     this.r.trolleyPoles.addEventListener('pointerdown', e => e.stopPropagation());
-    this.r.trolleyPoles.onclick = () => this._act('trolleyPoles');
+    this.r.trolleyPoles.onclick = e => this._act('trolleyPoles',undefined,e);
     hud.querySelector('[data-a=pause]').onclick = () => this._act('pause');
     this.r.keyhelp.style.display = this.touchUI ? 'none' : '';
     // 按键说明：开局显示 10 秒后收成一行“F1 按键说明”，F1 随时展开 / 收起（U11）。
@@ -726,8 +726,8 @@ export class UI {
     return hud;
   }
 
-  _act(action, payload) {
-    if (this.input) this.input.trigger(action, payload);
+  _act(action, payload, event) {
+    if (this.input) (event&&this.input.triggerAt?this.input.triggerAt(action,payload,event):this.input.trigger(action,payload));
     else if (action === 'pause') this.cb.onPause?.();
     else this.cb.onAction?.(action, payload);
   }

@@ -271,7 +271,14 @@ export function installMenu(UI, K) {
             const requested = filters.fleetKey();
             if (cfg.lineId !== l.id) { cfg.lineId = l.id; cfg.coachDraw = null; cfg.rev = false; cfg.busType = requested || busFor(this.settings, l); }
             else if (requested && cfg.busType !== requested) { cfg.busType = requested; cfg.coachDraw = null; }
-            this.cb.onUiSound?.('tick'); renderList(); renderLine(); renderSheet();
+            this.cb.onUiSound?.('tick');
+            // The rows' membership/order/filter did not change. Only the
+            // selection flag changed: do not rebuild the entire DOM list.
+            for(const el of list.querySelectorAll('.ln-row')){
+              const sel=+el.dataset.id===cfg.lineId;
+              el.classList.toggle('sel',sel);el.setAttribute('aria-pressed',String(sel));
+            }
+            renderLine(); renderSheet();
           };
           list.appendChild(row);
         }
@@ -302,6 +309,16 @@ export function installMenu(UI, K) {
         // 与电子站牌、出车单一致：按所选方向/时段展示计划间隔，不把基准当作高峰班距。
         el.textContent = lineInService(l, tod) ? String(Math.round(busHeadway(l, tod, 4, cfg.rev) * 4 / 6) / 10) : '—';
       };
+      let lineDrawToken=0;
+      const drawSelectedMap=(l,rev)=>{
+        const token=++lineDrawToken;
+        // Render DOM selection first, then coalesce map work. No old click
+        // may draw its route after a more recent selection or a closed menu.
+        requestAnimationFrame(()=>setTimeout(()=>{
+          if(token!==lineDrawToken||!canvas.isConnected)return;
+          this._mapViews.line?.draw({selectedId:l.id,showStops:true,fitLineId:l.id,reverse:!!rev});
+        },0));
+      };
       const renderLine = () => {
         const l = lines.find(x => x.id === cfg.lineId) || lines[0]; if (!l) return;
         const m = this._lineMeta(l), mins = Math.round(m.length / 1000 / 19 * 60);
@@ -324,7 +341,7 @@ export function installMenu(UI, K) {
         strip.innerHTML = names.map((nm, i) => `<span class="${i === 0 ? 'a' : !l.loop && i === names.length - 1 ? 'z' : ''}"><i>${i + 1}</i>${esc(nm)}</span>`).join('');
         strip.scrollLeft = 0;
         this._showBus();
-        if (this._mapViews.line) this._mapViews.line.draw({ selectedId: l.id, showStops: true, fitLineId: l.id, reverse: !!cfg.rev });
+        if(this._mapViews.line)drawSelectedMap(l,cfg.rev);
       };
       this._renderLineMap = renderLine;
 

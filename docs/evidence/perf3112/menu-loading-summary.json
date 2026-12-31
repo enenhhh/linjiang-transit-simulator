@@ -1,0 +1,256 @@
+{
+  "before": {
+    "menu": 13186.199999988079,
+    "enterMs": 54493,
+    "clicks": [
+      {
+        "stamp": 18667.39999999106,
+        "t": 18870.89999999106,
+        "ms": 203.5,
+        "wall": 207
+      },
+      {
+        "stamp": 18964.79999999702,
+        "t": 19142.79999999702,
+        "ms": 178,
+        "wall": 175
+      },
+      {
+        "stamp": 19189.39999999106,
+        "t": 20409.59999999404,
+        "ms": 1220.2000000029802,
+        "wall": 1219
+      },
+      {
+        "stamp": 20497.29999999702,
+        "t": 23531.79999999702,
+        "ms": 3034.5,
+        "wall": 3036
+      }
+    ],
+    "history": {
+      "start": 28560,
+      "target": 28800,
+      "seconds": 240,
+      "replayedDemandSeconds": 195,
+      "deferredSeconds": 45,
+      "routes": 432,
+      "cpuWallMs": 31812.89999999106,
+      "groups": 535,
+      "extended": false,
+      "waitMs": 4701.800000011921,
+      "cacheReady": false
+    },
+    "stats": {
+      "generated": 7168,
+      "planning": 0,
+      "walking": 5318,
+      "waiting": 716,
+      "bus": 124,
+      "metro": 12,
+      "tram": 0,
+      "completed": 0,
+      "abandoned": 632,
+      "reroutes": 36,
+      "visits": 3849,
+      "extraDwellSec": 202.00000000000003,
+      "physicalStops": 0,
+      "physicalDwellSec": 0,
+      "hireWait": 366,
+      "hireRide": 0
+    },
+    "conservation": true,
+    "errors": [],
+    "network": [],
+    "world": {
+      "chunksBuilt": 10,
+      "buildMs": 1541.6999999284744,
+      "parts": {
+        "_materials": 1171,
+        "_lights": 8,
+        "_ground": 8932,
+        "_index": 280,
+        "_globalRoads": 1801,
+        "_skyline": 1196,
+        "_landmarks": 760,
+        "_metro": 463,
+        "_shelters": 1,
+        "_depots": 2,
+        "_signals": 456,
+        "_trolley": 142,
+        "_rain": 2
+      },
+      "initMs": 15887.39999999106,
+      "stageMax": {
+        "roads": 7.5,
+        "roadSigns": 8.8,
+        "buildings": 12.7,
+        "shelters": 89,
+        "furniture": 33.2,
+        "trees": 20.9,
+        "visibility": 32.2,
+        "end": 3.1
+      },
+      "stepMax": 89,
+      "buriedHidden": 0,
+      "warmup": {
+        "main": 36,
+        "mirror": 35,
+        "timedOut": false,
+        "ms": 392,
+        "programs": 53
+      }
+    },
+    "timings": {
+      "menu": {
+        "count": 16,
+        "max": 1167,
+        "sum": 5602,
+        "p95": 1167,
+        "rafP95": 316.60000000000036
+      },
+      "loading": {
+        "count": 40,
+        "max": 10961,
+        "sum": 52610,
+        "p95": 4499,
+        "rafP95": 3033.0999999999985
+      }
+    },
+    "sampledInclusiveMs": {
+      "offer": 16341.32,
+      "path": 16038.54,
+      "_accept": 16357.48,
+      "_applyReceipts": 0,
+      "_ground": 8496.65,
+      "getProgramInfoLog": 10834.57
+    }
+  },
+  "after": {
+    "menu": 16560.39999999106,
+    "enterMs": 30798.10000000894,
+    "clicks": [
+      {
+        "stamp": 22061.5,
+        "t": 22202.69999998808,
+        "ms": 141.19999998807907,
+        "wall": 139
+      },
+      {
+        "stamp": 22242.5,
+        "t": 22314,
+        "ms": 71.5,
+        "wall": 73
+      },
+      {
+        "stamp": 22346.29999999702,
+        "t": 22843.5,
+        "ms": 497.20000000298023,
+        "wall": 498
+      },
+      {
+        "stamp": 22958,
+        "t": 23145.69999998808,
+        "ms": 187.69999998807907,
+        "wall": 185
+      }
+    ],
+    "history": {
+      "start": 28560,
+      "target": 28800,
+      "seconds": 240,
+      "replayedDemandSeconds": 120,
+      "deferredSeconds": 120,
+      "routes": 262,
+      "cpuWallMs": 15669.79999999702,
+      "groups": 535,
+      "extended": false,
+      "waitMs": 4234.5999999940395,
+      "cacheReady": false
+    },
+    "stats": {
+      "generated": 7168,
+      "planning": 2644,
+      "walking": 3154,
+      "waiting": 620,
+      "bus": 124,
+      "metro": 12,
+      "tram": 0,
+      "completed": 0,
+      "abandoned": 340,
+      "reroutes": 36,
+      "visits": 3848,
+      "extraDwellSec": 202.00000000000003,
+      "physicalStops": 0,
+      "physicalDwellSec": 0,
+      "hireWait": 274,
+      "hireRide": 0
+    },
+    "conservation": true,
+    "errors": [],
+    "network": [],
+    "world": {
+      "chunksBuilt": 10,
+      "buildMs": 1239.699999988079,
+      "parts": {
+        "_materials": 336,
+        "_lights": 10,
+        "_ground": 4007,
+        "_index": 101,
+        "_globalRoads": 763,
+        "_skyline": 397,
+        "_landmarks": 475,
+        "_metro": 378,
+        "_shelters": 0,
+        "_depots": 2,
+        "_signals": 544,
+        "_trolley": 137,
+        "_rain": 2
+      },
+      "initMs": 7908.5999999940395,
+      "stageMax": {
+        "roads": 7.4,
+        "roadSigns": 17.5,
+        "buildings": 7.8,
+        "shelters": 80.7,
+        "furniture": 25.6,
+        "trees": 25.3,
+        "visibility": 24.4,
+        "end": 1.4
+      },
+      "stepMax": 80.70000000298023,
+      "buriedHidden": 0,
+      "warmup": {
+        "main": 36,
+        "mirror": 35,
+        "timedOut": false,
+        "ms": 235,
+        "programs": 53
+      }
+    },
+    "timings": {
+      "menu": {
+        "count": 10,
+        "max": 1094,
+        "sum": 3110,
+        "p95": 1094,
+        "rafP95": 66.60000000000218
+      },
+      "loading": {
+        "count": 36,
+        "max": 6158,
+        "sum": 26644,
+        "p95": 4895,
+        "rafP95": 433.3000000000029
+      }
+    },
+    "sampledInclusiveMs": {
+      "offer": 3120.96,
+      "path": 2960.13,
+      "_accept": 3138.96,
+      "_applyReceipts": 3143.55,
+      "_ground": 3761.05,
+      "getProgramInfoLog": 9484.04
+    }
+  }
+}

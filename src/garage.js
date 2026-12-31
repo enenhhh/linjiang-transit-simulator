@@ -20,7 +20,7 @@ export class Garage {
     this._onInput = e => {
       if (e.type === 'pointermove' && !e.buttons) return;
       noteMenuActivity();
-      this._inputUntil = performance.now() + 100;
+      this._inputUntil = performance.now() + 180;
     };
     this._onVisibility = () => { if (!document.hidden && this.running) this._schedule(0); };
     this._reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)');
@@ -106,6 +106,10 @@ export class Garage {
       this._raf = requestAnimationFrame(() => {
         this._raf = null;
         if (!this.running || document.hidden) return;
+        // A settings dialog is independent of the showroom. Retain the
+        // already rendered full-quality background instead of rendering
+        // a moving 3D scene below its modal blur on every idle tick.
+        if(!this._firstFrame&&document.querySelector('.mm-set')){this._schedule(120);return;}
         const wait = this._inputUntil - performance.now();
         if (!this._firstFrame && wait > 0) { this._schedule(wait); return; }
         const before = performance.now();
@@ -116,8 +120,13 @@ export class Garage {
         // Near-static ambient rotation stays animated; model/zoom transitions update faster.
         const cost = performance.now() - before;
         const moving = Math.abs(this.focus-this._focusNow)>.002 || Math.abs(this.zoom-this._zoomNow)>.004;
-        const period = moving ? 42 : 100;
-        const floor = moving ? 16 : Math.max(35, Math.min(140, cost*.6));
+        // Only the menu's idle display: after a costly frame, give UI and
+        // historical routing a much longer gap, without lowering resolution,
+        // shadows or the appearance of any drawn frame.
+        this._drawCost=(this._drawCost??cost)*.7+cost*.3;
+        const period = moving ? Math.max(42,Math.min(240,this._drawCost*1.5)) :
+          Math.max(100,Math.min(500,this._drawCost*4));
+        const floor = moving ? 16 : Math.max(35, Math.min(300, cost*1.5));
         this._schedule(Math.max(floor, period-cost));
       });
     };

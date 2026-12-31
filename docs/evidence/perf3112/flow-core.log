@@ -1,0 +1,2 @@
+PASS: capacity/standing seats, retained denied riders, duplicate door events, dwell, release/reclaim, timed cross-mode transfer, expiry, conserved population & counters, midnight.
+PASS: 600-second fast forward with intentionally stalled worker; queued riders arrived at simulation epoch, no late routes or lost riders.

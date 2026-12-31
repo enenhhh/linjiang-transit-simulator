@@ -28,7 +28,7 @@ const emptyDay=()=>({boardings:0,waitSum:0,denied:0,deniedEvents:0,alighted:0,tr
 const emptyLive=()=>({generated:0,planning:0,walking:0,waiting:0,bus:0,metro:0,tram:0,completed:0,abandoned:0,reroutes:0,visits:0,extraDwellSec:0,physicalStops:0,physicalDwellSec:0});
 const normStop=(s,mode='bus')=>s==null?null:typeof s==='string'&&s.includes(':')?s:mode+':'+s;
 export class CityFlow {
- constructor(city,opts={}){this.city=city;this.opts=opts;this.net=opts.net||null;this.demand=opts.demand||null;this.ready=false;this.physicalMetro=false;this.physicalTram=false;this.now=null;this.target=null;this.q=new Map();this.queueCounts=new Map();this.byStop=new Map();this.runs=new Map();this.heap=new Heap();this._expiry=new WeakMap();this.live=emptyLive();this.daily=emptyDay();this.day=null;this.pending=new Map();this.fallback=[];this.walkingId=0;this.serial=0;this.batch=[];this.clockHint=null;this.workSeq=0;this.statsCache=null;this.aggregateLine=new Map();this.lastVisits=new Map();this.abandonReasons={access:0,noRoute:0,replanNoRoute:0,patience:0,withdrawal:0};this.planPerf={batches:0,routes:0,workerErrors:0,fallback:0,lateRoutes:0};}
+ constructor(city,opts={}){this.city=city;this.opts=opts;this.net=opts.net||null;this.demand=opts.demand||null;this.ready=false;this.physicalMetro=false;this.physicalTram=false;this.now=null;this.target=null;this.q=new Map();this.queueCounts=new Map();this.byStop=new Map();this.runs=new Map();this.heap=new Heap();this._expiry=new WeakMap();this.live=emptyLive();this.daily=emptyDay();this.day=null;this.pending=new Map();this.receipts=[];this.receiptHead=0;this.fallback=[];this.walkingId=0;this.serial=0;this.batch=[];this.clockHint=null;this.workSeq=0;this.statsCache=null;this.aggregateLine=new Map();this.lastVisits=new Map();this.abandonReasons={access:0,noRoute:0,replanNoRoute:0,patience:0,withdrawal:0};this.planPerf={batches:0,routes:0,workerErrors:0,fallback:0,lateRoutes:0};}
  // Precompile the 100k existing lots after the menu appears; coalesce overlapping
  // requests and yield between batches rather than stall a driving frame.
  prepare(yieldWork){if(this.ready)return Promise.resolve(this);if(this.preparing)return this.preparing;
@@ -51,7 +51,10 @@ export class CityFlow {
   }
   this.ready=true;
   this.busLines=new Map();for(const s of this.net.services){const k=this._lineKey(s);if(!this.busLines.has(k))this.busLines.set(k,s.name||String(s.line));}
-  if(!this.opts.sync&&workerFactory&&typeof Worker!=='undefined'){try{const w=workerFactory(this.city,this.net);if(w){this.worker=w;w.onmessage=e=>{if(e.data.error){this._loseWorker();return;}const a=e.data.results;if(!a)return;for(const [id,path] of a){const p=this.pending.get(id);if(p){this.pending.delete(id);this._accept(p,path);}}this._wake();};w.onerror=()=>this._loseWorker();}}catch{this._loseWorker();}}
+  if(!this.opts.sync&&workerFactory&&typeof Worker!=='undefined'){try{const w=workerFactory(this.city,this.net);if(w){this.worker=w;w.onmessage=e=>{if(e.data.error){this._loseWorker();return;}const a=e.data.results;if(!a)return;// The worker routes PT, but accepting a result can calculate exact taxi
+     // offers on the main thread. Enqueue in the original FIFO order; do
+     // not run an entire batch of road searches in one message event.
+     for(const row of a)this.receipts.push(row);this._wake();};w.onerror=()=>this._loseWorker();}}catch{this._loseWorker();}}
  }
  // Worker messages are FIFO. Jobs issued before the change retain their
  // request epoch; new jobs see the same service clocks as the main thread.
@@ -78,9 +81,12 @@ export class CityFlow {
  setDemandScale(value){if(!Number.isFinite(Number(value)))return;const scale=clamp(Number(value),0,3);if((this.opts.scale??1)===scale)return;this.opts.scale=scale;if(this.demand?.catchments)this.demand=createFlowDemand(this.city,this.net,{...this.opts,catchments:this.demand.catchments});}
  // A slow worker must not cause commuters to miss buses in the simulated past.
  // Hold the logical event queue at the request epoch; leave rendering/loading free.
- _wake(){if(this._warmActive||this._warmCancelled||this.wakeQueued||this.opts.sync||this.pending.size||this.now==null||this.target<=this.now)return;
-  this.wakeQueued=true;setTimeout(()=>{this.wakeQueued=false;this.pump();this._wake();},0);}
- _loseWorker(){this.worker?.terminate();this.worker=null;this.planPerf.workerErrors++;for(const [id] of this.pending)this.fallback.push(id);}
+ _wake(){
+  const available=this.receiptHead<this.receipts.length||!this.worker&&this.fallback.length;
+  if(this._warmActive||this._warmCancelled||this.wakeQueued||this.opts.sync||this.now==null||!available&&(this.pending.size||this.target<=this.now))return;
+  this.wakeQueued=true;setTimeout(()=>{this.wakeQueued=false;if(this._warmCancelled)return;this.pump();this._wake();},0);
+ }
+ _loseWorker(){this.worker?.terminate();this.worker=null;this.planPerf.workerErrors++;for(const [id] of this.pending)this.fallback.push(id);this._wake();}
  _lineKey(s){return s.mode+':'+s.line;}
  _queueKey(stop,svc){return stop+'!'+svc;}
  _schedule(t,tag,d){return this.heap.push(t,tag,d);}
@@ -152,7 +158,20 @@ export class CityFlow {
  _byNow(t){let a=Number(t);if(!Number.isFinite(a))return this.now??0;if(this.now!=null&&a>=0&&a<DAY){let b=Math.floor(this.now/DAY)*DAY+a;if(b<this.now-DAY/2)b+=DAY;else if(b>this.now+DAY/2)b-=DAY;a=b;}return a;}
  syncClock(t,dt=0){if(!Number.isFinite(t))return this.now??0;const v=this._byNow(t);if(this.clockHint==null||Math.abs(v-this.clockHint)>0.0001){this.clockHint=v;this.advanceTo(Math.max(this.target??v,v));}else if(dt>0)this.advanceTo((this.target??v)+dt);return this.now;}
  advanceTo(raw){if(!Number.isFinite(raw))return this.now;const t=this._byNow(raw);if(this.now==null)this._start(t);this.target=Math.max(this.target,t);if(!this.opts.sync)this.pump();else this._drain(this.target,Infinity);return this.now;}
- pump(budget=this.opts.frameBudget??1.7){if(this.now==null)return;const deadline=performance.now()+budget;this._drain(this.target,deadline);this._fallback(deadline);}
+ pump(budget=this.opts.frameBudget??1.7){
+  if(this.now==null||this._warmCancelled)return;
+  const deadline=performance.now()+budget;
+  this._applyReceipts(deadline);
+  this._drain(this.target,deadline);
+  if(this.receiptHead>=this.receipts.length)this._fallback(deadline);
+ }
+ _applyReceipts(until){
+  while(this.receiptHead<this.receipts.length&&performance.now()<until){
+   const [id,path]=this.receipts[this.receiptHead++],g=this.pending.get(id);
+   if(g){this.pending.delete(id);this._accept(g,path);}
+  }
+  if(this.receiptHead===this.receipts.length){this.receipts.length=0;this.receiptHead=0;}
+ }
  _drain(to,deadline){
   let iterations=0;while(this.now<=to){
    if(!this.opts.sync&&this.pending.size){this._flush();break;}
@@ -366,7 +385,7 @@ export class CityFlow {
  // cloning the completed checkpoint. Never graft a second passenger ledger.
  activateDeferredWarm(){const range=this._warmDeferred;this._warmDeferred=null;
    if(!range)return;this.demand.step(range.from,range.to,o=>this.add({...o,initialWalk:range.to-o.departSec}));this._flush();}
- cancelWarmHistory(){this._warmCancelled=true;this.worker?.terminate();this.worker=null;this.pending.clear();this.fallback.length=this.batch.length=0;this.target=this.now;}
+ cancelWarmHistory(){this._warmCancelled=true;this.worker?.terminate();this.worker=null;this.pending.clear();this.receipts.length=this.receiptHead=0;this.fallback.length=this.batch.length=0;this.target=this.now;}
  // Match a physical, newly seeded train to the same line/direction and
  // compatible last-served platform. Consume the old run once; unmatched
  // historical trains reroute from their real last platform, never copy load.

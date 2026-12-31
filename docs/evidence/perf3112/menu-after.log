@@ -1,0 +1,21 @@
+menu 16560.39999999106
+click {
+  stamp: 22061.5,
+  t: 22202.69999998808,
+  ms: 141.19999998807907,
+  wall: 139
+}
+click { stamp: 22242.5, t: 22314, ms: 71.5, wall: 73 }
+click {
+  stamp: 22346.29999999702,
+  t: 22843.5,
+  ms: 497.20000000298023,
+  wall: 498
+}
+click {
+  stamp: 22958,
+  t: 23145.69999998808,
+  ms: 187.69999998807907,
+  wall: 185
+}
+{"menu":16560.39999999106,"settings":22207.09999999404,"enter":24253.19999998808,"ready":55051.29999999702,"enterMs":30798.10000000894,"clicks":[{"stamp":22061.5,"t":22202.69999998808,"ms":141.19999998807907,"wall":139},{"stamp":22242.5,"t":22314,"ms":71.5,"wall":73},{"stamp":22346.29999999702,"t":22843.5,"ms":497.20000000298023,"wall":498},{"stamp":22958,"t":23145.69999998808,"ms":187.69999998807907,"wall":185}],"errors":[],"network":[],"history":{"start":28560,"target":28800,"seconds":240,"replayedDemandSeconds":120,"deferredSeconds":120,"routes":262,"cpuWallMs":15669.79999999702,"groups":535,"extended":false,"waitMs":4234.5999999940395,"cacheReady":false},"stats":{"generated":7168,"planning":2644,"walking":3154,"waiting":620,"bus":124,"metro":12,"tram":0,"completed":0,"abandoned":340,"reroutes":36,"visits":3848,"extraDwellSec":202.00000000000003,"physicalStops":0,"physicalDwellSec":0,"hireWait":274,"hireRide":0},"conservation":true}

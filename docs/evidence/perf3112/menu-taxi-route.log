@@ -1,0 +1,9 @@
+{
+  "routes": 440,
+  "sites": 22399,
+  "routable": 329,
+  "beforeMs": 5832.412720000001,
+  "afterMs": 2914.0099740000005,
+  "solved": 440,
+  "cacheHits": 0
+}

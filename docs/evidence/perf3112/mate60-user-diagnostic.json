@@ -1,0 +1,70 @@
+{
+  "version": "2026123110",
+  "device": "Mate60，用户报告实机",
+  "mode": "9路驾驶/均衡",
+  "coordinates": [
+    -1582,
+    4057
+  ],
+  "resolution": [
+    1761,
+    795
+  ],
+  "dpr": 2.83,
+  "scale": 1.85,
+  "durationSec": 30.03,
+  "presented": 603,
+  "FPS": 20.08,
+  "onePercentLowFPS": 2.09,
+  "over50ms": 158,
+  "atLeast200ms": 10,
+  "episodes": 8,
+  "recovered": 8,
+  "longestMs": 615.6,
+  "P50/P95/P99ms": [
+    33.3,
+    99.8,
+    332.7
+  ],
+  "longJS": [
+    {
+      "JSms": 323,
+      "ticks": 6,
+      "trafficMs": 212.8
+    },
+    {
+      "JSms": 271.8,
+      "ticks": 5,
+      "trafficMs": 182
+    },
+    {
+      "JSms": 220.5,
+      "ticks": 6,
+      "trafficMs": 154.9
+    }
+  ],
+  "newResourcesInThoseFrames": 0,
+  "logicP50/P95": [
+    17.8,
+    62.3
+  ],
+  "trafficP50/P95": [
+    16.3,
+    56.5
+  ],
+  "renderSubmitP50/P95": [
+    8.3,
+    15.2
+  ],
+  "maxSimulationDebtSecApprox": 1,
+  "simSec": 30.05,
+  "simTicks": 1803,
+  "endDebtSec": 0.16,
+  "vehicles": [
+    4,
+    128,
+    44,
+    96,
+    169
+  ]
+}

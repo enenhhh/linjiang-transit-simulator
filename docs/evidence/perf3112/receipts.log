@@ -1,0 +1,1 @@
+PASS: FIFO across worker messages, budgeted acceptance and no logical clock advancement during batch, exact conservation, cancellation, live wake even target=now

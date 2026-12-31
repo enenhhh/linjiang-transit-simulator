@@ -1,0 +1,4 @@
+late throttle {"legacy6TickThrottle":0.8444720109739369,"legacySpeedKMH":0.042770741532097464,"correctedFirst36Zero":true,"correctedFirstLegalThrottle":0.26666666666666666,"ticks":37}
+moving debt {"oldKMH":38.70967451623954,"newKMH":34.58375017017879,"oldZ":6.155625880111562,"newZ":5.880214176708703,"ticks":36}
+frame partition equality {"steps":90,"fieldsPerTick":9,"scalarValues":810,"speed":0.3738336447568658,"x":-0.009134718954623916,"z":0.7359980070274812}
+PASS real raw touch/key/pad timing, quick actions exactly once, pre-pause debt retained, no paused input replay, same fixed physical trajectory across frames

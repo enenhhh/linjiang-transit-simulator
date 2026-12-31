@@ -1,6 +1,7 @@
 // Taxi stops are directed kerb positions. s uses the same stop-line datum as
 // Traffic. A junction, the opposite verge and a bus bay are never substitutes.
 import { roadSearch } from '../road_search.js';
+import { hireRoadSearch } from './route_search.js';
 import { canDrive } from '../road_vehicle.js';
 export const dist = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 export const clamp = (x,a,b) => Math.min(b,Math.max(a,x));
@@ -117,7 +118,9 @@ export class RoadBook {
       if(mid===undefined){
         if(from===to && (A===B||!c.canTurn(from,A,B)))return null;
         const t=c.nodes[to];
-        mid=this.search(from,to,i=>Math.hypot(c.nodes[i].x-t.x,c.nodes[i].z-t.z)/21,
+        mid=typeof c.finalizeRoadGeometry==='function'
+          ?hireRoadSearch(c,A,B,from,to)
+          :this.search(from,to,i=>Math.hypot(c.nodes[i].x-t.x,c.nodes[i].z-t.z)/21,
           (g,e,d,n,inId)=>{
             const prev=inId===-1?A:c.edges[inId];
             if(e===prev||!canDrive(c,e,d)||!c.canTurn(n,prev,e)||
