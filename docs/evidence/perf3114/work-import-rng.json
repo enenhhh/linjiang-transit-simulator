@@ -1,0 +1,8 @@
+{
+  "initial_wrong_order": {
+    "first_import_calls": 76,
+    "second_import_calls": 0
+  },
+  "corrected_boundary": "reset same seeded RNG after imports, before city construction",
+  "wrong_initial_pair_excluded": true
+}

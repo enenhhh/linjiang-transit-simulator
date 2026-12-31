@@ -652,7 +652,53 @@ function pruneOpsHistory(history, now, age, stamp) {
 const historyTime = value => value.t, historySeen = value => value.seen, historyValue = value => value;
 // 社会车辆 / 非机动车 共用的 lane-follow agent
 class Agent {
-  constructor(id) { this.id = id; }
+  constructor(id) {
+    this.id = id;
+    // 生成后按不同次序动态追加几十个字段会使 V8 转为字典存储。
+    // 常用状态在构造期一次定型；未触发的状态仍为 undefined，特别是
+    // 节点 0、时间 0 和未设置必须可区分。随机数与业务初值仍由原处写入。
+    // 身份、驾驶参数和车身
+    this.type = this.kind = this.bike = this.busOK = undefined;
+    this.driverStyle = this.driver = this.pers = this.P = undefined;
+    this.vf = this.len = this.wid = this.height = undefined;
+    this.mesh = undefined;
+    // 车道、位置和运动
+    this.e = this.dir = this.lane = this.lanePos = undefined;
+    this.s = this.mode = this.route = this.lc = undefined;
+    this.decision = this.x = this.z = this.y = undefined;
+    this.h = this.v = this.acc = this.pitch = undefined;
+    this.grade = this.latExtra = this.roll = this.hOff = undefined;
+    this._pendingDT = this._pose = this._steer = this._yawOff = undefined;
+    // 跟车、预警和转向
+    this.waitT = this.blockT = this.honkCd = this.panic = undefined;
+    this.flash = this.cutT = this.lcCd = this.prevColor = undefined;
+    this.ignoreCross = this.overtake = this.deadEnd = this._retryDead = undefined;
+    this._seenLeader = this._brakeCue = this._seenA = this._seenSpeed = undefined;
+    this._lastPlayerGap = this._slowT = this._pedWarningT = this._pedWarningAt = undefined;
+    this._laneMirror = this._mergeYield = undefined;
+    // 路口、信号和路权
+    this._slowJ = this._yieldPed = this._pedCreep = this._softYield = undefined;
+    this._mLead = this._redTime = this._rightRed = this._phase = undefined;
+    this._startColor = this._plGap = this._plV = this._squeeze = undefined;
+    this._pyObj = this._lineCounted = this._lastLine = this._lineGap = undefined;
+    this._ranRed = this._violationAt = this._yieldCross = this._lightVisits = undefined;
+    this._lightWait = this._rcKeys = this._rcKeyTag = this._rcBooking = undefined;
+    this._rcNode = this._rcBlocked = this._rcGrantT = this._rcPendingExit = undefined;
+    this._rcRetryAt = this._skewNode = this._ringWait = undefined;
+    // 转弯轨迹和让行
+    this.lcCarry = this.pts = this.cum = this.ts = undefined;
+    this.pi = this.outLane = this.latExtraOut = this.jn = undefined;
+    this._cl = this._clT = this.stuck = this._yTo = undefined;
+    this._yToT = this._yAt = this.yieldT = this.pedWaitT = undefined;
+    this.ghost = undefined;
+    // 驾驶员和骑行参数
+    this._stationary = this._duty = this._stress = this._attention = undefined;
+    this._adhesion = this.reckless = this.slot = this.slotT = undefined;
+    this.slotCd = this.vBike = undefined;
+    // 可见性切换、近景灯光以及按需派出的出租车
+    this._shownHeading = this._shownFar = this._lk = this._umb = undefined;
+    this.hire = this.hireDriver = this.hireStop = this._impactAt = undefined;
+  }
 }
 
 function vehicleClearance(p,len,wid,q){
