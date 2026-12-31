@@ -4,9 +4,15 @@ import {resolve} from 'node:path';import {pathToFileURL}from'node:url';import{cr
 import{performance}from'node:perf_hooks';import {Session} from 'node:inspector';import {promisify}from'node:util';import{readFileSync,writeFileSync}from'node:fs';
 const [root='.',seedS='7331',cad='30',nf='1200',w='300',method='plain',hourS='8',clockMode='variable']=process.argv.slice(2);
 const seed=+seedS,frames=+nf,warm=+w,hour=+hourS,dtList=cad==='mixed'?[1/60,1/24,1/40,1/15]:[1/Number(cad)],base=pathToFileURL(resolve(root,'src')+'/');let rng=seed;Math.random=()=>((rng=Math.imul(rng,1664525)+1013904223>>>0)/2**32);
-const load=n=>import(new URL(n+'.js',base));const [{buildCity},{SignalSystem},{Traffic},{FlowBusPassengers},{MetroOps},{getCityFlow}]=await Promise.all(['city','signals','traffic','flow_bus_passengers','metro/ops','flow_system'].map(load));
+const load=n=>import(new URL(n+'.js',base));const [{buildCity,buildCitySteps},{SignalSystem},{Traffic},{FlowBusPassengers},{MetroOps},{getCityFlow}]=await Promise.all(['city','signals','traffic','flow_bus_passengers','metro/ops','flow_system'].map(load));
 const flowScale=Number(process.env.PERF_FLOW_SCALE??1);
-const city=buildCity(),settings={driverSeed:seed,trafficDensity:1,passengerRate:flowScale,timeScale:4,timeMode:'auto',timeOfDay:hour};
+function loadCity(){
+ if(!process.env.PLAN)return buildCity();
+ const plan=JSON.parse(readFileSync(process.env.PLAN,'utf8'));
+ const it=buildCitySteps(20261029,false,{plan});
+ let v;do{v=it.next()}while(!v.done);return v.value;
+}
+const city=loadCity(),settings={driverSeed:seed,trafficDensity:1,passengerRate:flowScale,timeScale:4,timeMode:'auto',timeOfDay:hour};
 const signals=new SignalSystem(city,seed),flow=getCityFlow(city,hour*3600,{sync:true,timeScale:4,scale:flowScale}),ops=new MetroOps(city,{timeOfDay:hour,flow}),T=new Traffic(null,city,signals,settings),P=new FlowBusPassengers(null,city,settings,undefined,flow);
 const scenario=process.env.PERF_SCENE??'102',
  depots=city.busDepots||city.depots||[],
@@ -75,7 +81,11 @@ const wall=performance.now(),s=cpu();ops.update(dt,{clockOwner:false,timeOfDay:c
 if(i>=warm){if(process.env.ANCHOR && ids()===anchorSet)++stableSteps;add('totalCpu',end-s);add('trafficCpu',b-a);add('metroSignalCpu',a-s);add('paxViewCpu',end-b);add('wallUpdate',wall2-wall);for(const [k,n] of ['cars','buses','bikes','peds'].entries())sumKinds[k]+=T[n].length;for(const b of T.buses){if(b._yard)yardTicks++;if(b.state==='drive'&&!b._yard&&b.geo){busDriveTicks++;if(b.v===0)stationaryBusTicks++;}}}rngTr.update(String(rng)+':'+T._nid+':'+T.stats.cars+':'+T.stats.buses+';');
 if(i%traceEvery===0||i===warm+frames-1)check();if(memory&&i%60===0)sampleMemory();}
 global.gc?.();if(memory){memory.initial=process.memoryUsage();sampleMemory();}
+// Optional paired runner alternates the execution order in small blocks.
 while(ticks<warm+frames){
+ if(process.send && process.env.PAIRED_STEPS && ticks%Number(process.env.PAIRED_STEPS)===0){
+   await new Promise(resume=>{process.once('message',resume);process.send(ticks)});
+ }
  const expected=warm+frames-ticks;
  const delta=process.env.WARM_HZ && ticks<warm ? 1/Number(process.env.WARM_HZ) : dtList[draws%dtList.length]; const st=cpu(),ws=performance.now();
  if(fixed)clock.advance(Math.min(delta,expected/60),tick);else tick(delta);

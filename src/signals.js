@@ -1,3 +1,4 @@
+import {restriction} from './tram/priority.js';
 import { skewOpposite } from './signal_geometry.js';
 // 信号灯系统：两相位（A 组 = 与节点第一条边近似平行的进口道，B 组 = 其余进口道）
 // 周期：A 绿 → A 黄 → 全红 → B 绿 → B 黄 → 全红
@@ -263,8 +264,8 @@ export class SignalSystem {
   }
 
   // 精确状态（remain 为浮点秒），供 AI 车和公交使用
-  rawState(nodeId, inEdgeId) {
-    const lock=this.tramLocks?.get(nodeId);
+  rawState(nodeId, inEdgeId, turn='straight') {
+    const lock=restriction(this.tramLocks?.get(nodeId),inEdgeId,turn);
     if(lock){
       const g=this.nodes.get(nodeId)?.groups.get(inEdgeId);
       const yellow=lock.age<2.6 && g && this._groupState(this.nodes.get(nodeId),g).color!=='red';
@@ -277,8 +278,8 @@ export class SignalSystem {
     return this._groupState(info, g);
   }
 
-  getState(nodeId, inEdgeId) {
-    const s = this.rawState(nodeId, inEdgeId);
+  getState(nodeId, inEdgeId, turn='straight') {
+    const s = this.rawState(nodeId, inEdgeId,turn);
     if (!s) return null;
     return { color: s.color, remain: Math.max(0, Math.ceil(s.remain)), leftArrow: false };
   }
@@ -286,7 +287,7 @@ export class SignalSystem {
   // 行人过街：横穿 edgeId 的斑马线，在该边所在组为红、另一组为绿时可走。
   // 返回 {walk:boolean, remain}，非信号路口返回 null
   pedState(nodeId, edgeId) {
-    if(this.tramLocks?.has(nodeId))return {walk:false,remain:0,displayRemain:5};
+    if(restriction(this.tramLocks?.get(nodeId),edgeId,"walk"))return {tram:true,walk:false,remain:0,displayRemain:5};
     const info = this.nodes.get(nodeId);
     if (!info) return null;
     const g = info.groups.get(edgeId);

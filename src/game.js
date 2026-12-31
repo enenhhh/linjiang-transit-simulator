@@ -1179,7 +1179,9 @@ export class Game {
         if (node === ln.inJunction && Math.abs(angDiff(P.h, peH)) < 1.2) {
           const s = this.signals.getState(node, pe.id);
           // 国内规则：右转弯遇红灯可在不妨碍行人和放行车辆的前提下通行，所以红灯判定推迟到出路口、确认不是右转之后
-          this.junctionIn = { node, edge: pe.id, dir: prev.dirSign, red: !!(s && s.color === 'red') };
+          const split=this.signals.tramLocks?.has(node) ? Object.fromEntries(
+            ['straight','left','right','uturn'].map(turn=>[turn,this.signals.rawState(node,pe.id,turn)?.color==='red'])) : null;
+          this.junctionIn = { node, edge: pe.id, dir: prev.dirSign, split, red: !!(s && s.color === 'red') };
         }
       }
       // 出路口：判断转弯打灯
@@ -1188,7 +1190,7 @@ export class Game {
         let t = null;
         if (ln.edge !== j.edge) t = city.turnType(j.node, j.edge, j.dir, 0, ln.edge, ln.dirSign);
         const backedOut = ln.edge === j.edge && P.speed < 0;
-        if (j.red && !backedOut && t !== 'right') sc.redLight();
+        if (!backedOut && (j.split ? j.split[t||'uturn'] : j.red && t !== 'right')) sc.redLight();
         if (ln.edge !== j.edge) {
           if ((t === 'left' || t === 'right') && !indOK(t)) sc.noIndicator('turn');
           if (t === 'left' || t === 'right') this.input.cancelIndicator();
@@ -1227,7 +1229,8 @@ export class Game {
     if (!this.signals.isSignalized(node)) return null;
     const dist = this.city.usableLength(e) - ln.s;
     if (dist > 150 || dist < -2) return null;
-    const s = this.signals.getState(node, e.id);
+    const turn=this.signals.tramLocks?.has(node) ? this.geo?.lines?.find(l=>l.node===node&&l.edge===e.id)?.tt : undefined;
+    const s = this.signals.getState(node, e.id,turn);
     return s ? { color: s.color, remain: s.remain, dist: Math.max(0, dist) } : null;
   }
   hud(inp, ln, e) {

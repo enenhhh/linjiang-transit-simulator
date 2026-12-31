@@ -1,3 +1,4 @@
+import {renew,clearing} from './priority.js';
 import {FlowTramPassengers} from '../flow_tram_passengers.js';
 import {accessBodiesOverlap} from '../bus_depot_access.js';
 import {T1,stops,limits,clamp,pose,pos,advance,createTrain,endIndex,SPEC,tramBodyParts} from './ops.js';
@@ -229,24 +230,16 @@ export class TramNetwork {
         }
         continue;
       }
-      (train.v < 0.1 &&
-        a > l + 12 &&
-        (train.staticTime > 9 || train.panic || (!train.auto && !train.lever))) ||
-        (u ||
-          ((u = {
-            since: this.time,
-            age: 0,
-          }),
-          this.locks.set(key, u)),
-        (u.at = this.time),
-        (u.age = this.time - u.since),
-        (!train.priority || a < train.priority.d) &&
-          (train.priority = {
-            d: a,
-            node: o.node,
-            ready: u.age >= MARGIN,
-          }),
-        u.age < MARGIN && pass >= 0 && pass < ctx.block && ((ctx.reason = '路口清空'), (ctx.block = pass)));
+      if(train.v<.1 && a>l+12 && (train.staticTime>9 || train.panic || (!train.auto&&!train.lever)))continue;
+      if(!u)this.locks.set(key,u={since:this.time});
+      const claim=renew(u,train,this.city,o,l,this.time);
+      const wait=clearing(this.traffic,claim);
+      const ready=claim.age>=MARGIN&&!wait;
+      if(!train.priority||a<train.priority.d)train.priority={d:a,node:key,ready};
+      if(!ready && pass>=0 && pass<ctx.block){
+        ctx.reason=wait||'路口清空';ctx.block=pass;
+        if(wait)ctx.hardBlock=Math.min(ctx.hardBlock??Infinity,pass);
+      }
     }
   }
  // Project the nearest road bodies onto short chords of this train's actual track.
@@ -363,7 +356,10 @@ export class TramNetwork {
    for(let i=0;i<19;i++)for(let j=0;j<2;j++)this.queues[i][j]=Math.min(56,this.queues[i][j]+1+(i*19+minute+j)%5)
   }
   // A distant update may span the 0.19 s batch plus one render tick.
-  for(const [key,h] of this.locks)if(this.time-h.at>Math.max(.23,.19+dt+1e-6))this.locks.delete(key);
+  for(const [key,h] of this.locks){
+   for(const [train,c] of h.claims)if(train.finished||!this.live.includes(train)||this.time-c.at>Math.max(.23,.19+dt+1e-6))h.claims.delete(train);
+   if(!h.claims.size)this.locks.delete(key);
+  }
   const visible=[];
   for(const t of this.live){
    const local=t===this.focal||dist(currentPose(t),p)<465;

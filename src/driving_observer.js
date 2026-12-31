@@ -27,6 +27,7 @@ export function boundedPath(points=[],start=0,max=32) {
 }
 export const MOTION_REASONS = {
   'queue-preview':'前方车流减速，提前松电门','berth-glide':'预判进站，渐收电门',
+  'bike-crossing':'右转礼让同侧直行非机动车',
   'junction-preview':'预判交叉来车，提前收速','brake-reserve':'制动余量不足，提前建压',
   'berth-queue':'站台满位，排队等待','berth-align':'低速对正站台','short-link-lane':'短路段转向车道约束','slow-junction':'路口减速观察',courtesy:'预留合流间隙',hold:'保持',brake:'制动',balance:'稳速',coast:'滑行',
   'turn-spacing':'同向转弯，提前错开长车','meeting':'对向会车，道内靠右',

@@ -1,3 +1,4 @@
+import {slice,intersections,simultaneous} from './motion_zones.js';
 // 无灯路口的冲突单元是「进口车道 → 出口车道」的完整扫掠轨迹。
 // 不按世界坐标粗格判冲突：并排的两条 3.25m 车道很容易落入同一 6m 格。
 // 这里只在首次遇到一对车流时做几何检查，等待期间复用同一个结果。
@@ -179,11 +180,13 @@ function straightStream(p) {
 // 不改共享路径，也不以时间代替实际前进距离。
 export function reservationConflict(a, b) {
   const first = a.plan || a, other = b.plan || b;
-  if (!movementConflict(first, other)) return false;
+  const zones=first!==other ? roadZones(first,other) : null;
+  if(zones ? !zones.length : !movementConflict(first, other))return false;
   if (!a.plan || !b.plan || !(b.travel>0) || !Number.isFinite(b.travel)) return true;
   // 通用清空必须先核对车辆真实入弯轨迹；只有规划路径和假定里程不能早放。
   const legacy=clearAfter(first,other);
   if (!b.verified) return b.travel < legacy;
+  if(zones && b.travel>zones.clearBy)return false;
   // 左转横穿多条对向直行车道沿用已验证的专用守卫，包括两辆长车的保守情形。
   if (first.tt==='straight' && other.tt==='left' && first.from===other.to && first.dir===-other.outDir)
     return b.travel < legacy;
@@ -191,9 +194,20 @@ export function reservationConflict(a, b) {
   // 后车仍受日常跟驰、出口排队、行人及路口内制动管制，不得超车或穿过去。
   if (first.node===other.node && first.from===other.from && first.to===other.to &&
       first.dir===other.dir && first.lane===other.lane && first.outLane===other.outLane &&
-      straightStream(first) && straightStream(other) && b.travel >
+      straightStream(first) && straightStream(other) &&
+      // At the stop line the follower's centre is still half a body back.
+      // Include only that guaranteed distance. IDM retains the dynamic gap.
+      b.travel+(a.noseOffset||0) >
         (BODIES[first.body][0]+BODIES[other.body][0])*.5+5) return false;
-  return b.travel < Math.min(clearAfter(first,other), lastConflict(first,other));
+  if((first.tt==='left'||first.tt==='right') && first.tt===other.tt &&
+      first.node===other.node && first.from===other.from && first.dir===other.dir && first.to===other.to &&
+      first.lane===other.lane && first.outLane===other.outLane &&
+      b.travel>(BODIES[first.body][0]+BODIES[other.body][0])*.5+5){
+    // The tail must be clear of the entry even on a very tight curve.
+    const spans=roadZones(first,other);
+    if(spans && !spans.some(z=>z.lo<=0 && z.end+REAR_CLEARANCE>=b.travel))return false;
+  }
+  return zones ? true : b.travel < Math.min(clearAfter(first,other), lastConflict(first,other));
 }
 
 export function bookedTurnMatches(path, a, startLane) {
@@ -328,4 +342,53 @@ export function signalSeparated(a, b) {
   }
   cache.set(b,free); (b.signalPairs ??= new WeakMap()).set(a,free);
   return free;
+}
+
+// Cache per immutable lane connection and body class, never per vehicle.
+// Arc zero is where the centre enters the connector (not the front bumper).
+export function roadSweep(plan) {
+  if(plan.slices)return plan.slices;
+  const [len,wid]=BODIES[plan.body],pts=plan.pts,boxes=[];
+  let s=0;
+  const extend=(p,h,d)=>({x:p.x+Math.sin(h)*d,z:p.z+Math.cos(h)*d,h});
+  const reach=len*.5+REAR_CLEARANCE+1;
+  const start=extend(pts[0],plan.heading,0);
+  boxes.push(slice(extend(start,start.h,-reach),start,len,wid,-reach,0,.25));
+  for(let i=1;i<pts.length;i++){
+    const a=pts[i-1],b=pts[i],d=Math.hypot(a.x-b.x,a.z-b.z);
+    const {h0,dh}=segmentAngles(pts,i-1,d);
+    const n=Math.max(1,Math.ceil(d/1.25));
+    let p={x:a.x,z:a.z,h:h0};
+    for(let j=1;j<=n;j++){
+      const f=j/n,q={x:a.x+(b.x-a.x)*f,z:a.z+(b.z-a.z)*f,h:h0+f*dh};
+      boxes.push(slice(p,q,len,wid,s+d*(j-1)/n,s+d*f,.25));p=q;
+    }
+    s+=d;
+  }
+  const end=extend(pts.at(-1),plan.exitHeading,0);
+  boxes.push(slice(end,extend(end,end.h,reach),len,wid,s,s+reach,.25));
+  return plan.slices=boxes;
+}
+export function roadZones(p,q){
+  if(p?.node==null||p.node!==q?.node||!p.pts||!q.pts||!p.body||!q.body)return null;
+  const cache=p.zones??=new WeakMap();
+  let zones=cache.get(q);
+  if(!zones){
+    zones=intersections(roadSweep(p),roadSweep(q));
+    zones.clearBy=-Infinity;
+    for(const z of zones)zones.clearBy=Math.max(zones.clearBy,z.end+REAR_CLEARANCE);
+    cache.set(q,zones);
+  }
+  return zones;
+}
+// A prediction is only used for approach control, never to clear a blocked
+// crossing. Require room to brake again if the earlier actor stops.
+export function separateArrival(p,q,s,v,t,w) {
+  const zones=roadZones(p,q);
+  if(!zones)return false;
+  for(const z of zones){
+    if(z.end+REAR_CLEARANCE<t)continue;
+    if(z.lo-s<v*v/4+v*.8+2 || simultaneous(z,s,v,t,w,1.6,2.6,2.6))return false;
+  }
+  return true;
 }

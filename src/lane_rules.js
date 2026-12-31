@@ -144,7 +144,9 @@ export function allowedLaneIndices(approach, turn, options = {}) {
 }
 
 export function canLaneTurn(approach, laneIdx, turn, options = {}) {
-  return allowedLaneIndices(approach, turn, options).includes(laneIdx);
+  if(!approach?.edge || !Number.isInteger(laneIdx) || laneIdx<0 ||
+     laneIdx>maxUsableLane(approach.edge,approach.dirSign,options))return false;
+  return approach.lanes[laneIdx]?.turns.includes(turn)??false;
 }
 
 /**

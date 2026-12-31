@@ -287,7 +287,7 @@ export class BusPassengerState extends PlayerState {
     const b = this.bus, sg = this.G.signals, front = b.s + b.len * 0.5;
     for (const L of b.geo.lines) {
       const d = L.s - front; if (d < -2) continue; if (d > 150) break;
-      const st = sg.rawState ? sg.rawState(L.node, L.edge) : sg.getState(L.node, L.edge);
+      const st = sg.rawState ? sg.rawState(L.node, L.edge,L.tt) : sg.getState(L.node, L.edge);
       if (st) return st.color === 'red' ? (st.remain > 30 ? 3 : st.remain > 10 ? 2 : 1) : 1;
     }
     return 1;

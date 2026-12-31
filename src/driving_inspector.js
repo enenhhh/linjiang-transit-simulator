@@ -323,8 +323,13 @@ export class DrivingInspector {
     }
     L.summary.textContent=(stale?'末帧 · ':B?'回看 · ':'')+(r.controller?.action?label(r.controller.action)+' · ':'')+label(r.reason)+(r.lateral?.phase==='meeting'?' · 会车微调':'')+(r.nextTurn?' · '+tlabel(r.nextTurn):'')+(r.perception?.ttc!=null?' · TTC '+displayed(r.perception.ttc)+' s':'')+(r.events?.length?' · '+r.events.join(' / '):'');
     if(stale)this.camera(false);
+    if(r.stoppedBy==='bike-crossing' && r.conflict?.speed!=null && L.hazard.hidden){
+      const a=r.conflict;
+      L.hazard.textContent='让行骑手 #'+a.id+' · '+(a.speed<.05?'静止':displayed(a.speed*3.6)+' km/h');
+      L.hazard.hidden=false;
+    }
     if(r.blind?.[r.lights?.indicator]?.length&&L.hazard.hidden){
-      L.hazard.textContent=(r.lights.indicator==='right'?'右':'左')+'侧有目标';L.hazard.hidden=false;
+      L.hazard.textContent=(r.lights.indicator==='right'?'右':'左')+'侧盲区有目标';L.hazard.hidden=false;
     }
     if(this.tab==='tabData')this.details(r);
   }

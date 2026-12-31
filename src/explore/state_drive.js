@@ -113,14 +113,32 @@ export class DrivingState extends PlayerState {
     const fx = Math.sin(P.h), fz = Math.cos(P.h), L = this.car.T.length / 2;
     const ln = G.city.nearestLane(P.x + fx * L, P.z + fz * L, P.y, P.edgeHint);
     const prev = this._lane; this._lane = ln;
+    if(this._entryReds && ln.inJunction==null){
+      const j=this._entryReds;this._entryReds=null;
+      if(prev?.inJunction!==j.node||P.speed<0)return;
+      const turn=ln.edge===j.edge?'uturn':G.city.turnType(j.node,j.edge,j.dir,0,ln.edge,ln.dirSign);
+      if(j.red[turn])this._redWarning();
+      return;
+    }
     if (!prev || prev.inJunction != null || ln.inJunction == null || P.speed < 2) return;
     const e = G.city.edges[prev.edge]; if (!e) return;
     const endNode = prev.dirSign > 0 ? e.b : e.a;
     if (endNode !== ln.inJunction) return;
     const head = Math.atan2(e.dir.x * prev.dirSign, e.dir.z * prev.dirSign);
     if (Math.cos(head - P.h) < 0.5) return;
+    if(G.signals.tramLocks?.has(endNode)){
+      this._entryReds={node:endNode,edge:e.id,dir:prev.dirSign,red:Object.fromEntries(
+        ['straight','left','right','uturn'].map(turn=>[turn,G.signals.rawState(endNode,e.id,turn)?.color==='red']))};
+      return;
+    }
     const st = G.signals.rawState ? G.signals.rawState(endNode, e.id) : null;
-    if (st && st.color === 'red') { if(G.taxi?.driver?.current)G.taxi.driver.current.hits++; G.hud.banner('⚠ 闯红灯！请遵守交通信号', 3); G.audio.playChime?.(); }
+    if (st?.color==='red')this._redWarning();
+  }
+  _redWarning(){
+    const G=this.G;
+    if(G.taxi?.driver?.current)G.taxi.driver.current.hits++;
+    G.hud.banner('⚠ 闯红灯！请遵守交通信号', 3);
+    G.audio.playChime?.();
   }
   /** 车门 / 坐入动画；k: 0 = 上车中，1 = 正常 */
   _door(dt) {

@@ -45,7 +45,7 @@ for(const a of city.tramPedAccess.filter(v=>v.station!==18)){
    const dt=1/60;traffic.extraObstacles.length=0;sg.update(dt);net.tick(dt,point,8);
    const margin=(a.crossS-t.s)*direction-15-a.crossHalf;min=Math.min(min,margin);
    assert(margin>0.9,'vehicle entered occupied zebra '+JSON.stringify({a:a.station,dir:direction,m:margin,v:t.v,permit:t.permit}));if(t.v>.25)moved=true;
-   if(sg.rawState(a.node,a.edge)?.tram){red=true;assert.equal(sg.pedState(a.node,a.edge).walk,false);}
+   if(sg.pedState(a.node,a.edge)?.tram){red=true;assert.equal(sg.pedState(a.node,a.edge).walk,false);}
    if(k%60===0)rows.push([k/60,t.s,t.v,margin,t.permit]);
    if(moved&&t.v<.03&&margin<5){hold=true;break;}
   }

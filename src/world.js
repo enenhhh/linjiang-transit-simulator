@@ -1003,7 +1003,47 @@ export class World {
   }
 
   // 从相机当前可见批次读取相位，信号控制器仍按原有步长更新全部路口。
+  _turnPanel(s,signals,index) {
+    // Only allocate panels for a visible T1 split. Reuse them as the camera
+    // moves, including when a reservation ends while the pole is off-screen.
+    const turns=['uturn','left','straight','right'];
+    const colors=turns.map(t=>signals.rawState(s.node,s.edge,t)?.color);
+    if(colors.every(c=>c===colors[2]))return false;
+    let panel=this._turnPanels[index];
+    if(!panel){
+      const canvas=document.createElement('canvas');canvas.width=256;canvas.height=64;
+      const map=new THREE.CanvasTexture(canvas);map.colorSpace=THREE.SRGBColorSpace;
+      panel=new THREE.Mesh(new THREE.PlaneGeometry(2.32,.58),new THREE.MeshBasicMaterial({map,toneMapped:false}));
+      this.root.add(panel);this._turnPanels.push(panel);
+    }
+    panel.visible=true;
+    panel.position.set(s.head.x+Math.sin(s.h)*.2,5.79,s.head.z+Math.cos(s.h)*.2);
+    panel.rotation.y=s.h;
+    const key=colors.join();
+    if(panel.userData.key!==key){
+      const map=panel.material.map,g=map.image.getContext('2d');
+      g.fillStyle='#10161a';g.fillRect(0,0,256,64);
+      g.lineWidth=7;g.lineJoin='round';g.lineCap='round';
+      colors.forEach((color,k)=>{
+        g.strokeStyle=({red:'#ff3935',yellow:'#ffd048',green:'#32ff97'})[color]||'#555';
+        g.save();g.translate(32+64*k,32);g.beginPath();
+        if(k===0){
+          g.moveTo(15,20);g.lineTo(15,-6);g.arc(0,-6,15,0,-Math.PI,true);
+          g.lineTo(-15,16);g.moveTo(-25,6);g.lineTo(-15,16);g.lineTo(-5,6);
+        }else{
+          g.rotate((k-2)*Math.PI/2);g.moveTo(0,20);g.lineTo(0,-20);
+          g.moveTo(-16,-4);g.lineTo(0,-20);g.lineTo(16,-4);
+        }
+        g.stroke();g.restore();
+      });
+      map.needsUpdate=true;panel.userData.key=key;
+    }
+    return true;
+  }
+
   _updateSignals(view) {
+    this._turnPanels??=[];
+    let panels=0;
     const signals = this._signalsNow;
     const C = this._sigCol, cell = this.cellAttr.array; let dirty = false;
     const blink = (this.time % 1) < 0.5;
@@ -1014,6 +1054,7 @@ export class World {
       const i = n++;
       this._lampStream.put(j, i); this._digitStream.put(j, i);
       if (!signals) continue;
+      if(signals.tramLocks?.has(s.node)&&this._turnPanel(s,signals,panels))panels++;
       const st = signals.getState(s.node, s.edge);
       const color = st ? st.color : (blink ? 'yellow' : 'none');
       const remain = st ? Math.max(0, Math.min(99, Math.round(st.remain))) : 0;
@@ -1027,6 +1068,7 @@ export class World {
       this.sigDigits.setColorAt(i, st ? C[color] : C.off);
       cell[i * 2] = remain % 10; cell[i * 2 + 1] = 9 - Math.floor(remain / 10);
     }
+    for(let i=panels;i<this._turnPanels.length;i++)this._turnPanels[i].visible=false;
     this._lampStream.finish(n); this._digitStream.finish(n);
     if (dirty) {
       uploadPrefix(this.sigLamps.instanceColor, n * 18);

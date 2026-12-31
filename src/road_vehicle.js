@@ -23,6 +23,11 @@ export function bodyHeight(o) {
 }
 export function heightOverlap(a, b, pad = 0.15) {
   const ay = a.y ?? 0, by = b.y ?? 0;
+  // At equal base elevations the positive clearance pad alone overlaps.
+  // Pitch can only increase either interval. For invalid dimensions, zero
+  // padding or different decks keep the original full projection below.
+  if (ay === by && pad > 0 && Number.isFinite(ay) &&
+      (a.height ?? 0) >= 0 && (b.height ?? 0) >= 0) return true;
   const ah = bodyHeight(a) + Math.abs(Math.sin(a.pitch || 0)) * (a.len || a.length || 0) / 2;
   const bh = bodyHeight(b) + Math.abs(Math.sin(b.pitch || 0)) * (b.len || b.length || 0) / 2;
   return ay < by + bh + pad && by < ay + ah + pad;
