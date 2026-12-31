@@ -1,0 +1,4 @@
+raw game 0.4676343500614166 0
+game {"peak":0.4676343500614166,"rms":0.04719158935715229,"clip":0,"worklet":true,"bank":27,"events":[{"name":"latch","t":5.82,"progress":0,"tail":true},{"name":"horn","t":32}],"maxSources":11}
+raw door 0.5045296549797058 0
+door {"peak":0.5045296549797058,"rms":0.039803286882425556,"clip":0,"worklet":true,"bank":27,"events":[{"name":"latch","t":5.2,"progress":0,"tail":true},{"name":"latch","t":10.68,"progress":0,"tail":true}],"maxSources":5}

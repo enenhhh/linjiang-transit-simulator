@@ -11,3 +11,5 @@
 | [Kokoro v1.1-zh](https://huggingface.co/hexgrad/Kokoro-82M-v1.1-zh) 与 [sherpa-onnx](https://k2-fsa.github.io/sherpa/onnx/tts/all/Chinese-English/kokoro-multi-lang-v1_1.html) | 构建前合成少量普通话公交警示 | 保留上游归属与原始[语音说明](src/bus_safety_recordings/README.md)。所装载的是合成的提示录音，不包含模型权重、训练语料或合成器。 |
 
 原开发版菜单及加载背景中没有随包附上再分发证明的照片未收入本版。公开包改用仓库内可编辑的 SVG 公交和桥梁插画，游戏逻辑不变，开场背景视觉有区别。旧版离线 HTML 因内嵌原图片，不作为公开发行物。文档截图是模拟器实拍，非设备性能证明或外部网页截图。
+
+3107 开放六米社区公交的可选本地音色库接口。公开源码和离线构建不含该可选库的录音、录音衍生滤波器、试听页或导出音频。默认继续使用3106原创实时合成音效。用户本机导入的音色并不因此转为MIT许可。

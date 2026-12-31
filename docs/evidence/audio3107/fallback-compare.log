@@ -1,0 +1,198 @@
+▲ [WARNING] Duplicate key "公" in object literal [duplicate-object-key]
+
+    src/metro/render_util.js:369:62:
+      369 │ ...iao', 金: 'jin', 悦: 'yue', 公: 'gong', 馆: 'guan', 李: '...
+          ╵                              ~
+
+  The original key "公" is here:
+
+    src/metro/render_util.js:364:857:
+      364 │ ...', 象: 'xiang', 央: 'yang', 公: 'gong', 园: 'yuan', 奥: '...
+          ╵                              ~
+
+▲ [WARNING] Duplicate key "公" in object literal [duplicate-object-key]
+
+    src/metro/render_util.js:369:62:
+      369 │ ...iao', 金: 'jin', 悦: 'yue', 公: 'gong', 馆: 'guan', 李: '...
+          ╵                              ~
+
+  The original key "公" is here:
+
+    src/metro/render_util.js:364:857:
+      364 │ ...', 象: 'xiang', 央: 'yang', 公: 'gong', 园: 'yuan', 奥: '...
+          ╵                              ~
+
+{
+  "b8_drive": [
+    {
+      "drive": "evS",
+      "hash": "eb3cc14d",
+      "rms": 0.030723040445837718,
+      "peak": 0.10418977588415146
+    },
+    {
+      "drive": "evS",
+      "hash": "c4082d04",
+      "rms": 0.030723040475888908,
+      "peak": 0.10418980568647385
+    },
+    {
+      "n": 110250,
+      "maxDelta": 3.725290298461914e-8,
+      "rmsDelta": 4.0926614938645204e-9
+    }
+  ],
+  "b8_close": [
+    {
+      "drive": "evS",
+      "hash": "602a8111",
+      "rms": 0.011835611364054593,
+      "peak": 0.0825611799955368
+    },
+    {
+      "drive": "evS",
+      "hash": "88fbf946",
+      "rms": 0.011835611361998958,
+      "peak": 0.0825611799955368
+    },
+    {
+      "n": 110250,
+      "maxDelta": 7.450580596923828e-9,
+      "rmsDelta": 2.8210724279082377e-10
+    }
+  ],
+  "b8_horn": [
+    {
+      "drive": "evS",
+      "hash": "4ef5eeb6",
+      "rms": 0.0937236050274624,
+      "peak": 0.2998119592666626
+    },
+    {
+      "drive": "evS",
+      "hash": "4ef5eeb6",
+      "rms": 0.0937236050274624,
+      "peak": 0.2998119592666626
+    },
+    {
+      "n": 110250,
+      "maxDelta": 0,
+      "rmsDelta": 0
+    }
+  ],
+  "e10_drive": [
+    {
+      "drive": "evM",
+      "hash": "b819aa2a",
+      "rms": 0.026384697708370687,
+      "peak": 0.08988939970731735
+    },
+    {
+      "drive": "evM",
+      "hash": "3d7ca258",
+      "rms": 0.026384697646864234,
+      "peak": 0.08988939970731735
+    },
+    {
+      "n": 110250,
+      "maxDelta": 4.470348358154297e-8,
+      "rmsDelta": 3.6557226892480933e-9
+    }
+  ],
+  "e10_close": [
+    {
+      "drive": "evM",
+      "hash": "fb4650a",
+      "rms": 0.014351178248747681,
+      "peak": 0.1124681755900383
+    },
+    {
+      "drive": "evM",
+      "hash": "eef2b9f",
+      "rms": 0.01435117824880327,
+      "peak": 0.1124681755900383
+    },
+    {
+      "n": 110250,
+      "maxDelta": 7.450580596923828e-9,
+      "rmsDelta": 3.1624662772256007e-10
+    }
+  ],
+  "e10_horn": [
+    {
+      "drive": "evM",
+      "hash": "6c9294d9",
+      "rms": 0.11578912165652155,
+      "peak": 0.3416365385055542
+    },
+    {
+      "drive": "evM",
+      "hash": "6c9294d9",
+      "rms": 0.11578912165652155,
+      "peak": 0.3416365385055542
+    },
+    {
+      "n": 110250,
+      "maxDelta": 0,
+      "rmsDelta": 0
+    }
+  ],
+  "city_electric_6m_drive": [
+    {
+      "drive": "evM",
+      "hash": "c013f60f",
+      "rms": 0.020899693557036893,
+      "peak": 0.07416875660419464
+    },
+    {
+      "drive": "evM",
+      "hash": "5464b05d",
+      "rms": 0.020899693589377006,
+      "peak": 0.07416876405477524
+    },
+    {
+      "n": 110250,
+      "maxDelta": 4.470348358154297e-8,
+      "rmsDelta": 2.4870592962563614e-9
+    }
+  ],
+  "city_electric_6m_close": [
+    {
+      "drive": "evM",
+      "hash": "9df00a18",
+      "rms": 0.012054560142295816,
+      "peak": 0.044973425567150116
+    },
+    {
+      "drive": "evM",
+      "hash": "32b8cf7",
+      "rms": 0.01205456014282104,
+      "peak": 0.044973425567150116
+    },
+    {
+      "n": 110250,
+      "maxDelta": 3.725290298461914e-9,
+      "rmsDelta": 1.4452407198790973e-10
+    }
+  ],
+  "city_electric_6m_horn": [
+    {
+      "drive": "evM",
+      "hash": "f966a489",
+      "rms": 0.12264030199823764,
+      "peak": 0.25687387585639954
+    },
+    {
+      "drive": "evM",
+      "hash": "f966a489",
+      "rms": 0.12264030199823764,
+      "peak": 0.25687387585639954
+    },
+    {
+      "n": 110250,
+      "maxDelta": 0,
+      "rmsDelta": 0
+    }
+  ]
+}
+PASS: 8m, 10.5m, compact 6m fallback traction, door and horn default samples unchanged within 1e-6 pointwise.

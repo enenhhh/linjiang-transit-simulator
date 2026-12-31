@@ -1,0 +1,10 @@
+{
+  "samplingRate": 48000,
+  "samples": 2304000,
+  "correlation": 0.9999999999961127,
+  "maxAbsPcmDifference": 1,
+  "identicalSamples": 2303680,
+  "rmsDifference": 3.596531072929624e-07,
+  "originalPeak": 0.8484450819421979,
+  "portedPeak": 0.8484450819421979
+}

@@ -549,6 +549,37 @@ export function installMenu(UI, K) {
           range('volEngine', '电机 / 牵引', 0, 1, 0.05, pct, '公交电机、地铁 VVVF 逆变器');
           range('volAmbient', '环境', 0, 1, 0.05, pct, '胎噪、风噪、轮轨、空调、雨声及公交转向和倒车警示');
           range('volVoice', '语音', 0, 1, 0.05, pct);
+          if (this.cb.onCompactV4Import) {
+            const pickBank = h('button', 'gbtn', '导入 WAV 音色库');
+            pickBank.type = 'button';
+            const files = h('input');
+            Object.assign(files, {type:'file',multiple:true,accept:'.wav,audio/wav,audio/x-wav'});
+            files.hidden = true;
+            files.tabIndex = -1;
+            const r = row('6米社区公交音色', [pickBank,files],
+              '可选：一次选中自备音色库解压后的27个WAV文件。仅当前网页会话、本机读取。');
+            const status = h('div', 'set-label');
+            status.setAttribute('role','status');
+            status.style.cssText='margin:4px 0 10px;color:var(--muted,#a8b9ce);font-size:.85em';
+            r.insertAdjacentElement('afterend',status);
+            const refresh = () => { status.textContent = this.cb.onCompactV4Status?.() || ''; };
+            refresh();
+            pickBank.onclick = () => files.click();
+            files.onchange = async () => {
+              const selected = [...(files.files || [])]; files.value = '';
+              if (!selected.length) return;
+              if (selected.length !== 27) { status.textContent = '请选择完整的27个WAV；当前音效不变。'; return; }
+              pickBank.disabled = true; status.textContent = '正在读取音色…';
+              try {
+                const receipt = await this.cb.onCompactV4Import(selected);
+                if (receipt === false || receipt?.ok === false) throw new Error('未导入');
+                status.textContent = '音色库已导入，本次运行生效。';
+              } catch {
+                status.textContent = '无法导入音色库，请检查27个WAV是否完整；当前音效不变。';
+              } finally { pickBank.disabled = false; }
+            };
+          }
+
           toggle('voiceAnnounce', '语音报站', '关闭后仍有报站字幕');
           pick('busAnnounceStyle', '公交报站模板', [['standard', '标准'], ['brief', '精简']],
             v => v === 'brief' ? '短句报站，保留站名、主要换乘与关门提示' : '包括站名、换乘与线路方向');

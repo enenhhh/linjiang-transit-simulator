@@ -204,6 +204,11 @@ const ui = renderer && new UI(uiRoot, settings, {
     garage.setBus(typeKey, color, name, trip); if (!inMode()) garage.start();
   },
   onMenuStage: (focus, zoom) => garage.setStage(focus, zoom),
+  onCompactV4Status: () => audio.compactV4Status?.(),
+  onCompactV4Import: async (files) => {
+    if (!audio.ctx) audio.unlock();
+    return audio.installCompactV4Bank(files);
+  },
   onUiSound: (k) => audio.playUi?.(k),
 });
 

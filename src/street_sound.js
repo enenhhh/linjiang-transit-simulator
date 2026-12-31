@@ -1,3 +1,4 @@
+import {CompactV4NearVoice} from './compact_v4_engine.js';
 import { CompactDoorVoice, CompactWarning, compactDriveParams } from './compact_bus_sound.js';
 // 路旁声场：一个场景一条底噪，最近三辆有动静的车才分配声源。
 // 使用已生成的白/棕噪声缓冲区；不加载素材，不发起网络请求或新语音。
@@ -34,7 +35,13 @@ export class StreetSound {
     v.bus = null;
     v.armed = false;
     v.door = null;
-    if(v.compact){v.compact.warning.reset(now);v.compact.door.reset(null,now);}
+    if(v.compact){v.compact.warning.reset(now);v.compact.door.reset(null,now);v.compact.v4?.reset(null,now);}
+  }
+
+  resetV4Bank(now){
+    for(const v of this.voices)if(v.compact?.v4){
+      v.compact.v4.stop(now);v.compact.v4=null;v.compact.bank=null;
+    }
   }
 
   _voice() {
@@ -75,10 +82,19 @@ export class StreetSound {
       target(v.filter.frequency,(340+900*roll+(wet?500:0))*doppler,now);
       target(v.tire.gain,(.018+.24*roll)*(wet?1.27:1),now);
       target(v.tone.frequency,p.base*doppler,now);
-      target(v.motor.gain,p.level*.78,now);
-      // Same Doppler shift and distance attenuation as the normal three-voice pool.
+      // Full cabin DSP is reserved for the occupied vehicle. Nearby short
+      // buses reuse V4 traction bands in the same bounded three-voice pool.
+      const bank=this.a._v4Bank;
+      if(!bank)this.a.ensureCompactV4Bank?.();
+      if(bank&&C.bank!==bank){
+        C.v4?.stop(now);C.v4=new CompactV4NearVoice(this.a.ctx,bank,v.level);C.bank=bank;
+        C.door.reset(b.doorT||0,now);
+      }
+      target(v.motor.gain,C.v4?0:p.level*.78,now);
       p.warningHz*=doppler; C.warning.update(p,now,.88);
-      if(!same){C.door.reset(b.doorT||0,now);v.armed=speed>.65;}
+      if(C.v4){
+        C.v4.update(speed*3.6,load,now,dt,doppler,b.doorT||0,same);
+      }else if(!same){C.door.reset(b.doorT||0,now);v.armed=speed>.65;}
       else {
         C.door.update(b.doorT||0,now,dt,false,.72);
         if(speed>.65)v.armed=true;
@@ -86,7 +102,7 @@ export class StreetSound {
       }
     }else{
       if(v.compact&&v.bus?.typeKey==='city_electric_6m'){
-        v.compact.warning.reset(now);v.compact.door.reset(null,now);
+        v.compact.warning.reset(now);v.compact.door.reset(null,now);v.compact.v4?.reset(null,now);
       }
       target(v.filter.frequency, (385 + 870 * roll + (wet ? 500 : 0)) * doppler, now);
       target(v.tire.gain, (.023 + .25 * roll) * (wet ? 1.27 : 1), now);

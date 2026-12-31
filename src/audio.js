@@ -1,5 +1,7 @@
 import { TramWayside } from './tram/audio.js';
 import { StreetSound } from './street_sound.js';
+import {PACKED_V4_BANK} from './compact_v4_bank.js';
+import {loadCompactV4Bank,CompactV4Voice,V4DoorProgress} from './compact_v4_engine.js';
 import { COMPACT_SOUND_KEY, COMPACT_SOUND_KIT, COMPACT_HARM, COMPACT_RECUP_HARM, compactDriveParams, CompactWarning, CompactDoorVoice } from './compact_bus_sound.js';
 import { decodeBusSafetyRecordings } from './bus_safety_recordings.js';
 // src/audio.js — Web Audio 车辆设备音效与内嵌车外语音
@@ -129,6 +131,7 @@ export class BusAudio {
     this.gAmbient.gain.setTargetAtTime(g('ambient'), t, 0.03);
     this.warningG.gain.setTargetAtTime(g('ambient') * (this._narrating ? .70 : 1), t, 0.03);
     this.gVoice.gain.setTargetAtTime(g('voice'), t, 0.03);
+    this._setV4Mix?.(this._v4MixState,t);
   }
 
   _noiseBuf(sec = 2, brown = false) {
@@ -248,8 +251,83 @@ export class BusAudio {
     this._selectSound(key);
     if (key === COMPACT_SOUND_KEY && this.ctx) {
       this._ensureCompactAudio(); this._compactDoor.reset(progress,this.ctx.currentTime);
+      this._v4Progress=progress;this._v4Door?.reset(progress,this.ctx.currentTime);
+      this.ensureCompactV4Bank();
     }
   }
+  compactV4Status(){
+    return this._v4Imported?'本地V4音色 · 已导入':PACKED_V4_BANK?'内置V4音色':'原创实时音色';
+  }
+  ensureCompactV4Bank(){
+    if(this._v4Bank)return Promise.resolve(this._v4Bank);
+    if(!this.ctx||!PACKED_V4_BANK)return Promise.resolve(null);
+    if(!this._v4BankPromise){
+      const ctx=this.ctx,epoch=this._v4Epoch||0;
+      this._v4BankPromise=loadCompactV4Bank(ctx,PACKED_V4_BANK).then(bank=>{
+        if(this.ctx===ctx&&(this._v4Epoch||0)===epoch)this._v4Bank=bank;
+        return bank;
+      }).catch(e=>{console.warn('6米音色未能加载，使用原创实时音色',e);return null});
+    }
+    return this._v4BankPromise;
+  }
+  async installCompactV4Bank(files){
+    if(!this.ctx)throw Error('声音系统未启动');
+    const ctx=this.ctx,bank=await loadCompactV4Bank(ctx,null,files);
+    if(this.ctx!==ctx)throw Error('声音系统已重启，请再试');
+    this._v4Epoch=(this._v4Epoch||0)+1;this._releaseV4Voice(ctx.currentTime);
+    this.street?.resetV4Bank?.(ctx.currentTime);
+    this._v4Bank=bank;this._v4Imported=true;this._v4BuildFailed=false;
+    return true;
+  }
+  _activateV4(progress){
+    if(!this._v4Bank||!this.ctx||this._v4BuildFailed)return null;
+    if(!this._v4Voice){
+      const c=this.ctx;
+      try{this._v4Voice=new CompactV4Voice(c,this._v4Bank,null,Math.floor(Math.random()*4294967295)||1,{engine:this.bed,ambient:this.bed,fx:this.gFx})}
+      catch(e){this._v4BuildFailed=true;console.warn('V4声场初始化失败',e);return null}
+      this._v4Door=new V4DoorProgress(c,this._v4Bank,this._v4Voice.channels.door);
+      this._v4Door.reset(this._v4Progress??progress,c.currentTime);
+      this._v4Blink=null;this._v4BlinkSignal=null;this._v4Tick=0;
+    }
+    return this._v4Voice;
+  }
+  _releaseV4Voice(t){
+    if(this._v4Door){this._v4Door.reset(null,t);this._v4Door=null;}
+    if(this._v4Voice){this._v4Voice.stop();this._v4Voice=null;}
+    this._v4MixState=null;this._v4Blink=null;this._v4Progress=null;
+  }
+  _setV4Mix(state,t){
+    if(!state||!this._v4Voice?.category)return;
+    const {inside,bus,ready}=state,c=this._v4Voice.category;
+    const vol=k=>this.enabled[k]?this.vol[k]:0;
+    c.engine.gain.setTargetAtTime(bus&&ready?3.15*vol('engine')*(inside?1:.86):0,t,.075);
+    c.ambient.gain.setTargetAtTime(bus?3.15*vol('ambient')*(inside?1:.48):0,t,.12);
+    c.fx.gain.setTargetAtTime(inside?3.15:2.2,t,.08);
+  }
+  _updateV4(s,v,t,inside){
+    const voice=this._v4Voice,kmh=v*3.6,raw=clamp(s.motorLoad||0,-1,1);
+    // Preserve V4's pedal law. When actual traction is unavailable, a raw
+    // pressed accelerator must not create a false loaded motor sound.
+    const explicitBrake=clamp(s.brakeEffort||0,0,1);
+    const effort=s.ready===false?0:explicitBrake>.025?-explicitBrake:
+      raw<0?-Math.min(.75,Math.max(-raw,Number(s.regen)||0)*.75):
+      raw>.025?clamp(Math.max(raw,s.tractionEffort||0),0,1):0;
+    voice.environment({surface:s.rough?.77:s.raining?.58:.43,wind:clamp(.46+(s.wind||0)*.25,0,1),fan:.5});
+    const on=s.indicator===true||['left','right','hazard'].includes(s.indicator),synced=typeof s.indicatorBlink==='boolean';
+    voice.update(kmh,effort,on&&!synced,t);
+    if(synced){
+      if(!on){this._v4Blink=null;this._v4BlinkSignal=null}
+      else {
+        const fresh=this._v4BlinkSignal!==s.indicator,lit=s.indicatorBlink;
+        if(fresh){this._v4Tick=0;this._v4BlinkSignal=s.indicator;this._v4Blink=lit;if(lit)voice.play('tick0',.18,t,'signal')}
+        else if(lit!==this._v4Blink){this._v4Blink=lit;const j=++this._v4Tick%6;voice.play('tick'+j,j%2?.158:.18,t,'signal')}
+      }
+    }
+    this._v4Door.update(s.doorProgress,t,s.doorDt,1);
+    const state=this._v4MixState||={};state.inside=inside;state.bus=!!s.bus;state.ready=s.ready!==false;
+    this._setV4Mix(state,t);this._v4Effort=effort;
+  }
+
   _ensureCompactAudio() {
     if (!this._compactWarning) this._compactWarning = new CompactWarning(this,this.gEngine);
     if (!this._compactDoor) this._compactDoor = new CompactDoorVoice(this,this.gFx);
@@ -272,9 +350,10 @@ export class BusAudio {
       this._brakeArmed = false; this._lastDoorsMoving = false;
       if (compact) {
         this._ensureCompactAudio(); this._compactDoor.reset(null,t);
+        this.ensureCompactV4Bank();
         this._cmpOn = 0; this.cmpG.gain.setTargetAtTime(0,t,.06);
       } else {
-        this._compactWarning?.reset(t); this._compactDoor?.reset(null,t);
+        this._compactWarning?.reset(t); this._compactDoor?.reset(null,t);this._releaseV4Voice(t);
       }
     }
   }
@@ -326,6 +405,8 @@ export class BusAudio {
     if (key) this._selectSound(key);
     else if (this._soundKey === COMPACT_SOUND_KEY && !s.bus) this._selectSound('ev');
     const compact = key === COMPACT_SOUND_KEY;
+    const v4=compact?this._activateV4(s.doorProgress):null;
+    if(compact)this._v4Progress=s.doorProgress;
     if (inside !== this._inside) { this._inside = inside; }
     const doorOpen = compact ? clamp(s.doorProgress || 0,0,1) : 0;
     this.view.frequency.setTargetAtTime(inside ? (compact ? 1950 + 2100*doorOpen : 2200) : 9000, t, 0.1);
@@ -336,19 +417,20 @@ export class BusAudio {
     if (compact) {
       this._ensureCompactAudio();this._hiGear=false;
       const p = compactDriveParams(s,this._compactParams);
-      this.motorBus.gain.setTargetAtTime(p.level,t,T);
+      this.motorBus.gain.setTargetAtTime(v4?0:p.level,t,T);
       this.harm.forEach((h,i)=>{
         h.o.frequency.setTargetAtTime(p.base*h.m,t,T);
         h.g.gain.setTargetAtTime(COMPACT_HARM[i]+(COMPACT_RECUP_HARM[i]-COMPACT_HARM[i])*p.regen,t,T);
       });
       this.woo.frequency.setTargetAtTime(p.wooHz,t,T);
       this.wooF.frequency.setTargetAtTime(p.wooCut,t,T);
-      this.wooG.gain.setTargetAtTime(p.wooLevel,t,.075);
+      this.wooG.gain.setTargetAtTime(v4?0:p.wooLevel,t,.075);
       this.pwm.frequency.setTargetAtTime(p.carrier,t,T);
       this.pwmF.frequency.setTargetAtTime(p.carrier,t,T);
-      this.pwmG.gain.setTargetAtTime(p.carrierLevel,t,T);
-      this._compactWarning.update(p,t);
-      this._compactDoor.update(s.doorProgress,t,s.doorDt,inside);
+      this.pwmG.gain.setTargetAtTime(v4?0:p.carrierLevel,t,T);
+      this._compactWarning.update(p,t,v4&&inside?.18:1);
+      if(v4){this._compactDoor.reset(s.doorProgress,t);this._updateV4(s,v,t,inside)}
+      else this._compactDoor.update(s.doorProgress,t,s.doorDt,inside);
     } else {
       // 两挡变速箱（机场大巴）：超过换挡车速后电机转速掉到 0.62 倍；升降挡错开 4 km/h 避免来回跳
       if (D.shift) { const k = v * 3.6; if (!this._hiGear && k > D.shift) this._hiGear = true; else if (this._hiGear && k < D.shift - 4) this._hiGear = false; } else this._hiGear = false;
@@ -415,22 +497,22 @@ export class BusAudio {
     this.pwmNoiseG.gain.setTargetAtTime(compact ? .16 : regen ? 0.6 : 0.3, t, T);
     // 风噪（速度² + 外部风）
     const wind = (v * v) / 400 + (s.wind || 0) * 0.3;
-    this.windG.gain.setTargetAtTime(clamp(wind * 0.08, 0, 0.25) * (inside ? 0.5 : 1), t, 0.2);
+    this.windG.gain.setTargetAtTime(v4?0:clamp(wind * 0.08, 0, 0.25) * (inside ? 0.5 : 1), t, 0.2);
     this.windF.frequency.setTargetAtTime(300 + v * 30, t, 0.2);
     // 胎噪、湿地扬水、车厢板件共振。驾驶模式下天气由 playRain 控制。
     const wet = s.raining ?? this._rainOn, rolling = clamp(v / 20, 0, 1);
-    this.tireG.gain.setTargetAtTime(rolling * (compact ? (wet ? .18 : .13) : (wet ? .21 : .15)), t, .1);
-    this.sprayG.gain.setTargetAtTime(wet ? rolling * (inside ? .057 : .11) : 0, t, .22);
-    this.bodyG.gain.setTargetAtTime(s.bus && inside ? rolling * (compact ? (.064 + .065 * aload + (s.rough ? .075 : 0)) : (.1 + .12 * aload + (s.rough ? .09 : 0))) : 0, t, .12);
+    this.tireG.gain.setTargetAtTime(v4?0:rolling * (compact ? (wet ? .18 : .13) : (wet ? .21 : .15)), t, .1);
+    this.sprayG.gain.setTargetAtTime(v4?0:wet ? rolling * (inside ? .057 : .11) : 0, t, .22);
+    this.bodyG.gain.setTargetAtTime(v4?0:s.bus && inside ? rolling * (compact ? (.064 + .065 * aload + (s.rough ? .075 : 0)) : (.1 + .12 * aload + (s.rough ? .09 : 0))) : 0, t, .12);
     this.tireF.frequency.setTargetAtTime(150 + v * 25 + (wet ? 600 : 0), t, 0.2);
-    this.roughG.gain.setTargetAtTime(s.rough ? clamp(v / 8, 0, 1) * .21 : 0, t, 0.1);
+    this.roughG.gain.setTargetAtTime(v4?0:s.rough ? clamp(v / 8, 0, 1) * .21 : 0, t, 0.1);
     this.roughLfo.frequency.setTargetAtTime(4 + v * 1.2, t, 0.2);
     // 雨
     if (s.raining != null && !!s.raining !== this._rainOn) this.playRain(!!s.raining);
-    this._updateIndicator(s, t, inside);
+    if(!v4)this._updateIndicator(s, t, inside);
     // 空调风机：车内明显，车外几乎听不到
     const bus = s.bus === true;                          // 只有“人在公交车上”才有空调和气路声
-    this.hvacG.gain.setTargetAtTime(!bus ? 0 : compact ? (inside ? .069 : .012) : (inside ? 0.11 : 0.02), t, 0.4);
+    this.hvacG.gain.setTargetAtTime(v4||!bus ? 0 : compact ? (inside ? .069 : .012) : (inside ? 0.11 : 0.02), t, 0.4);
     // 气路：刹停时排气一声；开关门和制动耗气，气压低了空压机启动打气 6–9 s
     const dtA = Math.min(0.1, Math.max(0, t - (this._lastT || t))); this._lastT = t;
     // 跨帧回差：缓刹会逐帧穿过 0.6～0.08 m/s，而停稳后的微小蠕动不应反复放气。
@@ -622,6 +704,7 @@ export class BusAudio {
   playBrakeHiss() {
     if (!this._ok()) return; const t = this.ctx.currentTime, H = (this._kit || BUS_SOUND.ev).hiss;
     if (this._soundKey === COMPACT_SOUND_KEY) {
+      if(this._v4Voice)return;
       this._burst(t,.11,.045,'lowpass',390,.8,this.gAmbient); return;
     }
     for (let i = 0; i < H.n; i++) {
@@ -717,7 +800,10 @@ export class BusAudio {
     this._beep(60 + 40 * Math.random(), t, 0.3, 0.5 * k, 'sine', this.gMaster);
   }
   playHorn(on) {
-    this._hornOn = !!on; if (!this._ok()) return; const t = this.ctx.currentTime;
+    const was=this._hornOn;this._hornOn = !!on; if (!this._ok()) return; const t = this.ctx.currentTime;
+    if(this._soundKey===COMPACT_SOUND_KEY&&this._v4Voice){
+      this.hornG.gain.setTargetAtTime(0,t,.025);if(on&&!was)this._v4Voice.event('horn',t,.32);return;
+    }
     this.hornG.gain.setTargetAtTime(on ? (this._kit || BUS_SOUND.ev).horn.vol : 0, t, on ? 0.01 : 0.03);
   }
   /** AI 车辆鸣笛（距离衰减 + 粗略左右声像） */
@@ -733,6 +819,10 @@ export class BusAudio {
       p.pan.value = clamp((-dx * Math.cos(h) + dz * Math.sin(h)) / (d + 1), -1, 1) * .75;
       g.connect(p); p.connect(bp);
     } else g.connect(bp);
+    if(typeKey==='city_electric_6m'&&this._v4Bank){
+      const src=c.createBufferSource();src.buffer=this._v4Bank.horn;
+      g.gain.value=.55*att;src.connect(g);src.onended=()=>{src.disconnect();g.disconnect();bp.disconnect()};src.start(t);return;
+    }
     const pitch = sound?.pitch ?? (0.85 + Math.random() * 0.4);
     const pulse = sound?.double ? dur / 2 : dur;
     const end = t + dur + (sound?.double ? .105 : 0);
