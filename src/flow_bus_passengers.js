@@ -129,6 +129,13 @@ export class FlowBusPassengers extends PassengerSystem {
  onboardStats(b,stop=this.nextStopOf(b)){const s=this._claim(b);const count=b.passengers.length;
    return {count,seated:Math.min(count,s.seats),standing:Math.max(0,count-s.seats),wantStop:this._want(b,s,stop)>0||(s.bellFor!=null&&s.bellFor===stop),capacity:b.capacity,load:count/Math.max(1,b.capacity)};}
  shouldStopAt(stop,b){const o=this.onboardStats(b,stop);return o.wantStop||o.count<b.capacity&&(this._waitFor(b,stop)>0||this.playerWaitsFor(stop,b.lineId));}
+ emptyStopDemandUncertain(stop,b){
+   if(b.passengers.length>=b.capacity)return false;
+   const f=this.flow;
+   // The authoritative queue may be behind when the planner is still
+   // preparing. Never infer a guaranteed empty platform from a stale view.
+   return !f?.ready || f.now==null || (f.target-f.now)>Math.max(5,f.opts.timeScale||4);
+ }
  _newVisit(b,stop,boardable=true){const s=this._claim(b);
    s.stop=stop;s.lineId=b.lineId;s.openDoors=[];s.doors=false;s.terminal=false;s.alightQ=[];s.exiting=[];s.entering=null;s.feed=[];
    s.dwellLimit=this.settings?.maxDwell??Math.min(84,Math.max(30,7+.87*Math.min(b.capacity,this._waitFor(b,stop))));
@@ -175,8 +182,9 @@ export class FlowBusPassengers extends PassengerSystem {
    }
    if(s.stop!=null){s.lastStop=s.stop;const seq=seqOf(this.city,b),ix=seq.indexOf(s.stop);if(ix>=0&&this._want(b,s,s.stop)>0)this.missedAlighters(b,s.stop,seq[ix+1]??(b.line?.loop?seq[0]:null));}
    if(s.terminal&&!s.logical)s.cleanEnd=true;
-   this.busDoors(b,false);const stop=s.stop;s.stop=null;s.visit=null;s.bellFor=null;s.terminal=false;s.layover=false;
-   if(this.player.bus===b)this.player.bellFor=null;if(this.player.hold===b.id)this.player.hold=null;
+   this.busDoors(b,false);const stop=s.stop,deferred=this.player.bus===b&&!s.terminal&&this.player.bellFor!=null&&this.player.bellFor!==stop?this.player.bellFor:null;
+   s.stop=null;s.visit=null;s.bellFor=deferred;s.terminal=false;s.layover=false;
+   if(this.player.bus===b)this.player.bellFor=deferred;if(this.player.hold===b.id)this.player.hold=null;
    this._emit({type:'busDepart',busId:b.id,stopId:stop});}
  busTerminalAlight(b){const s=this._claim(b);if(s.stop==null&&b.curStop!=null)this._newVisit(b,b.curStop);
    s.terminal=true;s.boardable=false;

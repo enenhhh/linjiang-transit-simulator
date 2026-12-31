@@ -160,8 +160,10 @@ export class BusPassengerState extends PlayerState {
       G.hud.toast(this._doorsOpen() ? '车门已开，可以直接从后门下车' : '车辆停靠中'); return true;
     }
     if (P.player.bellFor!=null) return true;
+    const immediate=upcomingBusSlot(b)?.stopId;
     const ns=P.playerBell(b);
     if (ns==null) { G.hud.toast('前方没有可停靠的站'); return true; }
+    if(ns!==immediate)G.hud.toast('将在'+(G.city.stops[ns]?.name||'下一站')+'停车');
     // 按键、车内实物和触屏操作共用一个乘客请求。按钮只显示成功入队的结果。
     b.mesh?.userData?.stopBell?.update(true,0);
     G.audio.playBell?.(!!this.T?.heritage);
@@ -185,7 +187,7 @@ export class BusPassengerState extends PlayerState {
     // 已按铃但车认为要跳站：来得及就重新判断
     if (bell != null) {
       const nx = upcomingBusSlot(b);
-      if (nx && nx.stopId === bell && b._skipChecked === bell && b._skip) { b._skipChecked = null; b._skip = false; }
+      if (nx && nx.stopId === bell && b._skipChecked === bell && b._skip) { b._skip = false; }
     }
   }
   _boardAnim(dt) {

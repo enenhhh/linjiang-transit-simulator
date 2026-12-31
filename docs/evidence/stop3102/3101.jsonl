@@ -1,0 +1,15 @@
+{"line":"1路","station":"福泽苑","district":"西城南","outer":false,"mode":"empty","opened":19.150000000000002,"passed":false,"time":19.15,"minKmh":0,"maxKmh":42.3,"atStop":null,"peakBrake":-1.41}
+{"line":"1路","station":"福泽苑","district":"西城南","outer":false,"mode":"waiting","opened":19.150000000000002,"passed":false,"time":19.15,"minKmh":0,"maxKmh":42.3,"atStop":null,"peakBrake":-1.41}
+{"line":"1路","station":"福泽苑","district":"西城南","outer":false,"mode":"alight","opened":19.150000000000002,"passed":false,"time":19.15,"minKmh":0,"maxKmh":42.3,"atStop":null,"peakBrake":-1.41}
+{"line":"1路","station":"福泽苑","district":"西城南","outer":false,"mode":"full","opened":null,"passed":true,"time":15.85,"minKmh":14.41,"maxKmh":51.19,"atStop":14.48,"peakBrake":-3.81}
+{"line":"1路","station":"福泽苑","district":"西城南","outer":false,"mode":"bell","opened":19.150000000000002,"passed":false,"time":19.15,"minKmh":0,"maxKmh":42.3,"atStop":null,"peakBrake":-1.41}
+{"line":"162路","station":"南苑路嘉禾新路口","district":"南苑新村","outer":true,"mode":"empty","opened":19.450000000000003,"passed":false,"time":19.45,"minKmh":0,"maxKmh":42.13,"atStop":null,"peakBrake":-1.4}
+{"line":"162路","station":"南苑路嘉禾新路口","district":"南苑新村","outer":true,"mode":"waiting","opened":19.450000000000003,"passed":false,"time":19.45,"minKmh":0,"maxKmh":42.13,"atStop":null,"peakBrake":-1.4}
+{"line":"162路","station":"南苑路嘉禾新路口","district":"南苑新村","outer":true,"mode":"alight","opened":19.450000000000003,"passed":false,"time":19.45,"minKmh":0,"maxKmh":42.13,"atStop":null,"peakBrake":-1.4}
+{"line":"162路","station":"南苑路嘉禾新路口","district":"南苑新村","outer":true,"mode":"full","opened":null,"passed":true,"time":16.25,"minKmh":14.41,"maxKmh":45.35,"atStop":14.47,"peakBrake":-2.18}
+{"line":"162路","station":"南苑路嘉禾新路口","district":"南苑新村","outer":true,"mode":"bell","opened":19.450000000000003,"passed":false,"time":19.45,"minKmh":0,"maxKmh":42.13,"atStop":null,"peakBrake":-1.4}
+{"line":"快15","station":"嘉禾中路南湖路口","district":"南城外","outer":false,"mode":"empty","opened":null,"passed":true,"time":16.25,"minKmh":14.41,"maxKmh":45.35,"atStop":14.47,"peakBrake":-2.18}
+{"line":"快15","station":"嘉禾中路南湖路口","district":"南城外","outer":false,"mode":"waiting","opened":19.450000000000003,"passed":false,"time":19.45,"minKmh":0,"maxKmh":42.13,"atStop":null,"peakBrake":-1.4}
+{"line":"快15","station":"嘉禾中路南湖路口","district":"南城外","outer":false,"mode":"alight","opened":19.450000000000003,"passed":false,"time":19.45,"minKmh":0,"maxKmh":42.13,"atStop":null,"peakBrake":-1.4}
+{"line":"快15","station":"嘉禾中路南湖路口","district":"南城外","outer":false,"mode":"full","opened":null,"passed":true,"time":16.25,"minKmh":14.41,"maxKmh":45.35,"atStop":14.47,"peakBrake":-2.18}
+{"line":"快15","station":"嘉禾中路南湖路口","district":"南城外","outer":false,"mode":"bell","opened":19.450000000000003,"passed":false,"time":19.45,"minKmh":0,"maxKmh":42.13,"atStop":null,"peakBrake":-1.4}

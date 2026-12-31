@@ -3,7 +3,7 @@ import { stopZones } from './stop_zones.js';
 import * as V from './vehicles.js';
 import { ACCESS_SPEED, platformAccess } from './platform_access.js';
 import { PedLOD } from './traffic.js';
-import { shouldStopAtStop } from './stop_rules.js';
+import { shouldStopAtStop, canAcceptEmptyStop } from './stop_rules.js';
 import { lineInService } from './bus_fit.js';
 import { upcomingBusSlot } from './arrival_board.js';
 
@@ -263,8 +263,15 @@ export class PassengerSystem {
   playerBell(bus) {
     bus = bus || this.player.bus; if (!bus) return null;
     const s = this._bs(bus);
-    const ns = s.stop != null ? null : this.nextStopOf(bus);
+    let ns = s.stop != null ? null : this.nextStopOf(bus);
     if (ns == null) return null;
+    // Too late to make a genuine pass-through stop? Request the following
+    // real station rather than cancel a committed pass at road speed.
+    if (bus.ai && bus.state==='drive' && bus._skip && bus._skipChecked===ns) {
+      const slot=upcomingBusSlot(bus);
+      if (slot && !canAcceptEmptyStop(bus,slot.s-bus.s)) ns=upcomingBusSlot(bus,1)?.stopId??null;
+      if (ns==null) return null;
+    }
     if (this.player.bus === bus && this.player.bellFor === ns) return ns;
     s.bellFor = ns; this.player.bellFor = ns;
     if (bus._skipChecked === ns) bus._skip = false;
@@ -464,6 +471,9 @@ export class PassengerSystem {
   shouldStopAt(stopId, bus, lineId = bus.lineId) {
     return shouldStopAtStop({ waiting: this.waitingAt(stopId, lineId), ...this.onboardStats(bus, stopId) });
   }
+  emptyStopDemandUncertain(stopId,bus) {
+    return bus.passengers.length<bus.capacity && (this._incoming?.[stopId]||0)>0;
+  }
   beginDepotBoarding(bus, origin, platform) {
     const s=this._bs(bus); this.busDoors(bus,false);
     Object.assign(s,{bus,stop:null,lineId:bus.lineId,alightQ:[],exitAfter:[],
@@ -588,8 +598,10 @@ export class PassengerSystem {
       this.missedAlighters(bus, stopId, i >= 0 ? (seq[i + 1] ?? (L.loop ? seq[0] : null)) : null);
       s.lastStop = stopId;
     }
-    s.stop = null; s.alightQ = []; s.bellFor = null; s.terminal = false; s.layover = false;
-    if (this.player.bus === bus) this.player.bellFor = null;
+    const deferred=this.player.bus===bus&&!s.terminal&&this.player.bellFor!=null&&this.player.bellFor!==stopId
+      ? this.player.bellFor : null;
+    s.stop = null; s.alightQ = []; s.bellFor = deferred; s.terminal = false; s.layover = false;
+    if (this.player.bus === bus) this.player.bellFor = deferred;
     if (this.player.hold === bus.id) this.player.hold = null;
     this._emit({ type: 'busDepart', busId: bus.id, stopId });
   }

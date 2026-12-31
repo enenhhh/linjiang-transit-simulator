@@ -25,10 +25,14 @@ for(const mode of ['newEligible','lateFast','full','otherLine','empty']){
   if(b.stopIdx>ix){passed=true;break;}
  }
  const rec={mode,emptyAtFirst:initial,enter,opened,boardedAt,passed,waiting:pax.waiting[k].filter(p=>p.id==='arrival').length,peakBr:Math.round(peakBr*100)/100};
- console.log(JSON.stringify(rec));assert.equal(initial,mode==='full');
+ console.log(JSON.stringify(rec));
  if(process.env.COMPARE==='1')continue;
- if(mode==='newEligible'||mode==='lateFast'){if(mode==='newEligible')assert.equal(enter.room,true);assert(opened!==null&&boardedAt>=opened&&rec.waiting===0&&observed,'late platform arrival with braking room must receive real doors');}
- else {assert.equal(passed,true,mode);assert.equal(opened===null,mode==='full',mode);assert.equal(rec.waiting,mode==='empty'?0:1);}
+ assert.equal(initial,true);
+ if(mode==='newEligible'||mode==='lateFast'&&enter.room){
+   assert.equal(enter.room,true);assert(opened!==null&&boardedAt>=opened&&rec.waiting===0&&observed,'late platform arrival with braking room must receive real doors');
+ } else {
+   assert.equal(passed,true,mode);assert.equal(opened,null,mode);assert.equal(rec.waiting,mode==='empty'?0:1);
+ }
  if(mode==='lateFast')assert(enter && enter.d<=4);
 }
 if(process.env.COMPARE!=='1'){

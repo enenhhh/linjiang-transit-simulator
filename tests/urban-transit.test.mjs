@@ -36,6 +36,7 @@ for(const q of changes){
   const b=t._addBus(l,q.back,0,0,undefined,'auto',{pace:7,lane:9,horn:5});
   Object.assign(b,{ride:true,s:at-100,stopIdx:i,pi:0,v:6,acc:0,_skip:false,_skipChecked:null});
   t._placeBus(b);pax.waiting[st.id].length=0;
+  pax.waiting[st.id].push({id:'infill-'+st.id,state:'wait',lines:new Set([l.id]),dest:ids[i+1]});
   let served=false;
   for(let k=0;k<1800;k++){
     t.time+=.1;t._dt=.1;sg.update(.1);t._rebuildHash(null);

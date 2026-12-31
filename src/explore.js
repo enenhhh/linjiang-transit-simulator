@@ -496,11 +496,9 @@ export class ExploreGame {
     this.busWait = { stopId, lines: lines ? new Set(lines) : null, auto };
     this.passengers.setPlayerWait(stopId, lines);
     for (const b of this.traffic.buses) {
-      const nx = upcomingBusSlot(b);
       if (!this.passengers.playerWaitsFor(stopId, b.lineId)) continue;
-      if (b._departure?.stopId === stopId && this.traffic.recallBus(b)) continue;
-      if (!nx || nx.stopId !== stopId) continue;
-      if (b._skipChecked === stopId && b._skip && b.passengers.length < b.capacity) { b._skipChecked = null; b._skip = false; }
+      if (b._departure?.stopId === stopId) this.traffic.recallBus(b);
+      // The traffic step accepts new waiting requests while there is braking room.
     }
     if (!auto) {
       const st = this.city.stops[stopId];

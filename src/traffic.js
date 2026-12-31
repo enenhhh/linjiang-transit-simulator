@@ -37,7 +37,7 @@ import { busDeadheadGeometry } from './bus_deadhead.js';
 import { permitYardMove, releaseYardLead, berthSteering, steeringAt } from './yard_clearance.js';
 import { chooseRideReturn, rideBerth } from './ride_return.js';
 import { depotAccess, drivewayIsBlocked, accessBodiesOverlap, returnGateHold, yardObstacleAt, yardObstacleRoom } from './bus_depot_access.js';
-import { canReconsiderEmptyStop } from './stop_rules.js';
+import { emptyStopDecisionDistance, canAcceptEmptyStop, emptyStopSpeed } from './stop_rules.js';
 import { upcomingBusSlot, busInteriorText } from './arrival_board.js';
 import { BusCalendar } from './bus_pis.js';
 import { IS_MOBILE } from './settings.js';
@@ -5103,37 +5103,49 @@ export class Traffic {
       const zoned = !!berth?.zoned;
       const d = targetS - b.s;
       const dCenter = nx.s - b.s;
-      let serve = true;
-      if (b.ride && !P && dCenter < 120 && b._skipChecked !== nx.stopId) {
-        b._skipChecked = nx.stopId;
-        b._skip = b.stopIdx > 0 && b.stopIdx < g.stopAt.length - 1 && rnd() < (b.skipChance || 0);
-      }
-      if (P && dCenter < 120 && b._skipChecked !== nx.stopId) {
-        b._skipChecked = nx.stopId;
-        b._skip = P.shouldStopAt ? !P.shouldStopAt(nx.stopId, b, b.lineId) : (P.waitingAt(nx.stopId, b.lineId) === 0 && !P.onboardStats(b, nx.stopId).wantStop);
-      }
-      // Riders may reach the platform while a bus is still queued well
-      // upstream. Reconsider an existing no-demand decision, not a decided
-      // stop. Never cancel a positive decision or impose an emergency stop.
-      if (P?.shouldStopAt && b._skip && b._skipChecked===nx.stopId &&
-          this.time >= (b._emptyStopCheckAt??-Infinity) && canReconsiderEmptyStop(b,Math.min(d,dCenter))) {
-        b._emptyStopCheckAt=this.time+.35;
-        if (P.shouldStopAt(nx.stopId,b,b.lineId)) b._skip=false;
-      }
+      const station=this.city.stops?.[nx.stopId];
       const requested = P?.player?.bus === b && P.player.bellFor === nx.stopId;
       const waiting = P?.playerWaitsFor?.(nx.stopId, b.lineId) && b.passengers.length < b.capacity;
       const calledHere = b.called && b.calledStopId === nx.stopId;
       const lastStop = !g.loop && b.stopIdx === g.stopAt.length - 1;
-      // 普通线路按排定站表进站。满载时保留下车、招手和终点请求。
-      const scheduled = localService(b.line) && b.passengers.length < b.capacity;
-      const required = scheduled || requested || waiting || calledHere || b._recalling || lastStop;
-      if (required) b._skip = false;
-      // 玩家还可能临时按铃，接近不停靠的站时先收油，给最后几米的补停留出余量。
-      if (b._skip && P?.player?.bus === b && dCenter < 55 && dCenter >= -6) {
-        const target = Math.sqrt(16 + 2.6 * Math.max(0, dCenter - 8));
-        acc = Math.min(acc, (target - b.v) * 1.6);
+      // At origins, terminals, BRT or a designated terminal hub, keep formal
+      // service. Else the timetable describes which platforms are offered,
+      // not a requirement to brake to zero at an empty platform.
+      const scheduled = P ? b.stopIdx===0 || b._startDeparture!=null ||
+        (b.line?.type==='brt'||station?.brt||station?.terminalHub!=null) && b.passengers.length<b.capacity
+        : localService(b.line) && b.passengers.length<b.capacity;
+      const required = scheduled || requested || calledHere || b._recalling || lastStop;
+      if (!P && b.ride && dCenter < 120 && b._skipChecked !== nx.stopId) {
+        b._skipChecked = nx.stopId;
+        b._skip = b.stopIdx > 0 && b.stopIdx < g.stopAt.length - 1 && rnd() < (b.skipChance || 0);
       }
-      if (b._skipChecked === nx.stopId && b._skip) serve = false;
+      if (P && b._skipChecked !== nx.stopId && dCenter < emptyStopDecisionDistance(b,v0)) {
+        b._skipChecked = nx.stopId;
+        b._skip = !required && !(P.shouldStopAt ? P.shouldStopAt(nx.stopId,b,b.lineId) :
+          P.onboardStats(b,nx.stopId).wantStop || b.passengers.length<b.capacity && P.waitingAt(nx.stopId,b.lineId)>0) &&
+          !P.emptyStopDemandUncertain?.(nx.stopId,b);
+        b._emptyStopCheckAt=this.time+.35;
+      }
+      // Do not turn a freshly discovered demand into a hard brake. A genuine
+      // earlier decision to stop remains locked, even if the queue empties.
+      if (required) b._skip = false;
+      else if (P && b._skip && b._skipChecked===nx.stopId &&
+          (waiting || this.time >= (b._emptyStopCheckAt??-Infinity)) &&
+          canAcceptEmptyStop(b,Math.min(d,dCenter))) {
+        b._emptyStopCheckAt=this.time+.35;
+        const demand=P.shouldStopAt ? P.shouldStopAt(nx.stopId,b,b.lineId) :
+          P.onboardStats(b,nx.stopId).wantStop || b.passengers.length<b.capacity && P.waitingAt(nx.stopId,b.lineId)>0;
+        if (waiting || demand || P.emptyStopDemandUncertain?.(nx.stopId,b)) b._skip=false;
+      }
+      const serve = !(b._skipChecked === nx.stopId && b._skip);
+      if (P && !serve) {
+        const target=emptyStopSpeed(this.city,station,v0,dCenter);
+        if (Number.isFinite(target)) {
+          const cap=(target-b.v)*.85;
+          if(observed&&cap<acc){inspectCap(observed,target,'empty-stop');inspectLimit(observed,'empty-stop',cap);}
+          acc=Math.min(acc,cap);
+        }
+      }
       if (serve) {
         // 如果已过站超过 12m 则放弃补停并推进下一站，避免无限保留已过目标
         const check=b._berth=berthCheck(b,nx,berth,this.city.stops?.[nx.stopId]);
