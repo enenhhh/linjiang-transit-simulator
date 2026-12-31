@@ -1,3 +1,4 @@
+import {PACKED_V4_BANK} from './compact_v4_bank.js';
 import { TramWayside } from './tram/audio.js';
 import { StreetSound } from './street_sound.js';
 import {loadCompactV4Bank,CompactV4Voice,V4DoorProgress,V4_SYNTH_PROFILE,prepareV4} from './compact_v4_engine.js';
@@ -65,21 +66,35 @@ export class BusAudio {
     this._inside = true; this._lastDoorsMoving = false; this._soundKey = 'ev';
   }
 
-  /** 用户手势后调用；可重复调用 */
+  /** Called from a real user gesture. Resume distinctly from initialization;
+   * a mobile interruption or long loading step must not leave the session mute. */
   unlock() {
     if (!AC) return false;
     try {
-      if (!this.ctx) {
-        this.ctx = new AC(); this._build();
+      if (!this.ctx || this.ctx.state==='closed') {
+        if(this.ctx){
+          this._compactDoor=null;this._compactWarning=null;this._v4Door=null;this._v4Voice=null;
+          this._v4MixState=null;this._v4Progress=null;this._v4BankPromise=null;this._v4PackedReady=false;this._v4PackedFailed=false;
+          this._v4Bank=null;this._v4Imported=false;this.street=null;this.tramWayside=null;
+          this._v4Epoch=(this._v4Epoch||0)+1;
+        }
+        this.ctx = new AC(); this._v4BuildFailed=false;this._v4RetryAt=0;this._v4Attempts=0;this._build();
         const context = this.ctx;
+        context.addEventListener?.('statechange',()=>{
+          if(this.ctx===context&&this._paused&&context.state==='running'){
+            try{Promise.resolve(context.suspend()).catch(()=>{});}catch{}
+          }
+        });
         this.busSafetyReady = decodeBusSafetyRecordings(context).then(clips => {
           if (this.ctx === context) this.busSafetyClips = clips;
-        });
+        }).catch(error=>console.warn('车外语音资源暂不可用',error));
       }
       this._paused = false;
-      if (this.ctx.state === 'suspended') this.ctx.resume();
+      this.resumeIfNeeded(true);
+      // Owner's embedded isolated sounds decode during normal loading,
+      // not after the first movement or door input. The public build has no bank.
+      if(PACKED_V4_BANK)this.ensureCompactV4Bank();
     } catch (e) { this.ctx = null; return false; }
-    // 系统 TTS 也需要在用户手势里预热（iOS/Chrome 的语音队列限制）
     try {
       const ss = window.speechSynthesis;
       if (ss) {
@@ -96,18 +111,34 @@ export class BusAudio {
     return true;
   }
 
-  /**
-   * 暂停 / 恢复全部声音（修复轮 2 · U16）。挂起 AudioContext 会冻结所有持续音和已排程的提示音，语音合成也一并暂停。
-   * 三个模式（公交驾驶 / 城市漫游 / 地铁驾驶）暂停时都调用；地铁的 MetroAudio 和本类共用同一个 AudioContext。
-   */
+  // Real gestures and foreground transitions are allowed to retry a failed
+  // or interrupted resume. Do not create a new context or unpause a game.
+  resumeIfNeeded(force=false){
+    const c=this.ctx;
+    if(!c||this._paused||c.state==='closed'||(!force&&c.state==='running'))return false;
+    try{
+      Promise.resolve(c.resume()).then(()=>{
+        // A pause may have happened while resuming, e.g. a native interruption.
+        if(this.ctx!==c)return;
+        if(this._paused&&c.state==='running')Promise.resolve(c.suspend()).catch(()=>{});
+      }).catch(()=>{});
+      return true;
+    }catch{return false}
+  }
+
+  // Preserve explicit pause across asynchronous native context state changes.
   setPaused(on) {
     this._paused = !!on;
+    const c=this.ctx;
     try {
-      if (this.ctx) {
-        if (on && this.ctx.state === 'running') this.ctx.suspend();
-        else if (!on && this.ctx.state === 'suspended') this.ctx.resume();
+      if(c&&c.state!=='closed'){
+        if(on&&c.state==='running'){
+          Promise.resolve(c.suspend()).then(()=>{
+            if(this.ctx===c&&!this._paused)this.resumeIfNeeded(true);
+          }).catch(()=>{});
+        }else if(!on)this.resumeIfNeeded(true);
       }
-    } catch (e) { /* ignore */ }
+    } catch(e) { /* ignore */ }
     try {
       const ss = typeof window !== 'undefined' ? window.speechSynthesis : null;
       if (ss) { if (on) ss.pause(); else ss.resume(); }
@@ -249,38 +280,63 @@ export class BusAudio {
     const key = type?.soundProfile || type?.drive || 'ev';
     this._selectSound(key);
     if (key === COMPACT_SOUND_KEY && this.ctx) {
-      this._ensureCompactAudio(); this._compactDoor.reset(progress,this.ctx.currentTime);
+      this._v4Attempts=0;this._v4RetryAt=0;this._ensureCompactAudio(); this._compactDoor.reset(progress,this.ctx.currentTime);
       this._v4Progress=progress;this._v4Door?.reset(progress,this.ctx.currentTime);
       this.ensureCompactV4Bank();
     }
   }
   compactV4Status(){
-    return this._v4Imported?'本地V4音色 · 已导入':'V4原创实时合成';
+    if(this._v4Imported)return '本地V4音色 · 已导入';
+    if(PACKED_V4_BANK){
+      if(this._v4PackedReady)return 'V4音色 · 已内置';
+      return this._v4PackedFailed?'V4音色读取失败 · 原创实时合成':'V4内置音色 · 正在准备';
+    }
+    return 'V4原创实时合成';
   }
   ensureCompactV4Bank(){
-    if(this._v4Bank)return Promise.resolve(this._v4Bank);
-    if(!this.ctx)return Promise.resolve(null);
-    // Immediate, asset-free profile. The original five-noise worklet is
-    // optional; offline file:// can use the same dual generated-noise beds.
-    this._v4Bank=V4_SYNTH_PROFILE;
-    prepareV4(this.ctx).catch(()=>false);
-    return Promise.resolve(this._v4Bank);
+    const ctx=this.ctx;
+    if(!ctx)return Promise.resolve(null);
+    // No dependency upon async Worklet initialization for immediate playback.
+    if(!this._v4Bank){this._v4Bank=V4_SYNTH_PROFILE;prepareV4(ctx).catch(()=>false);}
+    if(this._v4Imported||!PACKED_V4_BANK||this._v4PackedReady||this._v4PackedFailed)return Promise.resolve(this._v4Bank);
+    if(!this._v4BankPromise){
+      const epoch=this._v4Epoch||0;
+      this._v4BankPromise=loadCompactV4Bank(ctx,PACKED_V4_BANK).then(bank=>{
+        if(this.ctx===ctx&&(this._v4Epoch||0)===epoch){
+          this._replaceCompactBank(bank);this._v4PackedReady=true;
+        }
+        return bank;
+      }).catch(error=>{
+        if(this.ctx===ctx&&(this._v4Epoch||0)===epoch)this._v4PackedFailed=true;
+        console.warn('内置V4音色未能解码，继续使用原创实时音色',error);
+        return this._v4Bank;
+      });
+    }
+    return this._v4BankPromise;
+  }
+  _replaceCompactBank(bank){
+    const t=this.ctx.currentTime,p=this._v4Progress??this._compactDoor?.progress;
+    this._releaseV4Voice(t);this.street?.resetV4Bank?.(t);
+    this._v4Bank=bank;this._v4BuildFailed=false;this._v4RetryAt=0;this._v4Attempts=0;
+    this._v4Progress=p;this._compactDoor?.reset(p,t);
+    // Avoid a held synthetic horn remaining audible after switching banks.
+    if(this._soundKey===COMPACT_SOUND_KEY)this.hornG?.gain.setTargetAtTime(0,t,.03);
   }
   async installCompactV4Bank(files){
     if(!this.ctx)throw Error('声音系统未启动');
     const ctx=this.ctx,bank=await loadCompactV4Bank(ctx,null,files);
     if(this.ctx!==ctx)throw Error('声音系统已重启，请再试');
-    this._v4Epoch=(this._v4Epoch||0)+1;this._releaseV4Voice(ctx.currentTime);
-    this.street?.resetV4Bank?.(ctx.currentTime);
-    this._v4Bank=bank;this._v4Imported=true;this._v4BuildFailed=false;
+    this._v4Epoch=(this._v4Epoch||0)+1;this._replaceCompactBank(bank);
+    this._v4Imported=true;
     return true;
   }
   _activateV4(progress){
-    if(!this._v4Bank||!this.ctx||this._v4BuildFailed)return null;
+    if(!this._v4Bank||!this.ctx||this.ctx.currentTime<(this._v4RetryAt||0)||(this._v4Attempts||0)>=3)return null;
     if(!this._v4Voice){
       const c=this.ctx;
       try{this._v4Voice=new CompactV4Voice(c,this._v4Bank,null,Math.floor(Math.random()*4294967295)||1,{engine:this.bed,ambient:this.bed,fx:this.gFx})}
-      catch(e){this._v4BuildFailed=true;console.warn('V4声场初始化失败',e);return null}
+      catch(e){this._v4BuildFailed=true;this._v4Attempts=(this._v4Attempts||0)+1;this._v4RetryAt=c.currentTime+1;console.warn('V4声场初始化失败，先使用原声音效',e);return null}
+      this._v4BuildFailed=false;this._v4Attempts=0;this._v4RetryAt=0;
       this._v4Door=this._v4Voice.synthetic?null:new V4DoorProgress(c,this._v4Bank,this._v4Voice.channels.door);
       this._v4Door?.reset(this._v4Progress??progress,c.currentTime);
       this._v4Blink=null;this._v4BlinkSignal=null;this._v4Tick=0;
@@ -432,7 +488,7 @@ export class BusAudio {
       this.pwm.frequency.setTargetAtTime(p.carrier,t,T);
       this.pwmF.frequency.setTargetAtTime(p.carrier,t,T);
       this.pwmG.gain.setTargetAtTime(v4?0:p.carrierLevel,t,T);
-      this._compactWarning.update(p,t,v4&&inside?.18:1);
+      this._compactWarning.update(p,t,v4&&!v4.synthetic&&inside?.18:1);
       if(v4){
         if(v4.synthetic)this._compactDoor.update(s.doorProgress,t,s.doorDt,inside);
         else this._compactDoor.reset(s.doorProgress,t);

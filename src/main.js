@@ -52,6 +52,17 @@ function createRenderer() {
 }
 const renderer = createRenderer();
 const audio = renderer && new BusAudio();
+// A native interruption after a long load can suspend audio even after the
+// original Start gesture. Any later real game gesture can resume it, but
+// never starts audio while paused or intercepts a control event.
+const recoverAudio = event => {
+  if(event?.isTrusted&&audio&&!audio.paused&&(audio.ctx?.state==='closed'||(!audio.ctx&&inMode())))audio.unlock();
+  else audio?.resumeIfNeeded?.();
+};
+document.addEventListener('pointerdown',recoverAudio,{capture:true,passive:true});
+document.addEventListener('touchend',recoverAudio,{capture:true,passive:true});
+document.addEventListener('keydown',recoverAudio,{capture:true,passive:true});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)recoverAudio();});
 let city = null, game = null, explore = null, metro = null, inspector = null;
 // 主菜单背景：实时渲染的停车场和当前线路配车
 const garage = renderer && new Garage(renderer, container, settings);
@@ -130,6 +141,7 @@ async function enter(mode, cfg = {}) {
     }
     setProgress(100, '准备就绪');
     await painted();
+    audio.resumeIfNeeded?.();
     session.begin();
     if (isBus) game = session;
     else if (isRail) metro = session;

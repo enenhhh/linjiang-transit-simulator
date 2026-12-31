@@ -63,8 +63,23 @@ function synthMotor(c,key,dest,sources){
 function installBeds(bus,seed){
  const c=bus.c,synth=bus.bank===V4_SYNTH_PROFILE;
  bus.filters={};bus.bedNodes=[];
- if(active.has(c))bus.noise=new AudioWorkletNode(c,'ev6-noise-v3',{
-  numberOfInputs:0,numberOfOutputs:5,outputChannelCount:[1,1,1,1,1],processorOptions:{seed}})
+ if(active.has(c))try{
+  bus.noise=new AudioWorkletNode(c,'ev6-noise-v3',{
+   numberOfInputs:0,numberOfOutputs:5,outputChannelCount:[1,1,1,1,1],processorOptions:{seed}})
+ }catch{active.delete(c);bus.noise=null;}
+ const noiseInputs=[];
+ function nativeBed(ir,j){
+  // The original V4 procedural fallback: independent, freshly synthesized
+  // white-noise streams of coprime lengths (not imported recording clips).
+  for(const size of [96001+j*4800,192003+j*9600]){
+   const src=c.createBufferSource(),buf=c.createBuffer(1,size,c.sampleRate),a=buf.getChannelData(0)
+   for(let i=0;i<size;i++){
+    seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;a[i]=seed*5.70316e-10
+   }
+   src.buffer=buf;src.loop=true;src.connect(ir);src.start();bus.sources.add(src);
+   src.onended=()=>{bus.sources.delete(src);src.disconnect()};
+  }
+ }
  for(const [j,k] of beds.entries()){
   const ir=synth?c.createBiquadFilter():c.createConvolver(),eq=c.createBiquadFilter(),g=c.createGain()
   if(synth){
@@ -76,25 +91,21 @@ function installBeds(bus,seed){
   bus.filters[k]=eq.gain;g.gain.value=0
   eq.connect(g).connect(bus.channels[k]);bus.bedNodes.push(ir,eq,g)
   bus.loops[k]=[null,g.gain]
-  if(bus.noise)bus.noise.connect(ir,j)
-  else{
-   // Exact V4 dual-noise fallback algorithm, using fresh mathematical noise.
-   for(const size of [96001+j*4800,192003+j*9600]){
-    const s=c.createBufferSource(),buf=c.createBuffer(1,size,c.sampleRate),a=buf.getChannelData(0)
-    for(let i=0;i<size;i++){
-     seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5
-     a[i]=seed*5.70316e-10
-    }
-    s.buffer=buf;s.loop=true;s.connect(ir);s.start();bus.sources.add(s);
-    s.onended=()=>{bus.sources.delete(s);s.disconnect()};
-   }
-  }
+  noiseInputs.push(ir);
+  if(bus.noise)bus.noise.connect(ir,j);else nativeBed(ir,j);
  }
+ if(bus.noise)bus.noise.onprocessorerror=()=>{
+   if(bus.stopping||!bus.noise)return;
+   const failed=bus.noise;bus.noise=null;active.delete(c);
+   try{failed.port.postMessage('stop');failed.disconnect()}catch{}
+   for(let j=0;j<noiseInputs.length;j++)nativeBed(noiseInputs[j],j);
+ };
+
 }
 export const V4_NAMES='ir-idle ir-road ir-roll ir-trim ir-wind drive gear sweep fast overtone tick0 tick1 tick2 tick3 tick4 tick5 air clack squeak horn door-release door-release-low door-knock door-hinge door-return door-seal door-latch'.split(' ')
 export async function loadCompactV4Bank(ctx,packed,files=null){
  if(!packed&&!files)return null;
- await prepareV4(ctx);
+ prepareV4(ctx).catch(()=>false);
  const source=new Map();
  if(files){
   for(const f of files){
@@ -127,13 +138,15 @@ export class CompactV4Voice{
   for(const k of ['motor','road','roll','wind','idle','trim','body','signal','door']){
    const g=this.channels[k]=ctx.createGain();g.connect(this.category?(k==='motor'?this.category.engine:['signal','door','body'].includes(k)?this.category.fx:this.category.ambient):this.output)
   }
-  installBeds(this,seed)
+  this.bedNodes=[];
+  try { installBeds(this,seed)
   this.seed=seed;this.variation={}
   this.synthetic=bank===V4_SYNTH_PROFILE;
   for(const k of motorKeys){
    if(this.synthetic){const l=synthMotor(ctx,k,this.channels.motor,this.sources);this.loops[k]=[l.p,l.g.gain]}
    else this.loops[k]=this.play(k,0,ctx.currentTime,'motor',1,true);
   }
+  } catch(error){this.stop();throw error;}
  }
  // Interpolate independent random targets instead of repeating a modulation curve.
  drift(key,t,period){
@@ -278,6 +291,7 @@ export class CompactV4Voice{
   this.play(k,levels[k]*scale,t,k==='horn'?'signal':'body')
  }
  stop(){
+  if(this.stopping)return;this.stopping=true;
   const t=this.c.currentTime,g=this.output.gain
   g.cancelScheduledValues(t);g.setTargetAtTime(0,t,.008)
   for(const g of Object.values(this.category||{})){g.gain.cancelScheduledValues(t);g.gain.setTargetAtTime(0,t,.008)}

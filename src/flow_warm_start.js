@@ -6,6 +6,7 @@ import {hydrateFlowNetwork} from './flow_network.js';
 import {BusDepotOperations} from './bus_depot_ops.js';
 import * as Vehicles from './vehicles.js';
 import {attachMarket} from './taxi/flow.js';
+import {yieldMenuWork} from './menu_idle.js';
 
 const sessions=new WeakMap(),DAYS=86400;
 const dateKey=(d=new Date())=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');
@@ -90,7 +91,7 @@ function templateFor(city,state,profile){
   // The static network/catchments are built once; no routes, events or
   // workers in this template. A fresh network copy is used for each ticket.
   const model=new CityFlow(city,{tram:true,timeScale:profile.timeScale,sync:true});
-  state.template=model.prepare().catch(e=>{state.template=null;throw e;});
+  state.template=model.prepare(()=>yieldMenuWork(()=>!!state.ticket?.interactive)).catch(e=>{state.template=null;throw e;});
  }
  return state.template;
 }
@@ -98,13 +99,18 @@ async function buildTicket(city,state,ticket,override,extended=false){
  const model=await templateFor(city,state,ticket.profile);
  if(ticket.cancelled||extended&&ticket.extendedCancelled)return null;
  const profile=ticket.profile;
+ const breathe=()=>yieldMenuWork(()=>ticket.interactive||ticket.cancelled||extended&&ticket.extendedCancelled);
+ await breathe();
+ if(ticket.cancelled||extended&&ticket.extendedCancelled)return null;
  const f=new CityFlow(city,{...profile,tram:true,net:networkCopy(model.net),
    catchments:model.demand.catchments,sync:override.sync??false});
  if(extended)ticket.extendedFlow=f;else ticket.flow=f;
- await f.prepare();
+ await f.prepare(breathe);
  if(ticket.cancelled||extended&&ticket.extendedCancelled){f.cancelWarmHistory();return null;}
  f.bindBusOps(new BusDepotOperations(city,city.busDepots||city.depots||[],Vehicles,profile.timeScale),false);
  attachMarket(f,{scale:profile.timeScale,weather:profile.weather});
+ await breathe();
+ if(ticket.cancelled||extended&&ticket.extendedCancelled){f.cancelWarmHistory();return null;}
  // The cold path replays about the original 4 minutes of work (without its
  // fictitious finish-walking-at-opening shortcut). A longer exact history may
  // complete while the menu is idle, but it is never a loading prerequisite.
@@ -113,7 +119,7 @@ async function buildTicket(city,state,ticket,override,extended=false){
  if(ticket.cutoffRequested&&!extended)f._warmCutoff=true;
  const success=await f.warmHistory(profile.target,work.seconds,x=>{
    if(!extended)ticket.progress=(x.now-x.start)/Math.max(1,x.target-x.start);
- });
+ },breathe);
  if(!success||ticket.cancelled||extended&&ticket.extendedCancelled)return null;
  f.worker?.terminate();f.worker=null;
  f.warm={...f.warm,groups:work.groups,extended};

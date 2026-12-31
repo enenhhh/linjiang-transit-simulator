@@ -31,8 +31,8 @@ export class CityFlow {
  constructor(city,opts={}){this.city=city;this.opts=opts;this.net=opts.net||null;this.demand=opts.demand||null;this.ready=false;this.physicalMetro=false;this.physicalTram=false;this.now=null;this.target=null;this.q=new Map();this.queueCounts=new Map();this.byStop=new Map();this.runs=new Map();this.heap=new Heap();this._expiry=new WeakMap();this.live=emptyLive();this.daily=emptyDay();this.day=null;this.pending=new Map();this.fallback=[];this.walkingId=0;this.serial=0;this.batch=[];this.clockHint=null;this.workSeq=0;this.statsCache=null;this.aggregateLine=new Map();this.lastVisits=new Map();this.abandonReasons={access:0,noRoute:0,replanNoRoute:0,patience:0,withdrawal:0};this.planPerf={batches:0,routes:0,workerErrors:0,fallback:0,lateRoutes:0};}
  // Precompile the 100k existing lots after the menu appears; coalesce overlapping
  // requests and yield between batches rather than stall a driving frame.
- prepare(){if(this.ready)return Promise.resolve(this);if(this.preparing)return this.preparing;
-  const breathe=()=>new Promise(r=>setTimeout(r,0));
+ prepare(yieldWork){if(this.ready)return Promise.resolve(this);if(this.preparing)return this.preparing;
+  const breathe=yieldWork??(()=>new Promise(r=>setTimeout(r,0)));
   const run=async(g)=>{let v;do{const deadline=performance.now()+4;do{v=g.next();}while(!v.done&&performance.now()<deadline);if(!v.done)await breathe();}while(!v.done);return v.value;};
   return this.preparing=(async()=>{await breathe();if(!this.net)this.net=hydrateFlowNetwork(await run(buildFlowNetworkDataSteps(this.city)));
    if(!this.demand){const catchments=this.opts.catchments??await run(buildFlowCatchmentsSteps(this.city,this.net));this.demand=createFlowDemand(this.city,this.net,{...this.opts,catchments});}
@@ -333,7 +333,7 @@ export class CityFlow {
  setPhysicalMetro(on){if(this.physicalMetro===!!on)return;this.physicalMetro=!!on;if(on&&!this._metroWarmOpen){for(const r of [...this.runs.values()])if(r.mode==='metro'&&!r.physical)this.withdraw(r.id,null,this.now);}}
  // Before scene simulation, replay the same historical OD/door/timetable/taxi
  // ledger, not a separate set of queue counts. All history tasks yield to UI.
- async warmHistory(target,seconds,onProgress=()=>{}) {
+ async warmHistory(target,seconds,onProgress=()=>{},yieldWork=()=>new Promise(resolve=>setTimeout(resolve,0))) {
   if(this.now!=null)throw Error('history only for a fresh operating session');
   this._warmActive=true;
   const start=target-seconds,stamp=performance.now();
@@ -352,7 +352,7 @@ export class CityFlow {
     this.pump(4);
     if(this.now>=target&&!this.pending.size&&this.nextDemand>target&&!(this.heap.a[0]?.t<=target))break;
     onProgress({start,now:this.now,target});
-    await new Promise(resolve=>setTimeout(resolve,0));
+    await yieldWork();
    }
    if(this._warmCancelled)return false;
    this._warmDeferred=deferred;

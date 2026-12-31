@@ -8,7 +8,7 @@ import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('../',import.meta.url)),out=process.env.OUT||'../evidence/audio';
 mkdirSync(out,{recursive:true});
 const {outputFiles}=await build({absWorkingDir:root,write:false,bundle:true,format:'iife',globalName:'Sound',
- stdin:{resolveDir:root,contents:"export {BusAudio} from './src/audio.js';export {CompactV4Voice,loadCompactV4Bank,V4DoorProgress} from './src/compact_v4_engine.js';export {PACKED_V4_BANK} from './src/compact_v4_bank.js';export {BusPhysics} from './src/physics.js';export {CITY_ELECTRIC_6M} from './src/city_electric_6m.js';"}});
+ stdin:{resolveDir:root,contents:"export {BusAudio} from './src/audio.js';export {CompactV4Voice,loadCompactV4Bank,V4DoorProgress,prepareV4} from './src/compact_v4_engine.js';export {PACKED_V4_BANK} from './src/compact_v4_bank.js';export {BusPhysics} from './src/physics.js';export {CITY_ELECTRIC_6M} from './src/city_electric_6m.js';"}});
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/tmp/chromium',args:['--no-sandbox','--disable-dev-shm-usage','--autoplay-policy=no-user-gesture-required']});
 const wav=(r)=>{const raw=Buffer.from(r.data,'base64'),h=Buffer.alloc(44);
  h.write('RIFF');h.writeUInt32LE(raw.length+36,4);h.write('WAVEfmt ',8);h.writeUInt32LE(16,16);h.writeUInt16LE(1,20);h.writeUInt16LE(r.channels,22);h.writeUInt32LE(r.rate,24);h.writeUInt32LE(r.rate*r.channels*2,28);h.writeUInt16LE(r.channels*2,32);h.writeUInt16LE(16,34);h.write('data',36);h.writeUInt32LE(raw.length,40);assert.equal(raw.length,r.n*r.channels*2);return Buffer.concat([h,raw]);};
@@ -24,6 +24,7 @@ try{
    const rate=48000,secs=style==='reference'?48:style==='game'?38:11,c=new OfflineAudioContext(1,rate*secs,rate);
    const packed=local||Sound.PACKED_V4_BANK;
    if(!packed)throw Error('No supplied V4 bank');
+   await Sound.prepareV4(c);
    const bank=await Sound.loadCompactV4Bank(c,packed);
    if(style==='reference'){
     const v=new Sound.CompactV4Voice(c,bank,c.destination,24681357);
@@ -41,7 +42,7 @@ try{
     const g=v.output.gain;g.setValueAtTime(0,0);g.linearRampToValueAtTime(1,.15);g.setValueAtTime(1,47.5);g.linearRampToValueAtTime(0,48);
    }else{
     Object.defineProperty(c,'currentTime',{get:()=>now,configurable:true});Object.defineProperty(c,'state',{value:'running',configurable:true});
-    const a=new Sound.BusAudio();a.ctx=c;a._build();a._v4Bank=bank;a.setMaster(.8);a.setVolume('engine',.8);a.setVolume('ambient',.6);
+    const a=new Sound.BusAudio();a.ctx=c;a._build();a._v4Bank=bank;a._v4PackedReady=true;a.setMaster(.8);a.setVolume('engine',.8);a.setVolume('ambient',.6);
     const T=Sound.CITY_ELECTRIC_6M,P=new Sound.BusPhysics(T),dt=.02;
     a.selectVehicleSound(T,0);const voice=a._activateV4(0);worklet=!!voice.noise;
     const play=a._v4Door.part.bind(a._v4Door);a._v4Door.part=(...x)=>{events.push({name:x[0],t:x[1],progress:a._v4Door.progress,tail:!!x[4]});return play(...x)};

@@ -1,0 +1,20 @@
+[
+  {
+    "failure": "node-construction",
+    "noise": false,
+    "sources": 15,
+    "layers": 10,
+    "rms": 0.03558152416043215,
+    "peak": 0.10366659611463547,
+    "clip": 0
+  },
+  {
+    "failure": "processor-error",
+    "noise": false,
+    "sources": 15,
+    "layers": 10,
+    "rms": 0.035581524171098965,
+    "peak": 0.10366659611463547,
+    "clip": 0
+  }
+]
