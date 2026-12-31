@@ -521,6 +521,21 @@ function segmentOf(cum, s, hint) {
   while (i > 0 && cum[i] > s) i--;
   return i;
 }
+// The body-center chord only needs points, not the two endpoint headings.
+// Use exactly the same segment and interpolation as polyAt; duplicate
+// vertices, closed loops, grades and reversal keep their original semantics.
+function polyPosition(pts, cum, s, hint, out, vertical) {
+  if (cum._period && (s < 0 || s >= cum._period)) {
+    s %= cum._period;
+    if (s < 0) s += cum._period;
+    hint = s < cum._period / 2 ? 0 : cum.length - 2;
+  }
+  const i=segmentOf(cum,s,hint),seg=cum[i+1]-cum[i]||1e-6;
+  const t=clamp((s-cum[i])/seg,0,1),a=pts[i],b=pts[i+1];
+  out.x=a.x+(b.x-a.x)*t;out.z=a.z+(b.z-a.z)*t;
+  if(vertical)out.y=(a.y||0)+((b.y||0)-(a.y||0))*t;
+  return out;
+}
 function polyAt(pts, cum, s, hint = 0, out = {}, planar = false) {
   // 只对闭环线路按圈取样。调度展开线、内侧弧线和空驶线仍在端点截断。
   if (cum._period && (s < 0 || s >= cum._period)) {
@@ -698,6 +713,69 @@ class Agent {
     // 可见性切换、近景灯光以及按需派出的出租车
     this._shownHeading = this._shownFar = this._lk = this._umb = undefined;
     this.hire = this.hireDriver = this.hireStop = this._impactAt = undefined;
+  }
+}
+
+// Nearby buses are materialized from many timetable phases and models. The
+// same update functions see every one; create a single stable object layout,
+// instead of adding hot fields in the order each vehicle encounters a stop,
+// light, lane movement or depot. Optional values deliberately remain undefined:
+// the existing lifecycle and its original initialization still choose them.
+class BusAgent {
+  constructor(seed) {
+    this.P = this.acc = this.ai = this.art = undefined;
+    this.artic = this.blinkL = this.blinkR = this.blockT = undefined;
+    this.cabinClock = this.cabinKey = this.cabinLeaving = this.cabinSeq = undefined;
+    this.called = this.calledStopId = this.capacity = this.curStop = undefined;
+    this.dead = this.decision = this.departT = this.depotBoarding = undefined;
+    this.doorCount = this.doorLocalZ = this.doorT = this.doorWorldPos = undefined;
+    this.driver = this.driverId = this.driverName = this.driverOnboard = undefined;
+    this.driverStyle = this.dwell = this.efficiency = this.flash = undefined;
+    this.fleetColor = this.fleetId = this.geo = this.grade = undefined;
+    this.h = this.habit = this.height = this.honkCd = undefined;
+    this.id = this.inService = this.kind = this.laneChangeT = undefined;
+    this.laneCooldown = this.laneOffset = this.laneStep = this.laneTarget = undefined;
+    this.len = this.line = this.lineId = this.mass = undefined;
+    this.maxSpeed = this.mesh = this.opsPhase = this.opsTrip = undefined;
+    this.panic = this.passengers = this.pers = this.pi = undefined;
+    this.pitch = this.rev = this.ride = this.roadDir = undefined;
+    this.roadEdge = this.roadNode = this.roll = this.s = undefined;
+    this.shiftLabel = this.skipChance = this.speedFactor = this.state = undefined;
+    this.stopDecel = this.stopIdx = this.tripKey = this.turnV = undefined;
+    this.type = this.typeKey = this.v = this.wid = undefined;
+    this.wrapId = this.x = this.y = this.z = undefined;
+    this._adhesion = this._assignedFleetVehicle = this._attention = this._bendChoice = undefined;
+    this._berth = this._berthZeroAt = this._bikeGate = this._bikeRetry = undefined;
+    this._bodyHeight = this._brakeCue = this._centering = this._cl = undefined;
+    this._clT = this._departure = this._dispKey = this._displayVersion = undefined;
+    this._duty = this._emptyStopCheckAt = this._experiment = this._frontArm = undefined;
+    this._hardStop = this._humanDrive = this._humanInspect = this._interval = undefined;
+    this._jc = this._knocked = this._laneMirror = this._lastLine = undefined;
+    this._lastPlayerGap = this._latV = this._lcWait = this._lcdRouteGeo = undefined;
+    this._lcdRouteStops = this._legacyTurn = this._liftCue = this._lightVisits = undefined;
+    this._lightWait = this._lineCounted = this._lineGap = this._lineGeo = undefined;
+    this._lineIndex = this._lk = this._mLead = this._meetOffset = undefined;
+    this._meetUntil = this._mergeStep = this._mergeYield = this._missedLink = undefined;
+    this._missedStop = this._nl = this._opsDone = this._opsLeadKey = undefined;
+    this._paVisit = this._pack = this._pass = this._passHold = undefined;
+    this._pedWarningAt = this._pedWarningT = this._plGap = this._plV = undefined;
+    this._playerTerminalDwell = this._poleGeometry = this._poleLat = this._poleLatch = undefined;
+    this._polesUp = this._pose = this._previewLine = this._previewUntil = undefined;
+    this._priority = this._pullOut = this._pyObj = this._pyT = undefined;
+    this._queueGate = this._queueHold = this._queueMerge = this._rampDrivePitch = undefined;
+    this._rcBlocked = this._rcBooking = this._rcGrantT = this._rcKeyTag = undefined;
+    this._rcKeys = this._rcNode = this._rcPendingExit = this._rcRetryAt = undefined;
+    this._rearArm = this._recalling = this._reopened = this._rideYardReturn = undefined;
+    this._roadDetail = this._roadSeam = this._routeSignal = this._scanAt = undefined;
+    this._scanCar = this._seenA = this._seenLeader = this._seenSpeed = undefined;
+    this._shownFar = this._shownHeading = this._skewNode = this._skip = undefined;
+    this._skipChecked = this._slowT = this._squeeze = this._startDeparture = undefined;
+    this._stationary = this._steer = this._stress = this._sweepPath = undefined;
+    this._terminalIdle = this._turnGapStep = this._waitingSignal = this._watchSide = undefined;
+    this._wheelMaxSteer = this._wheelSteerRate = this._wheelbase = this._wireAge = undefined;
+    this._wireContact = this._yAt = this._yTo = this._yToT = undefined;
+    this._yard = this._yardParkedBay = this._yawOff = this._yieldT = undefined;
+    Object.assign(this, seed);
   }
 }
 
@@ -4694,7 +4772,7 @@ export class Traffic {
   _addBus(line, rev, s, initialOffset = 0, preset = null, efficiency = 'auto', styleOverrides = null, vehicle = null, crew = null) {
     const typeKey = preset || (this.V.busTypeForLine ? this.V.busTypeForLine(line, this._nid) : (line.type === 'community' ? 'b8' : 'b12'));
     const T = (this.V.BUS_TYPES && this.V.BUS_TYPES[typeKey]) || { length: 12, width: 2.55, maxPassengers: 80, doors: 2 };
-    const b = {
+    const b = new BusAgent({
       id: vehicle ? 'bus'+vehicle.fleetId : 'ai' + (this._nid++), fleetId:vehicle?.fleetId, fleetColor:vehicle?.color, driverOnboard:true, ai: true, type: 'bus', kind: 'bus', lineId: line.id, line, rev, typeKey,
       len: T.length, wid: T.width, capacity: T.maxPassengers || 80, doorCount: T.doors || 2,
       _wheelbase: T.wheelbase || T.length * .5,
@@ -4704,7 +4782,7 @@ export class Traffic {
       P: { ...PERS.calm, s0: 2.6, T: 1.3, a: 1.3, b: 1.9 }, mesh: null, roll: 0, blinkR: false, blinkL: false,
       speedFactor: 0.95, stopDecel: 1.5, turnV: 6.2, laneOffset: initialOffset, laneStep: initialOffset, _latV: 0,
       decision: null, honkCd: 0, flash: 0, blockT: 0, panic: 0, artic: T.artic || null, art: 0,
-    };
+    });
     if (T.exactEnvelope) { b._bodyHeight = T.height; b.mass = T.mass; b._wheelMaxSteer = T.maxSteer; b._wheelSteerRate = T.steerRate; b._frontArm=T.length/2-T.frontOverhang; }
     // Separate the actual door geometry from the existing braking target.
     // LOD changes must not change a doorway while passengers are using it.
@@ -4745,23 +4823,27 @@ export class Traffic {
     return b;
   }
   _placeBus(b) {
-    const p = polyAt(b.geo.pts, b.geo.cum, b.s, b.pi); b.pi = p.i;
+    const scratch=this._busPlaceScratch??=[{},{},{},{},{},{}];
+    const p = polyAt(b.geo.pts, b.geo.cum, b.s, b.pi,scratch[0]); b.pi = p.i;
     b.x = p.x; b.z = p.z; b.y = p.y; b.pitch = p.pitch; b.grade = p.grade; b.height = b._bodyHeight ?? 3.5;
     const road = b.geo.pts[p.i];
     b.roadEdge = road.edge; b.roadNode = road.node; b.roadDir = road.dirSign;
     // 车身朝向：取前后点连线，转弯更自然
     // 铰接车：车头朝向只看前节（整车中点往后 1.5 m 到往前 5 m）
     const rearS = b.s - (b._bodyHeight?b._rearArm:b.artic?1.5:b.len*.5), frontS = b.s + (b._frontArm??(b.artic?5:b.len*.2));
-    const q = polyAt(b.geo.pts, b.geo.cum, rearS, Math.max(0, p.i - 3));
-    const r = polyAt(b.geo.pts, b.geo.cum, frontS, p.i);
+    const ramp= Math.abs(p.pitch) > .15 && b.geo.rampSeamSegments?.has(p.i);
+    const q = polyPosition(b.geo.pts, b.geo.cum, rearS, Math.max(0, p.i - 3),scratch[1],ramp);
+    const r = polyPosition(b.geo.pts, b.geo.cum, frontS, p.i,scratch[2],ramp);
     // 路线里程是三维弧长：重力分量 g·Δy/Δs。用水平弦长会在紧弯再次虚增坡度。
     // 仅纵向动力学取整车（铰接车前节）的支撑跨度。姿态、碰撞和车门仍读原始 pitch。
-    b._rampDrivePitch = Math.abs(p.pitch) > .15 && b.geo.rampSeamSegments?.has(p.i)
+    b._rampDrivePitch = ramp
       ? Math.asin(clamp((r.y - q.y) / Math.max(.01, Math.min(frontS,b.geo.cum.at(-1)) - rearS), -1, 1)) : null;
     b.h = distanceAbove(r.x-q.x,r.z-q.z,.2) ? Math.atan2(r.x - q.x, r.z - q.z) : p.h;
     if (b._jc) {
       // 从内侧车道左转/掉头：路口里走内侧车道自己的转弯曲线（和社会车辆同一套曲线），不是把外侧曲线平移
-      const c = this._busXZ(b, b.s), q2 = this._busXZ(b, closurePosition(b,b._bodyHeight?-b._rearArm:-b.len*.5)), r2 = this._busXZ(b, closurePosition(b,b._frontArm??b.len*.2));
+      const c=this._busXZ(b,b.s,false,scratch[3],true),
+        q2=this._busXZ(b,closurePosition(b,b._bodyHeight?-b._rearArm:-b.len*.5),false,scratch[4],true),
+        r2=this._busXZ(b,closurePosition(b,b._frontArm??b.len*.2),false,scratch[5],true);
       b.x = c.x; b.z = c.z;
       b.h = distanceAbove(r2.x-q2.x,r2.z-q2.z,.2) ? Math.atan2(r2.x - q2.x, r2.z - q2.z) : c.h;
     } else if (b.laneOffset) {
@@ -4801,7 +4883,8 @@ export class Traffic {
         b.art=0;
       } else if (b.artic && !b._yard) {
         // 铰接车后节：使用与车头一致的实际轨迹（含 _jc 内侧转弯曲线），并按 dt 平滑避免随帧率抽搐
-        const a0 = this._busXZ(b, closurePosition(b,-8.2)), a1 = this._busXZ(b, closurePosition(b,-2.2));
+        const a0=this._busXZ(b,closurePosition(b,-8.2),false,this._busArtA??={},true),
+          a1=this._busXZ(b,closurePosition(b,-2.2),false,this._busArtB??={},true);
         let da = distanceAbove(a1.x-a0.x,a1.z-a0.z,.5) ? Math.atan2(a1.x - a0.x, a1.z - a0.z) - b.h : 0;
         while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
         const alpha = 1 - Math.exp(-dt * 10);
@@ -4922,7 +5005,7 @@ export class Traffic {
       if (Math.abs(dLat) > 0.3) targetLead = this.probe(b, b.x, b.z, roadH, look, b.wid, b.len, dLat);
       // 弯道：直线探测会丢掉拐过弯的前车（丢了以后又突然在几米外出现），沿自己的行驶路线再探两段
       for (const D of [8, 20]) {
-        const pa = this._busXZ(b, closurePosition(b,b.len * 0.5 + D), true);
+        const pa = this._busXZ(b, closurePosition(b,b.len * 0.5 + D), true, this._busAheadPose??={}, true);
         if (Math.abs(wrapA(pa.h - b.h)) < 0.07) continue;
         const l2 = this.probe(b, pa.x, pa.z, pa.h, Math.max(22, b.v * 3.5), b.wid, 0);
         if (l2.obj && l2.gap > -3 && D + l2.gap < lead.gap) lead = { gap: Math.max(0.2, D + l2.gap), v: l2.v, obj: l2.obj };
@@ -5366,7 +5449,7 @@ export class Traffic {
     }
     if (b.departT > 0 && b._pullOut && !b.blinkR) b.blinkL = true;
     // 转弯限速与路口转向灯（所有 AI 公交通用，不只限 b.ride）
-    const ahead = polyAt(g.pts, g.cum, b.s + 15, b.pi);
+    const ahead = polyAt(g.pts, g.cum, b.s + 15, b.pi, this._busAheadPose??={},true);
     const dhS = wrapA(ahead.h - b.h);
     const dh = Math.abs(dhS);
     if (nextLine && nextLine.d < 45 && nextLine.d > -15) {

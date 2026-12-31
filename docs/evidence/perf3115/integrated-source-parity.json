@@ -1,0 +1,44 @@
+{
+  "srcFiles": 373,
+  "changed": {
+    "src/bus_depot_access.js": {
+      "base": "bd2bd558c338e25ee0d929a6295c98741975656fc7dc273f2fd29ad9c9e88817",
+      "candidate": "80272072d69935b983382d8ef8b23e46f847dbbd0f4e8a937c5b60bf2869468e"
+    },
+    "src/taxi/route_search.js": {
+      "base": "6413b92a8e9c8adb01e4951720d0408b580b17aa1c87fd03001ed7e64b9d0b95",
+      "candidate": "7e559b3b2288f57082ac88f6ab274427eb1d01205da8b8faf3b8dc4a380ededf"
+    },
+    "src/traffic.js": {
+      "base": "459907ac0ecfeb5f24cdaaad0744c66712ebbe769e6f0582dff77e80a58d3a0b",
+      "candidate": "6101c27349dbc9da49ca7a81fc8bcfe0ee62bb20bde52e6b80ecf48f2740d89e"
+    }
+  },
+  "indexEqual": true,
+  "preserved": {
+    "src/input.js": "dafaf807d8e1a4c167e6e4bd77db4c1d02c121d8026466c73156618c39f19bff",
+    "src/flow_warm_start.js": "b3b4e9bdfa1de10bd7befc5e13cd116141398a3a1577fd85d5f999de6293efbb",
+    "src/compact_v4_engine.js": "eda8d4ef1bad82192782c59d3187d1a314cecccf462857342c537741a7d22258",
+    "src/world.js": "adca03cb3d8691dd5e25cc4983b8834236f975be3d1200a0e67fc2bfb5f99709",
+    "src/linjiang-bridge.webp": "16b09959219ed307dc005dcf1862fc59f386d213d42df15a9bae72357f89f0b4",
+    "src/compact_v5_bank.js": "690fb1066ace1a8bfeebf40665c7c68c23181c0d13e2fb13be2e1fdd2f93d1ea",
+    "src/linjiang-river.webp": "ef187b39693db3f8cebdab4f0dbb764f464d71816384167f210061115fc39fb4",
+    "src/sim_tick_clock.js": "769581c9888364e044771ccf5218ea7a33ca7720085c6b88e2bc5840c2d22695",
+    "src/physics.js": "b0baac949711d02b025523d00a7f3b15a1f41596b7474eb5aab36258636cef26",
+    "src/audio.js": "1bba2958a654ee4cd763e9a042d2124ccf1be15ac0097ede118255cf1a7dc133",
+    "src/flow_system.js": "e7c7c57de843818546f5f8a3870e31cd09f82cf601b4c990168e41d38a1bd88d",
+    "src/garage.js": "70b2f363356569cc885a78a282601a9c969d26a6abdf4c0e31576e7a5f6628e8",
+    "src/game.js": "e01659235f6d198c4efbfb3df8786cc45e67edea66630987b22b85edc8392e8d",
+    "src/menu.js": "62712eae9ef0d21d15f2df270435c027462fe1b1ebd1d24687a47ea7725a19b0",
+    "src/load/05.webp": "e53e358f10a3dfb4fcdcf59e6497b96aa7ea855c401d3793afd0b0b4b53d8a2b",
+    "src/load/03.svg": "cb81e00d86c42445dd47e08a9c1f502b1e18483c13e4a36b69d12dc513df915d",
+    "src/load/02.svg": "050fe82d8a7c2930a598f5c515d03bcf30282b10ee83aa86d16d2b48fafd0626",
+    "src/load/01.svg": "8da6898df2731603d5218186af42b99fcc802442baf969f825c173f44ddfe9c8",
+    "src/load/02.webp": "0df0d84d1f677f0358df889f6e78dad70578838574528eba8e530e9337985055",
+    "src/load/04.svg": "1df309059eafd82a3b1503737d71038a7edb97676882f57ff5bbdfd5547377a9",
+    "src/load/05.svg": "b4f3c7030fe905a6d9bda4e7da38dc3051ac1f7341487d8c260e8334a4d54655",
+    "src/load/04.webp": "788bdc82ddb36467619b778f7095a43a430540f52e573261f447fae59debd2a8",
+    "src/load/03.webp": "c2a3bb68d8f7fdd4d224124f7ffbc12f4990400d7e48e2c601c179af814c9f12",
+    "src/load/01.webp": "6f8ecf7f2045fd18689b524110e19b79067140dee4152cd7110a79aa83cc1093"
+  }
+}

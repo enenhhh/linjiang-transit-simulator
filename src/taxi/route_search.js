@@ -3,16 +3,75 @@
 // assume immutable topology. Preserve original neighbour order, first/last
 // turns, heap tie rules, Float64 additions and the original directionless
 // bend term. Live delays still apply to returned paths in RoadBook.path.
-import {Heap} from '../city_heap.js';
 import {canDrive} from '../road_vehicle.js';
 const shared=new WeakMap();
+// Same comparisons and equal-priority left-child order as city_heap.
+// Avoid grow/pop of generic JS arrays for every heap operation.
+class NumericHeap {
+ constructor(){this.length=0;this.keys=new Float64Array(512);this.values=new Uint32Array(512)}
+ get size(){return this.length}
+ clear(){this.length=0}
+ push(key,val){
+  let i=this.length++;
+  if(i===this.keys.length){const k=new Float64Array(i*2),v=new Uint32Array(i*2);k.set(this.keys);v.set(this.values);this.keys=k;this.values=v;}
+  const K=this.keys,V=this.values;
+  while(i>0){const p=(i-1)>>1;if(K[p]<=key)break;K[i]=K[p];V[i]=V[p];i=p}
+  K[i]=key;V[i]=val;
+ }
+ pop(){
+  const K=this.keys,V=this.values,top=V[0],n=--this.length;
+  if(n){const lk=K[n],lv=V[n];let i=0;
+   for(;;){let c=2*i+1;if(c>=n)break;if(c+1<n&&K[c+1]<K[c])c++;if(K[c]>=lk)break;K[i]=K[c];V[i]=V[c];i=c}
+   K[i]=lk;V[i]=lv;
+  }return top;
+ }
+}
+
 const baseSpeed=e=>Math.min((e.speedLimit||30)/3.6,({branch:7.5,secondary:10,arterial:12,highway:21,expressway:17,ramp:9})[e.cls]||9);
 function transitions(city){
  const {nodes,edges}=city;
  const rows=new Array(edges.length*2);
  const driveTime=new Float64Array(edges.length);
- for(const e of edges)driveTime[e.id]=e.length/baseSpeed(e);
- return {nodes,edges,turn:city.canTurn,traverse:city.canTraverse,rows,driveTime};
+ // The reverse traversal is valid only when every traversable
+ // directed street appears at its destination node. An unusual
+ // custom graph lacking that invariant keeps the original A* search.
+ let symmetricAdjacency=true;
+ for(const e of edges){
+  driveTime[e.id]=e.length/baseSpeed(e);
+  if((canDrive(city,e,1)&&(!nodes[e.b]?.edges.includes(e.id)||e.a===e.b))||
+     (canDrive(city,e,-1)&&(!nodes[e.a]?.edges.includes(e.id)||e.a===e.b)))symmetricAdjacency=false;
+ }
+ return {nodes,edges,turn:city.canTurn,traverse:city.canTraverse,rows,driveTime,goals:new Map(),predecessors:symmetricAdjacency?new Map():null};
+}
+// A destination behind a directed dead end cannot be entered by a distant
+// driver. Only use a reverse traversal if the frontier is fully exhausted
+// inside its small budget. Larger components use the original A* unchanged.
+// This is a reachability superset: it may allow paths that would encounter
+// the final node early, but it cannot reject any legal A* route.
+function smallPredecessors(city,memo,B,to){
+ const cache=memo.predecessors;if(!cache)return null;
+ const key=B.id*2+Number(B.a===to);
+ if(cache.has(key))return cache.get(key);
+ const seen=new Set(),q=[];
+ const addIncoming=(e,node)=>{
+  for(const id of city.nodes[node].edges){
+   const p=city.edges[id],dir=p.b===node?1:-1;
+   if(p===e||!canDrive(city,p,dir)||!city.canTurn(node,p,e))continue;
+   const state=p.id*2+Number(dir===1);
+   if(!seen.has(state)){seen.add(state);q.push(state);}
+  }
+ };
+ addIncoming(B,to);
+ let complete=true;
+ for(let i=0;i<q.length;i++){
+  if(q.length>64){complete=false;break;}
+  const state=q[i],e=city.edges[state>>1],node=(state&1)?e.a:e.b;
+  addIncoming(e,node);
+ }
+ const result=complete?seen:null;
+ if(cache.size>=512)cache.delete(cache.keys().next().value);
+ cache.set(key,result);
+ return result;
 }
 export function hireRoadSearch(city,A,B,from,to){
  let memo=shared.get(city);
@@ -34,14 +93,27 @@ export function hireRoadSearch(city,A,B,from,to){
   memo.rows[key]=r;return r;
  };
  if(from===to)return [];
+ const reachable=smallPredecessors(city,memo,B,to);
+ if(reachable&&!reachable.has(A.id*2+Number(A.b===from)))return null;
  const {nodes,edges}=memo;const goal=nodes[to],n=edges.length*2;
  // One scratch workspace shared by sequential synchronous requests, no
  // mutable heap or search state escapes a call.
  let work=memo.work;
- if(!work||work.stamp===0xffffffff){work=memo.work={stamp:0,open:new Heap(),legs:[],prev:[],seen:new Uint32Array(n),done:new Uint32Array(n),costs:new Float64Array(n),hSeen:new Uint32Array(nodes.length),h:new Float64Array(nodes.length)}}
- const {open,legs,prev,seen,done,costs,hSeen,h}=work,stamp=++work.stamp;
- open.k.length=open.v.length=0;
- open.push(Math.hypot(nodes[from].x-goal.x,nodes[from].z-goal.z)/21,0);
+ if(!work||work.stamp===0xffffffff){work=memo.work={stamp:0,open:new NumericHeap(),legs:[],prev:[],seen:new Uint32Array(n),done:new Uint32Array(n),costs:new Float64Array(n)}}
+ const {open,legs,prev,seen,done,costs}=work,stamp=++work.stamp;
+ // Same exact Euclidean heuristic, but quotes for several drivers share the
+ // same pickup. Bounded, lazy reuse across those sequential searches.
+ const goals=memo.goals;
+ let heur=goals.get(to);
+ if(!heur){
+  if(goals.size>=8){const k=goals.keys().next().value;heur=goals.get(k);goals.delete(k);heur.seen.fill(0);}
+  else heur={seen:new Uint8Array(nodes.length),h:new Float64Array(nodes.length)};
+ }else goals.delete(to);
+ goals.set(to,heur);
+ const {seen:hSeen,h}=heur;
+ open.clear();
+ if(!hSeen[from]){hSeen[from]=1;h[from]=Math.hypot(nodes[from].x-goal.x,nodes[from].z-goal.z)/21;}
+ open.push(h[from],0);
  let size=1;
  // Target legality only depends on the immediately preceding directed
  // transition; preserve rejection of the target edge itself.
@@ -61,7 +133,7 @@ export function hireRoadSearch(city,A,B,from,to){
    const ng=current+list[j+2]+signal+list[j+3];
    if(!(ng<(seen[k]===stamp?costs[k]:Infinity)))continue;
    seen[k]=stamp;costs[k]=ng;
-   if(hSeen[m]!==stamp){hSeen[m]=stamp;h[m]=Math.hypot(nodes[m].x-goal.x,nodes[m].z-goal.z)/21;}
+   if(!hSeen[m]){hSeen[m]=1;h[m]=Math.hypot(nodes[m].x-goal.x,nodes[m].z-goal.z)/21;}
    legs[size]=k;prev[size]=sid;open.push(ng+h[m],size++);
   }
  }

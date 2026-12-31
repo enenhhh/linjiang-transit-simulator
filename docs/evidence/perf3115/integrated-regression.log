@@ -1,0 +1,21 @@
+60Hz fixed clock: 10/24/30/60/120/144 render rates, budget 6, complete active-time debt, paused step, resume and invalid deltas OK.
+{"models":12,"inputTests":18,"cornerTests":384,"rampTests":60,"maxCornerRatio":1.068149,"maxJerk":0.886771,"e12Corner":{"key":"e12","pax":0,"grip":0.7,"steer":1,"startSpeed":55,"peak":6.250392,"ratio":1.011341},"failed":0}
+Game {
+  ticks: 33,
+  paxPresentations: 6,
+  frames: 7,
+  metroPresentations: 6,
+  remaining: 1.0408340855860843e-16
+}
+ExploreGame {
+  ticks: 33,
+  paxPresentations: 6,
+  frames: 7,
+  metroPresentations: 6,
+  remaining: 1.0408340855860843e-16
+}
+PASS all physics debt retained; per-step boarding and per-frame views; 16 optional cap combinations
+PASS: FIFO across worker messages, budgeted acceptance and no logical clock advancement during batch, exact conservation, cancellation, live wake even target=now
+cab orders 2 links 1 paid km 4.55
+eco orders 2 links 1 paid km 4.55
+PASS: two completed orders for each service, no early meter, duplicate claim, or stale kerb.

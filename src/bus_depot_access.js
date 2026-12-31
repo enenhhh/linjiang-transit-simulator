@@ -59,8 +59,12 @@ export function accessBodiesOverlap(a, aLen, aWid, b, pad = 0.12) {
 // unscheduled obstacles. Keep this separate from gate right-of-way: only a
 // body in the swept corridor uses up the available braking room.
 export function yardObstacleAt(bus, pose, nearby, motion = 0) {
+  // Only these scalar fields participate in heightOverlap. Avoid copying the
+  // complete bus, including its schedule and driver state, for every obstacle.
+  const heightPose=pose.y===bus.y?bus:{y:pose.y,height:bus.height,kind:bus.kind,ped:bus.ped,
+    pitch:bus.pitch,len:bus.len,length:bus.length};
   for (const o of nearby) {
-    if (!heightOverlap(pose.y===bus.y ? bus : {...bus,y:pose.y}, o)) continue;
+    if (!heightOverlap(heightPose, o)) continue;
     const walking = o.kind === 'ped' || o.kind === 'player' && o.ref?.ped;
     const pad = walking ? .45 : .25;
     if (accessBodiesOverlap(pose, bus.len, bus.wid, o, pad)) return o;

@@ -1,0 +1,208 @@
+{
+  "route": "9路",
+  "initial": {
+    "t": 61417.70000000298,
+    "ticks": 7,
+    "pendingSeconds": 5.1658333333333335,
+    "time": 28800,
+    "target": 28800.46666666666,
+    "history": {
+      "start": 28560,
+      "target": 28800,
+      "seconds": 240,
+      "replayedDemandSeconds": 0,
+      "deferredSeconds": 240,
+      "routes": 0,
+      "cpuWallMs": 694,
+      "groups": 535,
+      "extended": false,
+      "waitMs": 6682.5,
+      "cacheReady": false
+    },
+    "queued": 511,
+    "receipts": 511,
+    "live": {
+      "generated": 7168,
+      "planning": 6908,
+      "walking": 224,
+      "waiting": 0,
+      "bus": 0,
+      "metro": 0,
+      "tram": 0,
+      "completed": 0,
+      "abandoned": 16,
+      "reroutes": 0,
+      "visits": 3851,
+      "extraDwellSec": 0,
+      "physicalStops": 0,
+      "physicalDwellSec": 0,
+      "hireWait": 20,
+      "hireRide": 0
+    },
+    "conserved": true,
+    "stops": [
+      [
+        "绿洲新村",
+        0,
+        0
+      ],
+      [
+        "滨湖路玄武东巷口",
+        0,
+        0
+      ],
+      [
+        "湖滨",
+        0,
+        0
+      ],
+      [
+        "南城地铁站",
+        0,
+        0
+      ],
+      [
+        "湖滨南",
+        0,
+        0
+      ]
+    ],
+    "audio": {
+      "state": "running",
+      "v5": true,
+      "bank": 27,
+      "imported": false,
+      "status": "V5程序合成 · 已准备"
+    }
+  },
+  "settled": {
+    "t": 83753,
+    "ticks": 103,
+    "pendingSeconds": 26.060433333342317,
+    "time": 28806.866666666567,
+    "target": 28806.866666666567,
+    "history": {
+      "start": 28560,
+      "target": 28800,
+      "seconds": 240,
+      "replayedDemandSeconds": 0,
+      "deferredSeconds": 240,
+      "routes": 0,
+      "cpuWallMs": 694,
+      "groups": 535,
+      "extended": false,
+      "waitMs": 6682.5,
+      "cacheReady": false
+    },
+    "queued": 0,
+    "receipts": 0,
+    "live": {
+      "generated": 7168,
+      "planning": 0,
+      "walking": 5218,
+      "waiting": 876,
+      "bus": 76,
+      "metro": 0,
+      "tram": 0,
+      "completed": 0,
+      "abandoned": 632,
+      "reroutes": 0,
+      "visits": 3965,
+      "extraDwellSec": 121.60000000000001,
+      "physicalStops": 0,
+      "physicalDwellSec": 0,
+      "hireWait": 366,
+      "hireRide": 0
+    },
+    "conserved": true,
+    "stops": [
+      [
+        "绿洲新村",
+        0,
+        0
+      ],
+      [
+        "滨湖路玄武东巷口",
+        0,
+        0
+      ],
+      [
+        "湖滨",
+        0,
+        0
+      ],
+      [
+        "南城地铁站",
+        20,
+        0
+      ],
+      [
+        "湖滨南",
+        0,
+        0
+      ]
+    ],
+    "audio": {
+      "state": "running",
+      "v5": true,
+      "bank": 27,
+      "imported": false,
+      "status": "V5程序合成 · 已准备"
+    }
+  },
+  "sha256": "1ebb82af900431587c3b2ed0a108411a0ea62b0911468d067323f9b1f75f4d76",
+  "entryMs": 41929.19999998808,
+  "start": {
+    "t": 61108.89999999106,
+    "line": "9路",
+    "ready": true,
+    "doors": false,
+    "gear": "D",
+    "traffic": {
+      "cars": 73,
+      "bikes": 10,
+      "buses": 3,
+      "peds": 96
+    }
+  },
+  "r": {
+    "observed": 79966.20000000298,
+    "eventStamp": 79758.59999999404,
+    "when": {
+      "tick": 85,
+      "debt": 22.654233333339317,
+      "speed": 0,
+      "driveForce": 0,
+      "brakeForce": 38400
+    },
+    "trusted": true,
+    "step": {
+      "dt": 0.016666666666666666,
+      "t": 81693.79999999702,
+      "control": {
+        "throttle": 0.249863019272617,
+        "brake": 0,
+        "steer": 0,
+        "handbrake": false,
+        "gear": "D"
+      },
+      "before": {
+        "tick": 85,
+        "debt": 24.4479333333423,
+        "speed": 0,
+        "driveForce": 0,
+        "brakeForce": 38400
+      },
+      "after": {
+        "tick": 85,
+        "debt": 24.4479333333423,
+        "speed": 0,
+        "driveForce": 118.0895949341945,
+        "brakeForce": 0
+      }
+    }
+  },
+  "released": 0,
+  "errors": [],
+  "network": []
+}
