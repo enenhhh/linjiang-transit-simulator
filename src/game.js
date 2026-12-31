@@ -60,6 +60,7 @@ export class Game {
     this.duty = duty?.line === this.line && !cfg.rev ? duty : null;
     this.typeKey = BUS_TYPES[cfg.busType] ? cfg.busType : busTypeForLine(this.line);   // 不指定车型时用线路的配车
     this.type = BUS_TYPES[this.typeKey];
+    this.audio.selectVehicleSound?.(this.type,0);
     this.difficulty = cfg.difficulty || S.difficulty || 'normal';
     this.weather = (cfg.weather || S.weather) === 'auto' ? 'clear' : (cfg.weather || S.weather);
     this.weatherAuto = (cfg.weather || S.weather) === 'auto';
@@ -854,7 +855,7 @@ export class Game {
       this.world.updateArrivalBoards({ arrivals: predictStopArrivals(city, this.transfer ? this.traffic.getBuses() : [...this.traffic.getBuses(), playerBus]),
         tod: this.tod, weather: this.weather, simT: this.simT, timeScale: S.timeScale || 4 });
     }
-    this.audio.update({ speed: P.speed, motorLoad: P.motorLoad, motorRpm: P.motorRpm, regen: P.regen, inside: this.rig.inside, rough: !!e.rough, bump: P.bump, latAccel: P.latAccel, indicator: inp.indicator, indicatorBlink: this.blink, bus: this.driverPower.lv, ready:this.driverPower.ready, drive: this.type && this.type.drive, poles: this._polesUp !== false, doorsMoving: this.doorT.some((v, i) => v > 0.02 && v < 0.98) });
+    this.audio.update({ speed: P.speed, motorLoad: P.motorLoad, motorRpm: P.motorRpm, regen: P.regen, inside: this.rig.inside, rough: !!e.rough, bump: P.bump, latAccel: P.latAccel, indicator: inp.indicator, indicatorBlink: this.blink, bus: this.driverPower.lv, ready:this.driverPower.ready, drive: this.type && this.type.drive, soundProfile:this.type?.soundProfile, doorProgress:this.doorT[0], doorDt:dt, poles: this._polesUp !== false, doorsMoving: this.doorT.some((v, i) => v > 0.02 && v < 0.98) });
     this.audio.updateScene?.(dt, { mode: 'busDriver', listener: P, camera: this.camera, cabin: this.rig.inside,
       trams: this.traffic.trams, buses: this.traffic.buses, occupied: this.bus, cars: this.traffic.cars.length, hour: this.tod, wet: this.weather === 'rain' });
     this.safetyWarnings.update(dt, { speed: P.speed, indicator: inp.indicator, reversing: inp.gear === 'R', inside: this.rig.inside,

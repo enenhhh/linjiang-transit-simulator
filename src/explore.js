@@ -594,7 +594,7 @@ export class ExploreGame {
     if (hit) {
       const ref = hit.o.ref;
       if (ref && 'panic' in ref) { ref.panic = Math.max(ref.panic || 0, 1.4);ref._impactAt=this.traffic.time; }
-      if (ref && ref.honkCd !== undefined && ref.honkCd <= 0 && this.audio.hornAt) { try { this.audio.hornAt(ref.x, ref.z, { x, z }); } catch (e) { /* ignore */ } ref.honkCd = 6; }
+      if (ref && ref.honkCd !== undefined && ref.honkCd <= 0 && this.audio.hornAt) { try { this.audio.hornAt(ref.x, ref.z, { x, z },null,ref.typeKey); } catch (e) { /* ignore */ } ref.honkCd = 6; }
     }
     return { x, z, hit };
   }
@@ -707,7 +707,7 @@ export class ExploreGame {
     const metro = this.mode === 'metroPassenger', station = metro && this.state.hook?.space !== 'train';
     this.audio.updateScene?.(dt, {
       mode: this.mode, listener: pos, camera: this.camera, trams: this.traffic.trams, buses: this.traffic.buses, occupied: this.state.bus,
-      cabin: (this.mode==='taxiPassenger'&&this.state.inner)||(this.mode==='tram'&&this.state.view!==1)||this.mode === 'busPassenger' || (this.mode === 'driving' && this.state.view !== 'chase'),
+      cabin: (this.mode==='taxiPassenger'&&this.state.inner)||(this.mode==='tram'&&this.state.view!==1)||(this.mode === 'busPassenger' && (!this.state.T?.soundProfile || this.state.phase === 'ride' && !this.state.frontView)) || (this.mode === 'driving' && this.state.view !== 'chase'),
       hour: this.tod, cars: this.traffic.cars.length, wet: this.weather === 'rain' && !this.world.halls?.inside && !this.world.visitInside, metro, station: station || this.world.halls?.inside || this.world.visitInside,
       walker: station || this.mode === 'onFoot' ? this.player : null
     });

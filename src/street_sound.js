@@ -1,3 +1,4 @@
+import { CompactDoorVoice, CompactWarning, compactDriveParams } from './compact_bus_sound.js';
 // 路旁声场：一个场景一条底噪，最近三辆有动静的车才分配声源。
 // 使用已生成的白/棕噪声缓冲区；不加载素材，不发起网络请求或新语音。
 const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
@@ -33,6 +34,7 @@ export class StreetSound {
     v.bus = null;
     v.armed = false;
     v.door = null;
+    if(v.compact){v.compact.warning.reset(now);v.compact.door.reset(null,now);}
   }
 
   _voice() {
@@ -60,19 +62,45 @@ export class StreetSound {
     const ratio = b.len > 15 ? .79 : b.len < 9 ? 1.27 : 1;
     target(v.level.gain, gain, now, same ? .09 : .055);
     if (v.pan) target(v.pan.pan, right, now, .06);
-    target(v.filter.frequency, (385 + 870 * roll + (wet ? 500 : 0)) * doppler, now);
-    target(v.tire.gain, (.023 + .25 * roll) * (wet ? 1.27 : 1), now);
-    target(v.tone.frequency, (100 + 22 * speed) * ratio * doppler, now);
-    target(v.motor.gain, roll * (.014 + .052 * Math.abs(load)), now);
-    // 进站泄气、开关门：只有连续跟踪时才响应边沿，不因镜头转过来补播。
-    if (speed > .65) v.armed = true;
-    if (same && v.armed && speed < .08) {
-      v.armed = false;
-      this.a._burst(now, .61, .25, 'bandpass', 2190, .82, v.level);
-    }
     const open = (b.doorT || 0) > .12;
-    if (same && open !== v.door) {
-      this.a._burst(now, open ? .61 : .17, .22, open ? 'bandpass' : 'lowpass', open ? 2540 : 495, 1, v.level);
+    const compact=b.typeKey==='city_electric_6m';
+    if(compact){
+      const C=v.compact||(v.compact={
+        warning:new CompactWarning(this.a,v.level),door:new CompactDoorVoice(this.a,v.level),
+        input:{},output:{}
+      });
+      const input=C.input;input.speed=speed;input.motorLoad=load;input.regen=Math.max(0,-load);
+      input.inside=false;input.ready=true;
+      const p=compactDriveParams(input,C.output);
+      target(v.filter.frequency,(340+900*roll+(wet?500:0))*doppler,now);
+      target(v.tire.gain,(.018+.24*roll)*(wet?1.27:1),now);
+      target(v.tone.frequency,p.base*doppler,now);
+      target(v.motor.gain,p.level*.78,now);
+      // Same Doppler shift and distance attenuation as the normal three-voice pool.
+      p.warningHz*=doppler; C.warning.update(p,now,.88);
+      if(!same){C.door.reset(b.doorT||0,now);v.armed=speed>.65;}
+      else {
+        C.door.update(b.doorT||0,now,dt,false,.72);
+        if(speed>.65)v.armed=true;
+        if(v.armed&&speed<.08){v.armed=false;this.a._burst(now,.11,.032,'lowpass',390,.8,v.level);}
+      }
+    }else{
+      if(v.compact&&v.bus?.typeKey==='city_electric_6m'){
+        v.compact.warning.reset(now);v.compact.door.reset(null,now);
+      }
+      target(v.filter.frequency, (385 + 870 * roll + (wet ? 500 : 0)) * doppler, now);
+      target(v.tire.gain, (.023 + .25 * roll) * (wet ? 1.27 : 1), now);
+      target(v.tone.frequency, (100 + 22 * speed) * ratio * doppler, now);
+      target(v.motor.gain, roll * (.014 + .052 * Math.abs(load)), now);
+      // 进站泄气、开关门：只有连续跟踪时才响应边沿，不因镜头转过来补播。
+      if (speed > .65) v.armed = true;
+      if (same && v.armed && speed < .08) {
+        v.armed = false;
+        this.a._burst(now, .61, .25, 'bandpass', 2190, .82, v.level);
+      }
+      if (same && open !== v.door) {
+        this.a._burst(now, open ? .61 : .17, .22, open ? 'bandpass' : 'lowpass', open ? 2540 : 495, 1, v.level);
+      }
     }
     v.door = open; v.bus = b; v.distance = d;
   }
@@ -86,7 +114,7 @@ export class StreetSound {
       const d2 = dx * dx + dz * dz + dy * dy * 4;
       if (!(d2 < RADIUS * RADIUS)) continue;
       const voice = this.voices.find(v => v.bus === bus);
-      if (!voice && !(Math.abs(bus.v) > .12 || bus.doorT > .12)) continue;
+      if (!voice && !(Math.abs(bus.v) > .12 || bus.doorT > (bus.typeKey==='city_electric_6m'?.002:.12))) continue;
       // 不让满场静止车辆抢走车道上驶过的车辆；给刚停的车保留关门声。
       const score = d2 * (voice ? .8 : 1) * (Math.abs(bus.v || 0) < .12 ? 3 : 1);
       if (nearest.length === MAX_PASS && score >= nearest[MAX_PASS - 1].score) continue;

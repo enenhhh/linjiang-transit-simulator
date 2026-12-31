@@ -18,6 +18,7 @@ export class BusPassengerState extends PlayerState {
     this.frontView=false; this.bus = b; this.phase = 'board'; this.t = 0;
     const T = BUS_TYPES[b.typeKey] || BUS_TYPES.b12;
     this.T = T;
+    G.audio.selectVehicleSound?.(T,b.doorT||0);
     this.safetyWarnings = G.safetyWarnings;
     const fAx = T.length / 2 - T.frontOverhang, rAx = fAx - T.wheelbase;
     this.platZ = T.platformZ ?? (T.rearVestibule ? -Infinity : rAx - T.wheelRadius - 0.2);                 // 后桥后抬高平台起点
@@ -306,7 +307,11 @@ export class BusPassengerState extends PlayerState {
   }
   updateAudio(dt) {
     const G = this.G, b = this.bus, at = b.geo?.stopAt || [], line = G.city.lines[b.lineId];
-    if (this.phase === 'alight') { this.safetyWarnings?.stop(); return; }
+    if (this.phase === 'alight') {
+      this.safetyWarnings?.stop();
+      if (this.T?.soundProfile) this._vehicleAudio(dt,b,false);
+      return;
+    }
     const loop = (b.geo?.loop ?? line?.loop) && at.length > 0;
     if (loop && this._audioStopIdx >= at.length && b.stopIdx < at.length) this._loopLap++;
     this._audioStopIdx = b.stopIdx;
@@ -362,20 +367,25 @@ export class BusPassengerState extends PlayerState {
         next.s - b.s, b.v, G.time, busApproachDistance(b.v));
     }
     const t = b.doorT || 0;
-    if (t > 0.01 && this._rideDoorT <= 0.01) G.audio.playDoorOpen();
+    if (!this.T?.soundProfile && t > 0.01 && this._rideDoorT <= 0.01) G.audio.playDoorOpen();
     // The sample includes the warning and door travel. Trigger it at the
     // start of closing, not at the latch. A genuine reopening re-arms it.
     if (t > this._rideDoorT) this._closingSound = false;
     if (!this._closingSound && this._rideDoorT > 0 &&
         (t < this._rideDoorT || (b.state === 'closing' && prevState === 'dwell'))) {
-      G.audio.playDoorClose();
+      if (!this.T?.soundProfile) G.audio.playDoorClose();
       this._closingSound = true;
     }
-    const moving = t > 0.01 && t < 0.99; this._rideDoorT = t;
-    const acc = b.acc || 0;
-    G.audio.update({ bus: true, drive: this.T?.drive || b.mesh?.userData?.type?.drive, speed: b.v || 0, motorLoad: clamp(acc / 2, -1, 1), motorRpm: Math.abs(b.v || 0) / (this.T?.exactEnvelope?this.T.wheelRadius:.5) * (this.T?.exactEnvelope?(this.T.gearRatio||12):12) * 60 / (2 * Math.PI), regen: clamp(-acc / 3, 0, 1),
-      inside: true, latAccel: this._yawRate * (b.v || 0), doorsMoving: moving, indicator: busIndicator(b), raining: G.weather === 'rain', wind: 0 });
-    if (this.phase === 'ride') this.safetyWarnings?.updateBus(dt, b, true, 1, undefined, G.traffic);
+    this._rideDoorT = t;
+    const inside=this.T?.soundProfile?this.phase==='ride'&&!this.frontView:true;
+    this._vehicleAudio(dt,b,inside);
+    if (this.phase === 'ride') this.safetyWarnings?.updateBus(dt, b, inside, 1, undefined, G.traffic);
+  }
+  _vehicleAudio(dt,b,inside){
+    const G=this.G,T=this.T,t=b.doorT||0,acc=b.acc||0;
+    G.audio.update({ bus: true, drive: T?.drive || b.mesh?.userData?.type?.drive, soundProfile:T?.soundProfile,
+      speed: b.v || 0, motorLoad: clamp(acc / 2, -1, 1), motorRpm: Math.abs(b.v || 0) / (T?.exactEnvelope?T.wheelRadius:.5) * (T?.exactEnvelope?(T.gearRatio||12):12) * 60 / (2 * Math.PI), regen: clamp(-acc / 3, 0, 1),
+      inside, latAccel: this._yawRate * (b.v || 0), doorProgress:t, doorDt:dt, doorsMoving: t > .01 && t < .99, indicator: busIndicator(b), raining: G.weather === 'rain', wind: 0 });
   }
   playerObstacle() { const b = this.bus; return { x: b.x, y: b.y || 0, z: b.z, h: b.h, speed: b.v, len: 0.4, wid: 0.4, noHash: true }; }
   location() { const b = this.bus; return { x: b.x, y: b.y || 0, z: b.z, h: b.h }; }

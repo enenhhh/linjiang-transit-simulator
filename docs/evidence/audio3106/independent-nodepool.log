@@ -1,0 +1,57 @@
+{
+  "peak": 3,
+  "voices": 3,
+  "compactGraphs": 3,
+  "afterReset": true,
+  "exterior": [
+    {
+      "kmh": 0,
+      "warning": 0,
+      "traction": 0,
+      "base": 18
+    },
+    {
+      "kmh": 1,
+      "warning": 0.010617465305024531,
+      "traction": 0.014010745932015449,
+      "base": 18
+    },
+    {
+      "kmh": 5,
+      "warning": 0.036,
+      "traction": 0.037905515178631694,
+      "base": 55.334182735122226
+    },
+    {
+      "kmh": 10,
+      "warning": 0.036,
+      "traction": 0.03842716358760405,
+      "base": 110.66836547024445
+    },
+    {
+      "kmh": 20,
+      "warning": 0.010364648779362823,
+      "traction": 0.03947046040554875,
+      "base": 221.3367309404889
+    },
+    {
+      "kmh": 25,
+      "warning": 0,
+      "traction": 0.03999210881452111,
+      "base": 276.6709136756112
+    },
+    {
+      "kmh": 40,
+      "warning": 0,
+      "traction": 0.04155705404143817,
+      "base": 442.6734618809778
+    },
+    {
+      "kmh": 69,
+      "warning": 0,
+      "traction": 0.044582614813477806,
+      "base": 763.611721744687
+    }
+  ]
+}
+PASS: 40 rotating nearby buses, 600 updates, three reusable voices; low-speed alert fades at speed; scene reset releases tracking.

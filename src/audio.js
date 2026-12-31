@@ -1,5 +1,6 @@
 import { TramWayside } from './tram/audio.js';
 import { StreetSound } from './street_sound.js';
+import { COMPACT_SOUND_KEY, COMPACT_SOUND_KIT, COMPACT_HARM, COMPACT_RECUP_HARM, compactDriveParams, CompactWarning, CompactDoorVoice } from './compact_bus_sound.js';
 import { decodeBusSafetyRecordings } from './bus_safety_recordings.js';
 // src/audio.js — Web Audio 车辆设备音效与内嵌车外语音
 // 分类音量：master / engine / ambient / voice；车内设备音效(门/铃/喇叭/碰撞)直接挂 master
@@ -36,6 +37,7 @@ export const DRIVE_SOUND = {
  * cmp    空压机：f 活塞频率，vol 音量；hvac 空调风机的嗡声频率
  */
 export const BUS_SOUND = {
+  [COMPACT_SOUND_KEY]: COMPACT_SOUND_KIT,
   evR:     { horn: { f: [345, 435], type: 'triangle', bp: 735, vol: .34 }, beep: { f: [740], type: 'sine', dur: .16, gap: .24, vol: .085 }, door: { air: 2500, dur: 1.08 }, hiss: { f: 1960, dur: .55, vol: .24, n: 1 }, cmp: { f: 23, vol: .8 }, hvac: 92 },
   ev:      { horn: { f: [420, 500], type: 'square', bp: 900, vol: 0.35 },        beep: { f: [2200, 2200, 2200], type: 'square', dur: 0.15, gap: 0.3, vol: 0.12 },    door: { air: 4200, dur: 1.0 }, hiss: { f: 3000, dur: 0.6, vol: 0.3, n: 1 },   cmp: { f: 27, vol: 1 },    hvac: 98 },
   ev2:     { horn: { f: [392, 494], type: 'sawtooth', bp: 1150, vol: 0.3 },      beep: { f: [1568, 1245, 1568, 1245], type: 'sine', dur: 0.2, gap: 0.22, vol: 0.14 }, door: { air: 0, dur: 0.9 },    hiss: { f: 4200, dur: 0.35, vol: 0.2, n: 1 }, cmp: { f: 46, vol: 0.6 },  hvac: 118 },
@@ -59,7 +61,7 @@ export class BusAudio {
     this.vol = { master: 0.8, engine: 1, ambient: 1, voice: 1 };
     this.enabled = { master: true, engine: true, ambient: true, voice: true };
     this._indT = 0; this._indOn = false; this._rainOn = false; this._hornOn = false;
-    this._inside = true; this._lastDoorsMoving = false;
+    this._inside = true; this._lastDoorsMoving = false; this._soundKey = 'ev';
   }
 
   /** 用户手势后调用；可重复调用 */
@@ -220,7 +222,9 @@ export class BusAudio {
     this.fcO1 = this._osc('sine', 1500, this.fcG); this.fcO2 = this._osc('triangle', 2260, this._gain(0.28, this.fcG));
     this.fanG = this._gain(0, this.gAmbient); this._noiseSrc(this.white).connect(this._filter('bandpass', 720, 0.6, this.fanG));
     this._fc = { spool: 0, purgeT: 18 };
+    const selected = this._soundKey; this._soundKey = 'ev';
     this._kit = null; this._setKit(BUS_SOUND.ev);
+    if(selected !== 'ev')this._selectSound(selected);
     this._applyVol();
   }
 
@@ -236,6 +240,43 @@ export class BusAudio {
     this.hornBp.frequency.setTargetAtTime(kit.horn.bp, t, 0.01);
     this.cmpO.frequency.setTargetAtTime(kit.cmp.f, t, 0.05);
     this.hvacO.frequency.setTargetAtTime(kit.hvac, t, 0.05);
+  }
+
+  // Set before the first door/horn input, not after the first audio frame.
+  selectVehicleSound(type, progress = 0) {
+    const key = type?.soundProfile || type?.drive || 'ev';
+    this._selectSound(key);
+    if (key === COMPACT_SOUND_KEY && this.ctx) {
+      this._ensureCompactAudio(); this._compactDoor.reset(progress,this.ctx.currentTime);
+    }
+  }
+  _ensureCompactAudio() {
+    if (!this._compactWarning) this._compactWarning = new CompactWarning(this,this.gEngine);
+    if (!this._compactDoor) this._compactDoor = new CompactDoorVoice(this,this.gFx);
+    this._compactParams ||= {};
+  }
+  _selectSound(key) {
+    if (key === this._soundKey && this._kit) return;
+    const compact = key === COMPACT_SOUND_KEY, wasCompact = this._soundKey === COMPACT_SOUND_KEY;
+    this._soundKey = key;
+    if (!this.ctx) return;
+    this._setKit(BUS_SOUND[key] || BUS_SOUND.ev);
+    const t = this.ctx.currentTime;
+    if (compact || wasCompact) {
+      // Restore the original oscillator/filter settings on leaving the short bus.
+      this.woo.type = compact ? 'triangle' : 'sawtooth';
+      this.wooF.Q.setTargetAtTime(compact ? .8 : 6,t,.04);
+      this.pwm.type = compact ? 'sine' : 'square';
+      this.pwmF.Q.setTargetAtTime(compact ? 2 : 8,t,.04);
+      this.hissG.gain.setTargetAtTime(0,t,.03);
+      this._brakeArmed = false; this._lastDoorsMoving = false;
+      if (compact) {
+        this._ensureCompactAudio(); this._compactDoor.reset(null,t);
+        this._cmpOn = 0; this.cmpG.gain.setTargetAtTime(0,t,.06);
+      } else {
+        this._compactWarning?.reset(t); this._compactDoor?.reset(null,t);
+      }
+    }
   }
 
   _dropBuf() {
@@ -269,6 +310,7 @@ export class BusAudio {
     this.tramWayside?.reset();
     this._brakeArmed = false;
     this._bump = this._sway = 0;
+    if (this._soundKey === COMPACT_SOUND_KEY) this._selectSound('ev');
   }
 
   /** 每帧调用：只调参数，不创建持续节点 */
@@ -279,36 +321,59 @@ export class BusAudio {
     const rpm = s.motorRpm != null ? Math.abs(s.motorRpm) : v * 230;
     const regen = !!s.regen || load < -0.05, aload = Math.abs(load);
     const inside = s.inside !== false;
-    // 视角
+    // 车型声学独立于动力驱动；步行、退出等没有车型输入时撤下短车声。
+    const key = s.soundProfile || s.drive;
+    if (key) this._selectSound(key);
+    else if (this._soundKey === COMPACT_SOUND_KEY && !s.bus) this._selectSound('ev');
+    const compact = key === COMPACT_SOUND_KEY;
     if (inside !== this._inside) { this._inside = inside; }
-    this.view.frequency.setTargetAtTime(inside ? 2200 : 9000, t, 0.1);
+    const doorOpen = compact ? clamp(s.doorProgress || 0,0,1) : 0;
+    this.view.frequency.setTargetAtTime(inside ? (compact ? 1950 + 2100*doorOpen : 2200) : 9000, t, 0.1);
     // 电机啸叫：基频随转速，回收时略降调并偏“粗”
     const D = DRIVE_SOUND[s.drive] || DRIVE_SOUND.ev;
-    const kit = s.drive ? (BUS_SOUND[s.drive] || BUS_SOUND.ev) : (this._kit || BUS_SOUND.ev); if (kit !== this._kit) this._setKit(kit);   // 没带 drive 的调用（暂停、步行）不换设备声
-    // 两挡变速箱（机场大巴）：超过换挡车速后电机转速掉到 0.62 倍；升降挡错开 4 km/h 避免来回跳
-    if (D.shift) { const k = v * 3.6; if (!this._hiGear && k > D.shift) this._hiGear = true; else if (this._hiGear && k < D.shift - 4) this._hiGear = false; } else this._hiGear = false;
-    const f0 = (60 + rpm * 0.18 * (regen ? 0.94 : 1)) * D.pk * (this._hiGear ? 0.62 : 1);
-    // 松电门时留下轮胎与传动声，不让固定载波盖过滑行；再生制动音色偏细。
-    const spin = clamp(rpm / 250, 0, 1);
-    const lvl = spin * (.008 + .125 * Math.sqrt(aload) + clamp(rpm / 12000, 0, 1) * .018)
-      * (inside ? 1 : .74) * D.lvl * (regen ? .83 : 1);
-    this.motorBus.gain.setTargetAtTime(lvl, t, T);
-    this.harm.forEach((h, i) => {
-      h.o.frequency.setTargetAtTime(f0 * h.m, t, T);
-      const a = D.harm[i] ?? h.a;
-      h.g.gain.setTargetAtTime(h.m >= 3 ? a * (regen ? 2.2 : 1) : a, t, T); // 回收：高次谐波增强
-    });
-    // “呜”声：加速时明显
+    const kit = this._kit || BUS_SOUND.ev;
     const accel = load > 0 ? load : 0;
-    this.woo.frequency.setTargetAtTime(f0 * 0.5, t, T);
-    this.wooF.frequency.setTargetAtTime(300 + f0 * 2 + accel * 800, t, T);
-    this.wooG.gain.setTargetAtTime(accel * 0.05 * clamp(rpm / 600, 0, 1) * D.woo, t, 0.1);
-    // PWM 载波：低速时载波音调明显（异步调制 2~4kHz 阶梯变化），高速衰减
-    const carrier = Math.min(D.pwmMax, D.pwmBase + Math.floor(rpm / 300) * D.pwmStep);
-    this.pwm.frequency.setTargetAtTime(carrier, t, T);
-    this.pwmF.frequency.setTargetAtTime(carrier, t, T);
-    const pwmLvl = spin * (.001 + aload * .015) * clamp(1.3 - rpm / 4000, .15, 1);
-    this.pwmG.gain.setTargetAtTime(pwmLvl * (regen ? 1.5 : 1) * D.pwm, t, T);
+    if (compact) {
+      this._ensureCompactAudio();this._hiGear=false;
+      const p = compactDriveParams(s,this._compactParams);
+      this.motorBus.gain.setTargetAtTime(p.level,t,T);
+      this.harm.forEach((h,i)=>{
+        h.o.frequency.setTargetAtTime(p.base*h.m,t,T);
+        h.g.gain.setTargetAtTime(COMPACT_HARM[i]+(COMPACT_RECUP_HARM[i]-COMPACT_HARM[i])*p.regen,t,T);
+      });
+      this.woo.frequency.setTargetAtTime(p.wooHz,t,T);
+      this.wooF.frequency.setTargetAtTime(p.wooCut,t,T);
+      this.wooG.gain.setTargetAtTime(p.wooLevel,t,.075);
+      this.pwm.frequency.setTargetAtTime(p.carrier,t,T);
+      this.pwmF.frequency.setTargetAtTime(p.carrier,t,T);
+      this.pwmG.gain.setTargetAtTime(p.carrierLevel,t,T);
+      this._compactWarning.update(p,t);
+      this._compactDoor.update(s.doorProgress,t,s.doorDt,inside);
+    } else {
+      // 两挡变速箱（机场大巴）：超过换挡车速后电机转速掉到 0.62 倍；升降挡错开 4 km/h 避免来回跳
+      if (D.shift) { const k = v * 3.6; if (!this._hiGear && k > D.shift) this._hiGear = true; else if (this._hiGear && k < D.shift - 4) this._hiGear = false; } else this._hiGear = false;
+      const f0 = (60 + rpm * 0.18 * (regen ? 0.94 : 1)) * D.pk * (this._hiGear ? 0.62 : 1);
+      // 松电门时留下轮胎与传动声，不让固定载波盖过滑行；再生制动音色偏细。
+      const spin = clamp(rpm / 250, 0, 1);
+      const lvl = spin * (.008 + .125 * Math.sqrt(aload) + clamp(rpm / 12000, 0, 1) * .018)
+        * (inside ? 1 : .74) * D.lvl * (regen ? .83 : 1);
+      this.motorBus.gain.setTargetAtTime(lvl, t, T);
+      this.harm.forEach((h, i) => {
+        h.o.frequency.setTargetAtTime(f0 * h.m, t, T);
+        const a = D.harm[i] ?? h.a;
+        h.g.gain.setTargetAtTime(h.m >= 3 ? a * (regen ? 2.2 : 1) : a, t, T); // 回收：高次谐波增强
+      });
+      // “呜”声：加速时明显
+      this.woo.frequency.setTargetAtTime(f0 * 0.5, t, T);
+      this.wooF.frequency.setTargetAtTime(300 + f0 * 2 + accel * 800, t, T);
+      this.wooG.gain.setTargetAtTime(accel * 0.05 * clamp(rpm / 600, 0, 1) * D.woo, t, 0.1);
+      // PWM 载波：低速时载波音调明显（异步调制 2~4kHz 阶梯变化），高速衰减
+      const carrier = Math.min(D.pwmMax, D.pwmBase + Math.floor(rpm / 300) * D.pwmStep);
+      this.pwm.frequency.setTargetAtTime(carrier, t, T);
+      this.pwmF.frequency.setTargetAtTime(carrier, t, T);
+      const pwmLvl = spin * (.001 + aload * .015) * clamp(1.3 - rpm / 4000, .15, 1);
+      this.pwmG.gain.setTargetAtTime(pwmLvl * (regen ? 1.5 : 1) * D.pwm, t, T);
+    }
     // 柴油机（混动）：低速纯电，车速上来或大油门时发动机启动并入；按挡位换算转速，带换挡的转速落差；停稳几秒后熄火
     {
       const E = this._eng, kmh = v * 3.6, dtE = Math.min(0.1, Math.max(0, t - (this._engT || t))); this._engT = t;
@@ -347,16 +412,16 @@ export class BusAudio {
     // 无轨电车
     this.humG.gain.setTargetAtTime(D.hum && s.ready!==false ? D.hum * (inside ? 1 : 0.7) * (0.6 + aload * 0.8) : 0, t, 0.2);
     this.wireG.gain.setTargetAtTime(D.wire && s.poles !== false ? clamp(v / 12, 0, 1) * (inside ? 0.018 : 0.045) : 0, t, 0.15);
-    this.pwmNoiseG.gain.setTargetAtTime(regen ? 0.6 : 0.3, t, T);
+    this.pwmNoiseG.gain.setTargetAtTime(compact ? .16 : regen ? 0.6 : 0.3, t, T);
     // 风噪（速度² + 外部风）
     const wind = (v * v) / 400 + (s.wind || 0) * 0.3;
     this.windG.gain.setTargetAtTime(clamp(wind * 0.08, 0, 0.25) * (inside ? 0.5 : 1), t, 0.2);
     this.windF.frequency.setTargetAtTime(300 + v * 30, t, 0.2);
     // 胎噪、湿地扬水、车厢板件共振。驾驶模式下天气由 playRain 控制。
     const wet = s.raining ?? this._rainOn, rolling = clamp(v / 20, 0, 1);
-    this.tireG.gain.setTargetAtTime(rolling * (wet ? .21 : .15), t, .1);
+    this.tireG.gain.setTargetAtTime(rolling * (compact ? (wet ? .18 : .13) : (wet ? .21 : .15)), t, .1);
     this.sprayG.gain.setTargetAtTime(wet ? rolling * (inside ? .057 : .11) : 0, t, .22);
-    this.bodyG.gain.setTargetAtTime(s.bus && inside ? rolling * (.1 + .12 * aload + (s.rough ? .09 : 0)) : 0, t, .12);
+    this.bodyG.gain.setTargetAtTime(s.bus && inside ? rolling * (compact ? (.064 + .065 * aload + (s.rough ? .075 : 0)) : (.1 + .12 * aload + (s.rough ? .09 : 0))) : 0, t, .12);
     this.tireF.frequency.setTargetAtTime(150 + v * 25 + (wet ? 600 : 0), t, 0.2);
     this.roughG.gain.setTargetAtTime(s.rough ? clamp(v / 8, 0, 1) * .21 : 0, t, 0.1);
     this.roughLfo.frequency.setTargetAtTime(4 + v * 1.2, t, 0.2);
@@ -365,7 +430,7 @@ export class BusAudio {
     this._updateIndicator(s, t, inside);
     // 空调风机：车内明显，车外几乎听不到
     const bus = s.bus === true;                          // 只有“人在公交车上”才有空调和气路声
-    this.hvacG.gain.setTargetAtTime(!bus ? 0 : (inside ? 0.11 : 0.02), t, 0.4);
+    this.hvacG.gain.setTargetAtTime(!bus ? 0 : compact ? (inside ? .069 : .012) : (inside ? 0.11 : 0.02), t, 0.4);
     // 气路：刹停时排气一声；开关门和制动耗气，气压低了空压机启动打气 6–9 s
     const dtA = Math.min(0.1, Math.max(0, t - (this._lastT || t))); this._lastT = t;
     // 跨帧回差：缓刹会逐帧穿过 0.6～0.08 m/s，而停稳后的微小蠕动不应反复放气。
@@ -373,7 +438,7 @@ export class BusAudio {
     else if (v > .6) this._brakeArmed = true;
     else if (this._brakeArmed && v < .08) {
       this._brakeArmed = false;
-      this.playBrakeHiss(); this._air -= .12;
+      this.playBrakeHiss(); if (!compact) this._air -= .12;
     }
     const bump = Math.abs(s.bump || 0), sway = Math.abs(s.latAccel || 0);
     if (bus && inside && v > 1.2 && t >= (this._settleT || 0) &&
@@ -383,13 +448,13 @@ export class BusAudio {
       this._burst(t + .042, .13, .052, 'bandpass', 1340, 1.6, this.gAmbient);
     }
     this._bump = bump; this._sway = sway;
-    if (bus) this._air -= dtA * (.004 + (s.doorsMoving && kit.door.air ? .12 : 0));
+    if (!compact && bus) this._air -= dtA * (.004 + (s.doorsMoving && kit.door.air ? .12 : 0));
     if (this._cmpOn > 0) {
       this._cmpOn -= dtA; this._air = Math.min(1, this._air + dtA * 0.09);
       if (this._cmpOn <= 0 || this._air >= 1 || !bus) { this._cmpOn = 0; this.cmpG.gain.setTargetAtTime(0, t, 0.12); if (bus) this._burst(t + 0.15, 0.5, 0.16, 'highpass', 2600, 0.7, this.gAmbient); }
-    } else if (this._air < 0.55 && bus) { this._cmpOn = 6 + Math.random() * 3; this.cmpG.gain.setTargetAtTime((inside ? 0.07 : 0.12) * kit.cmp.vol, t, 0.25); }
+    } else if (!compact && this._air < 0.55 && bus) { this._cmpOn = 6 + Math.random() * 3; this.cmpG.gain.setTargetAtTime((inside ? 0.07 : 0.12) * kit.cmp.vol, t, 0.25); }
     // 门机运动：持续嘶声
-    if (s.doorsMoving && !this._lastDoorsMoving) this.hissG.gain.setTargetAtTime(kit.door.air ? 0.12 : 0.03, t, 0.02);
+    if (!compact && s.doorsMoving && !this._lastDoorsMoving) this.hissG.gain.setTargetAtTime(kit.door.air ? 0.12 : 0.03, t, 0.02);
     if (!s.doorsMoving && this._lastDoorsMoving) this.hissG.gain.setTargetAtTime(0, t, 0.15);
     this._lastDoorsMoving = !!s.doorsMoving;
   }
@@ -411,7 +476,7 @@ export class BusAudio {
     if (synced) {
       // Follow the actual dashboard visual, without duplicating its two edges.
       const lit = s.indicatorBlink;
-      if (fresh ? lit : lit !== this._indLamp) this._busIndicatorTick(lit, s.drive, inside);
+      if (fresh ? lit : lit !== this._indLamp) this._busIndicatorTick(lit, s.soundProfile || s.drive, inside);
       this._indLamp = lit;
       return;
     }
@@ -419,7 +484,7 @@ export class BusAudio {
     if (fresh) { this._indT = now; this._indPhase = 0; }
     if (now < this._indT) return;
     const hi = this._indPhase++ % 2 === 0;
-    if (bus) this._busIndicatorTick(hi, s.drive, inside);
+    if (bus) this._busIndicatorTick(hi, s.soundProfile || s.drive, inside);
     else this._tick(hi);
     this._indT = now + interval;
   }
@@ -427,7 +492,9 @@ export class BusAudio {
   _busIndicatorTick(hi, drive, inside) {
     if (!this._ok()) return;
     const t = this.ctx.currentTime, volume = inside ? 1 : 0.18;
-    if (INDICATOR_MODERN_BUS.has(drive)) {
+    if (drive === COMPACT_SOUND_KEY) {
+      this._beep(hi ? 825 : 620,t,hi ? .082 : .078,volume*(hi ? .081 : .064),'sine');
+    } else if (INDICATOR_MODERN_BUS.has(drive)) {
       // A soft electronic "ding-dong"; lower, quieter off-beat.
       const f = hi ? 931 : 660;
       this._beep(f, t, hi ? 0.10 : 0.087, volume * (hi ? 0.14 : 0.103), 'sine');
@@ -530,7 +597,7 @@ export class BusAudio {
     return t0 + D.dur;
   }
   playDoorOpen() {
-    if (!this._ok()) return; const t = this.ctx.currentTime;
+    if (!this._ok() || this._soundKey === COMPACT_SOUND_KEY) return; const t = this.ctx.currentTime;
     const end = this._doorTravel(t, 0.25);
     this._burst(end - 0.15, 0.12, 0.3, 'lowpass', 400, 1);                // 到位“咚”
     this._doorBeeps(t + 0.05);
@@ -545,7 +612,7 @@ export class BusAudio {
     }
   }
   playDoorClose(lastDoor = true) {
-    if (!this._ok()) return; const t = this.ctx.currentTime;
+    if (!this._ok() || this._soundKey === COMPACT_SOUND_KEY) return; const t = this.ctx.currentTime;
     const retro = this._kit === BUS_SOUND.evR;
     if (retro && lastDoor) this._heritageBell(t);
     const t1 = retro ? t + (lastDoor ? .4 : 0) : Math.min(t + 0.6, this._doorBeeps(t));                     // 先响提示音，再动门
@@ -554,6 +621,9 @@ export class BusAudio {
   }
   playBrakeHiss() {
     if (!this._ok()) return; const t = this.ctx.currentTime, H = (this._kit || BUS_SOUND.ev).hiss;
+    if (this._soundKey === COMPACT_SOUND_KEY) {
+      this._burst(t,.11,.045,'lowpass',390,.8,this.gAmbient); return;
+    }
     for (let i = 0; i < H.n; i++) {
       const start = t + i * .28, k = H.vol * (i ? .75 : 1);
       this._burst(start, .08, k * .7, 'lowpass', 470, 1);
@@ -651,7 +721,7 @@ export class BusAudio {
     this.hornG.gain.setTargetAtTime(on ? (this._kit || BUS_SOUND.ev).horn.vol : 0, t, on ? 0.01 : 0.03);
   }
   /** AI 车辆鸣笛（距离衰减 + 粗略左右声像） */
-  hornAt(x, z, listenerPos, sound = null) {
+  hornAt(x, z, listenerPos, sound = null, typeKey = null) {
     if (!this._ok()) return;
     const lp = listenerPos || { x: 0, z: 0 }, dx = x - lp.x, dz = z - (lp.z != null ? lp.z : 0), d = Math.hypot(dx, dz);
     const att = 1 / (1 + (d / 15) ** 2); if (att < 0.01) return;
@@ -666,10 +736,11 @@ export class BusAudio {
     const pitch = sound?.pitch ?? (0.85 + Math.random() * 0.4);
     const pulse = sound?.double ? dur / 2 : dur;
     const end = t + dur + (sound?.double ? .105 : 0);
-    [440 * pitch, 554 * pitch].forEach((f) => { const o = c.createOscillator(); o.type = 'square'; o.frequency.value = f; o.connect(g); o.start(t); o.stop(end + 0.06); });
+    const H=typeKey==='city_electric_6m'?COMPACT_SOUND_KIT.horn:null;
+    (H?H.f:[440,554]).forEach((f) => { const o = c.createOscillator(); o.type = H?H.type:'square'; o.frequency.value = f*pitch; o.connect(g); o.start(t); o.stop(end + 0.06); });
     for (let i = 0; i < (sound?.double ? 2 : 1); i++) {
       const on = t + i * (pulse + .105);
-      g.gain.setValueAtTime(0, on); g.gain.linearRampToValueAtTime(0.12 * att, on + 0.02);
+      g.gain.setValueAtTime(0, on); g.gain.linearRampToValueAtTime((H?.vol ? .095 : .12) * att, on + 0.02);
       g.gain.setTargetAtTime(0, on + pulse, 0.016);
     }
   }

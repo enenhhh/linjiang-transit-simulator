@@ -3577,7 +3577,7 @@ export class Traffic {
     this.stats.honks++;
     const pl = ctx && ctx.player;
     if (reason === 'crosswalk') this._alertCrossingOnHorn(a);
-    try { ctx && ctx.audio && ctx.audio.hornAt && ctx.audio.hornAt(a.x, a.z, pl ? { x: pl.x, z: pl.z } : null, D?.hornSound); } catch (e) { /* ignore */ }
+    try { ctx && ctx.audio && ctx.audio.hornAt && ctx.audio.hornAt(a.x, a.z, pl ? { x: pl.x, z: pl.z } : null, D?.hornSound,a.typeKey); } catch (e) { /* ignore */ }
     ctx && ctx.onEvent && ctx.onEvent({ type: 'honk', reason, x: a.x, z: a.z, id: a.id, personality: a.pers, driverStyle:a.driverStyle, atPlayer });
   }
 

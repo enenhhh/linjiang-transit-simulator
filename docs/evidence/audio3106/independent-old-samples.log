@@ -1,0 +1,198 @@
+▲ [WARNING] Duplicate key "公" in object literal [duplicate-object-key]
+
+    src/metro/render_util.js:369:62:
+      369 │ ...iao', 金: 'jin', 悦: 'yue', 公: 'gong', 馆: 'guan', 李: '...
+          ╵                              ~
+
+  The original key "公" is here:
+
+    src/metro/render_util.js:364:857:
+      364 │ ...', 象: 'xiang', 央: 'yang', 公: 'gong', 园: 'yuan', 奥: '...
+          ╵                              ~
+
+▲ [WARNING] Duplicate key "公" in object literal [duplicate-object-key]
+
+    src/metro/render_util.js:369:62:
+      369 │ ...iao', 金: 'jin', 悦: 'yue', 公: 'gong', 馆: 'guan', 李: '...
+          ╵                              ~
+
+  The original key "公" is here:
+
+    src/metro/render_util.js:364:857:
+      364 │ ...', 象: 'xiang', 央: 'yang', 公: 'gong', 园: 'yuan', 奥: '...
+          ╵                              ~
+
+{
+  "b8_drive": [
+    {
+      "drive": "evS",
+      "hash": "2aafd8cd",
+      "rms": 0.030723040424632884,
+      "peak": 0.10418980568647385
+    },
+    {
+      "drive": "evS",
+      "hash": "c7c656ca",
+      "rms": 0.030723040442232036,
+      "peak": 0.10418980568647385
+    },
+    {
+      "n": 110250,
+      "maxDelta": 3.725290298461914e-8,
+      "rmsDelta": 4.089395431749864e-9
+    }
+  ],
+  "b8_close": [
+    {
+      "drive": "evS",
+      "hash": "76d93aa8",
+      "rms": 0.011835611363184376,
+      "peak": 0.0825611799955368
+    },
+    {
+      "drive": "evS",
+      "hash": "afd22cca",
+      "rms": 0.011835611363468505,
+      "peak": 0.0825611799955368
+    },
+    {
+      "n": 110250,
+      "maxDelta": 7.450580596923828e-9,
+      "rmsDelta": 2.4172689705266055e-10
+    }
+  ],
+  "b8_horn": [
+    {
+      "drive": "evS",
+      "hash": "4ef5eeb6",
+      "rms": 0.0937236050274624,
+      "peak": 0.2998119592666626
+    },
+    {
+      "drive": "evS",
+      "hash": "4ef5eeb6",
+      "rms": 0.0937236050274624,
+      "peak": 0.2998119592666626
+    },
+    {
+      "n": 110250,
+      "maxDelta": 0,
+      "rmsDelta": 0
+    }
+  ],
+  "e10_drive": [
+    {
+      "drive": "evM",
+      "hash": "ec37f03d",
+      "rms": 0.02638469774758723,
+      "peak": 0.08988939970731735
+    },
+    {
+      "drive": "evM",
+      "hash": "6f51457f",
+      "rms": 0.026384697701245286,
+      "peak": 0.08988939970731735
+    },
+    {
+      "n": 110250,
+      "maxDelta": 3.725290298461914e-8,
+      "rmsDelta": 3.6254312330571523e-9
+    }
+  ],
+  "e10_close": [
+    {
+      "drive": "evM",
+      "hash": "2fb56446",
+      "rms": 0.014351178248299915,
+      "peak": 0.1124681755900383
+    },
+    {
+      "drive": "evM",
+      "hash": "11f87382",
+      "rms": 0.014351178246339698,
+      "peak": 0.1124681755900383
+    },
+    {
+      "n": 110250,
+      "maxDelta": 7.450580596923828e-9,
+      "rmsDelta": 3.240166194956491e-10
+    }
+  ],
+  "e10_horn": [
+    {
+      "drive": "evM",
+      "hash": "6c9294d9",
+      "rms": 0.11578912165652155,
+      "peak": 0.3416365385055542
+    },
+    {
+      "drive": "evM",
+      "hash": "6c9294d9",
+      "rms": 0.11578912165652155,
+      "peak": 0.3416365385055542
+    },
+    {
+      "n": 110250,
+      "maxDelta": 0,
+      "rmsDelta": 0
+    }
+  ],
+  "city_electric_6m_drive": [
+    {
+      "drive": "evM",
+      "hash": "3da4d3e8",
+      "rms": 0.026384697739644195,
+      "peak": 0.08988939970731735
+    },
+    {
+      "drive": "evM",
+      "hash": "8a8c6d0",
+      "rms": 0.020899693551048273,
+      "peak": 0.07416876405477524
+    },
+    {
+      "n": 110250,
+      "maxDelta": 0.08853051625192165,
+      "rmsDelta": 0.026656675312189234
+    }
+  ],
+  "city_electric_6m_close": [
+    {
+      "drive": "evM",
+      "hash": "f12bd34f",
+      "rms": 0.014351178247927148,
+      "peak": 0.1124681755900383
+    },
+    {
+      "drive": "evM",
+      "hash": "9df00a18",
+      "rms": 0.012054560142295816,
+      "peak": 0.044973425567150116
+    },
+    {
+      "n": 110250,
+      "maxDelta": 0.14963432028889656,
+      "rmsDelta": 0.01518029626786344
+    }
+  ],
+  "city_electric_6m_horn": [
+    {
+      "drive": "evM",
+      "hash": "6c9294d9",
+      "rms": 0.11578912165652155,
+      "peak": 0.3416365385055542
+    },
+    {
+      "drive": "evM",
+      "hash": "f966a489",
+      "rms": 0.12264030199823764,
+      "peak": 0.25687387585639954
+    },
+    {
+      "n": 110250,
+      "maxDelta": 0.5482192635536194,
+      "rmsDelta": 0.16821883482533864
+    }
+  ]
+}
+PASS: two old vehicles seeded live Web Audio drive / close / horn samples unchanged within 1e-6 pointwise; compact samples differ.

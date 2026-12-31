@@ -1,0 +1,46 @@
+{
+  "oldDriveProfiles": 11,
+  "oldDeviceProfiles": 11,
+  "unchangedVehicleTypes": 11,
+  "newType": "city_electric_6m",
+  "prev": "evM",
+  "now": "compact_ev_6m",
+  "drive": "evM",
+  "devices": {
+    "horn": {
+      "f": [
+        395,
+        495
+      ],
+      "type": "triangle",
+      "bp": 820,
+      "vol": 0.26
+    },
+    "beep": {
+      "f": [
+        1050,
+        1050
+      ],
+      "type": "sine",
+      "dur": 0.1,
+      "gap": 0.3,
+      "vol": 0.07
+    },
+    "door": {
+      "air": 0,
+      "dur": 0
+    },
+    "hiss": {
+      "f": 0,
+      "dur": 0,
+      "vol": 0,
+      "n": 0
+    },
+    "cmp": {
+      "f": 40,
+      "vol": 0
+    },
+    "hvac": 106
+  }
+}
+PASS: all old drive/device profiles and all other vehicle specifications preserved; new 6m drive and equipment profile independent.

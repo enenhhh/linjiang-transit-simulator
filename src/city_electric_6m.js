@@ -10,7 +10,7 @@ export const CITY_ELECTRIC_6M = {
   length: 5.98, width: 2.08, height: 2.89, wheelbase, frontOverhang: .85, rearOverhang: .77,
   mass: 4150, ratedOccupants:19, exactEnvelope:true, speedGovernor:true, maxPassengers: 18, seats: 12, doors: 1, doorAt: [.68], doorW: 1.40,
   doorModes: ['swing-in'], platformZ: -1.91, frontTrack: 1.735, rearTrack: 1.71,
-  maxPower: 100, maxPowerKW: 100, maxDriveForce: 13900, battery: 86, drive: 'evM',
+  maxPower: 100, maxPowerKW: 100, maxDriveForce: 13900, battery: 86, drive: 'evM', soundProfile: 'compact_ev_6m',
   turnRadius: Math.hypot(rearRadius, wheelbase), maxSteer: Math.atan(wheelbase / rearRadius),
   steerRate: .78, steeringSpeedScale: 106, maxBrakeDecel: 6.1, reverseMaxSpeed: 3.5,
   wheelRadius: .3835, wheelWidth: .215, maxSpeed: 69 / 3.6,
