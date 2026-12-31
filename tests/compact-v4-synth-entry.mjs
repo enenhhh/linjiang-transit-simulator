@@ -1,3 +1,4 @@
+// Historical actual default-V4 fallback entry from 3108–3110: run against those versioned builds only. Current 3111 default V5 real entry is tested by compact-v5-entry.mjs.
 import {chromium} from 'playwright';
 import {mkdirSync} from 'node:fs';
 import assert from 'node:assert/strict';

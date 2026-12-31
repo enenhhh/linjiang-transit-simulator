@@ -1,0 +1,6 @@
+raw reference 0.7599606871604919 0
+reference {"peak":0.7599606871604919,"rms":0.12647590895779992,"clip":0,"worklet":true,"bank":27,"bankMs":709.2000000029802,"decoded":0,"events":[],"maxSources":0}
+raw game 0.48033401370048523 0
+game {"peak":0.48033401370048523,"rms":0.046574997530735296,"clip":0,"worklet":true,"bank":27,"bankMs":586.5999999940395,"decoded":0,"events":[{"name":"latch","t":5.82,"progress":0,"tail":true},{"name":"air","t":23.06},{"name":"horn","t":32}],"maxSources":12}
+raw door 0.46912169456481934 0
+door {"peak":0.46912169456481934,"rms":0.04049362891656925,"clip":0,"worklet":true,"bank":27,"bankMs":943.7000000029802,"decoded":0,"events":[{"name":"latch","t":5.2,"progress":0,"tail":true},{"name":"latch","t":10.68,"progress":0,"tail":true}],"maxSources":5}

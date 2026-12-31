@@ -42,7 +42,7 @@ try{
     const g=v.output.gain;g.setValueAtTime(0,0);g.linearRampToValueAtTime(1,.15);g.setValueAtTime(1,47.5);g.linearRampToValueAtTime(0,48);
    }else{
     Object.defineProperty(c,'currentTime',{get:()=>now,configurable:true});Object.defineProperty(c,'state',{value:'running',configurable:true});
-    const a=new Sound.BusAudio();a.ctx=c;a._build();a._v4Bank=bank;a._v4PackedReady=true;a.setMaster(.8);a.setVolume('engine',.8);a.setVolume('ambient',.6);
+    const a=new Sound.BusAudio();a.ctx=c;a._build();a._v4Bank=bank;a._v4Imported=true;a.setMaster(.8);a.setVolume('engine',.8);a.setVolume('ambient',.6);
     const T=Sound.CITY_ELECTRIC_6M,P=new Sound.BusPhysics(T),dt=.02;
     a.selectVehicleSound(T,0);const voice=a._activateV4(0);worklet=!!voice.noise;
     const play=a._v4Door.part.bind(a._v4Door);a._v4Door.part=(...x)=>{events.push({name:x[0],t:x[1],progress:a._v4Door.progress,tail:!!x[4]});return play(...x)};

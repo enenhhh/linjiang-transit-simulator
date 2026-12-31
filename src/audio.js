@@ -1,4 +1,4 @@
-import {PACKED_V4_BANK} from './compact_v4_bank.js';
+import {loadCompactV5Bank,isCompactV5Bank} from './compact_v5_bank.js';
 import { TramWayside } from './tram/audio.js';
 import { StreetSound } from './street_sound.js';
 import {loadCompactV4Bank,CompactV4Voice,V4DoorProgress,V4_SYNTH_PROFILE,prepareV4} from './compact_v4_engine.js';
@@ -74,7 +74,7 @@ export class BusAudio {
       if (!this.ctx || this.ctx.state==='closed') {
         if(this.ctx){
           this._compactDoor=null;this._compactWarning=null;this._v4Door=null;this._v4Voice=null;
-          this._v4MixState=null;this._v4Progress=null;this._v4BankPromise=null;this._v4PackedReady=false;this._v4PackedFailed=false;
+          this._v4MixState=null;this._v4Progress=null;this._v4BankPromise=null;this._v5Ready=false;this._v5Failed=false;
           this._v4Bank=null;this._v4Imported=false;this.street=null;this.tramWayside=null;
           this._v4Epoch=(this._v4Epoch||0)+1;
         }
@@ -91,9 +91,9 @@ export class BusAudio {
       }
       this._paused = false;
       this.resumeIfNeeded(true);
-      // Owner's embedded isolated sounds decode during normal loading,
-      // not after the first movement or door input. The public build has no bank.
-      if(PACKED_V4_BANK)this.ensureCompactV4Bank();
+      // Formula-only V5 builds once per context during loading in small slices.
+      // Never block the gesture, optional Worklet, or first game entry.
+      this.ensureCompactV4Bank();
     } catch (e) { this.ctx = null; return false; }
     try {
       const ss = window.speechSynthesis;
@@ -286,29 +286,27 @@ export class BusAudio {
     }
   }
   compactV4Status(){
-    if(this._v4Imported)return '本地V4音色 · 已导入';
-    if(PACKED_V4_BANK){
-      if(this._v4PackedReady)return 'V4音色 · 已内置';
-      return this._v4PackedFailed?'V4音色读取失败 · 原创实时合成':'V4内置音色 · 正在准备';
-    }
-    return 'V4原创实时合成';
+    if(this._v4Imported)return '本地自备音色 · 已导入';
+    if(this._v5Ready)return 'V5程序合成 · 已准备';
+    if(this._v5Failed)return 'V5初始化失败 · 即时合成备用';
+    return 'V5程序合成';
   }
   ensureCompactV4Bank(){
     const ctx=this.ctx;
     if(!ctx)return Promise.resolve(null);
-    // No dependency upon async Worklet initialization for immediate playback.
+    // Immediate safe synthesis while the complete V5 bank is asynchronously generated.
     if(!this._v4Bank){this._v4Bank=V4_SYNTH_PROFILE;prepareV4(ctx).catch(()=>false);}
-    if(this._v4Imported||!PACKED_V4_BANK||this._v4PackedReady||this._v4PackedFailed)return Promise.resolve(this._v4Bank);
+    if(this._v4Imported||isCompactV5Bank(this._v4Bank)||this._v5Ready||this._v5Failed)return Promise.resolve(this._v4Bank);
     if(!this._v4BankPromise){
       const epoch=this._v4Epoch||0;
-      this._v4BankPromise=loadCompactV4Bank(ctx,PACKED_V4_BANK).then(bank=>{
+      this._v4BankPromise=loadCompactV5Bank(ctx).then(bank=>{
         if(this.ctx===ctx&&(this._v4Epoch||0)===epoch){
-          this._replaceCompactBank(bank);this._v4PackedReady=true;
+          this._replaceCompactBank(bank);this._v5Ready=true;
         }
         return bank;
       }).catch(error=>{
-        if(this.ctx===ctx&&(this._v4Epoch||0)===epoch)this._v4PackedFailed=true;
-        console.warn('内置V4音色未能解码，继续使用原创实时音色',error);
+        if(this.ctx===ctx&&(this._v4Epoch||0)===epoch)this._v5Failed=true;
+        console.warn('V5合成音色暂不可用，继续使用即时合成',error);
         return this._v4Bank;
       });
     }

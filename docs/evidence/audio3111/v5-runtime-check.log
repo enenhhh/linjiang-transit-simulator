@@ -1,0 +1,44 @@
+{
+  "defaultInfo": {
+    "generated": true,
+    "samePromise": true,
+    "sameBank": true,
+    "bankSize": 27,
+    "samples": 987270,
+    "finite": true,
+    "nonzero": true,
+    "v5": true,
+    "loops": [
+      "idle",
+      "road",
+      "roll",
+      "trim",
+      "wind",
+      "gear",
+      "drive",
+      "sweep",
+      "fast",
+      "overtone"
+    ],
+    "sources": 15,
+    "status": "V5程序合成 · 已准备",
+    "hasDoor": true
+  },
+  "nearInfo": {
+    "max": 3,
+    "graphs": 3,
+    "allV5": true
+  },
+  "reset": true,
+  "imported": {
+    "active": true,
+    "bank": 27,
+    "oldVoiceReleased": true,
+    "status": "本地自备音色 · 已导入"
+  },
+  "preserved": true,
+  "switched": true,
+  "released": true,
+  "racePreserved": true
+}
+PASS default V5 27-buffer bank, per-context one promise, nearest 3-voice pool, user-provided generated WAV override, corrupt-bank preservation, concurrent import wins, and release.

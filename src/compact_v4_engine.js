@@ -1,3 +1,4 @@
+import {isCompactV5Bank} from "./compact_v5_bank.js";
 // Web Audio API • mono cabin perspective. All gains below operate on RMS-normalized samples.
 // Each context loads the noise processor once. For strict CSP supply a hosted module URL.
 const ready=new WeakMap(),active=new WeakSet()
@@ -130,7 +131,7 @@ export async function loadCompactV4Bank(ctx,packed,files=null){
 const sat=x=>Math.max(0,Math.min(1,x))
 export class CompactV4Voice{
  constructor(ctx,bank,destination=ctx.destination,seed=Math.floor(Math.random()*4294967295)||1,routing=null){
-  this.c=ctx;this.bank=bank;this.output=ctx.createGain();if(destination)this.output.connect(destination);this.routing=routing;this.category=null
+  this.c=ctx;this.bank=bank;this.v5=isCompactV5Bank(bank);this.output=ctx.createGain();if(destination)this.output.connect(destination);this.routing=routing;this.category=null
   this.env={surface:.5,wind:.5,fan:.5}
   this.prev=null;this.pull=0;this.regen=0;this.lastAir=-Infinity;this.armed=true
   this.doors=new Map();this.channels={};this.loops={};this.sources=new Set();this.next=0;this.seq=0;this.turn=false
@@ -227,12 +228,12 @@ export class CompactV4Voice{
   layer('idle',1,.125-.044*sat(r))
   layer('road',.78+.36*r,.18*sat(v/20)*(1-.55*fast))
   layer('roll',.73+.36*r,.32*sat(r)**.81)
-  layer('wind',.84+.21*r,.074*r**1.35)
-  layer('trim',.91+.13*r,.057*sat(v/18)*(.85+.25*r))
+  layer('wind',.84+.21*r,(this.v5?.060:.074)*r**1.35)
+  layer('trim',.91+.13*r,(this.v5?.049:.057)*sat(v/18)*(.85+.25*r))
   layer('gear',h/1504,.074*load*sat(v/15))
-  layer('drive',h/1504,.057*load*(1-.88*fast))
+  layer('drive',h/1504,(this.v5?.067:.057)*load*(1-.88*fast))
   layer('sweep',h/1750,.044*load*(1-.74*fast))
-  layer('fast',h/2295,.066*fast*load)
+  layer('fast',h/2295,(this.v5?.076:.066)*fast*load)
   layer('overtone',2*h/4290,.012*sat(r)*load)
   if(this.synthetic)return;
   if(indicator&&!this.turn){this.next=t;this.seq=0}
@@ -273,7 +274,7 @@ export class CompactV4Voice{
    add('release',0,.156)
    add('release-low',0,.104)
    add('knock',d*.27,.126)
-   add('hinge',d*.34,.107,rate)
+   add('hinge',d*.34,this.v5?.089:.107,rate)
    add('knock',d-.085,.057,.89)
   }else{
    add('return',0,.14)
@@ -306,7 +307,7 @@ export class CompactV4Voice{
 // Never schedule a later latch that could survive a blocked/reopened door.
 const param=(p,v,t,tau=.045)=>p.setTargetAtTime(v,t,tau);
 export class V4DoorProgress {
- constructor(ctx,bank,dest){this.c=ctx;this.bank=bank;this.dest=dest;this.action=null;this.tail=new Set();this.progress=null;this.dir=0;}
+ constructor(ctx,bank,dest){this.c=ctx;this.bank=bank;this.v5=isCompactV5Bank(bank);this.dest=dest;this.action=null;this.tail=new Set();this.progress=null;this.dir=0;}
  reset(p=null,t=this.c.currentTime){
   this.cancel(t);for(const s of this.tail){try{s.stop(t+.025)}catch{}}this.tail.clear();
   this.progress=Number.isFinite(p)?sat(p):null;this.dir=0;this.lastMotion=t;this.suspended=0;
@@ -354,7 +355,7 @@ export class V4DoorProgress {
   const a=this.action;this.lastMotion=t;
   if(dir>0){
    if(!a.knock&&prev<.27&&p>=.27){a.knock=true;this.part('knock',t,.126)}
-   if(!a.hinge&&prev<.34&&p>=.34){a.hinge=true;this.part('hinge',t,.107,rate)}
+   if(!a.hinge&&prev<.34&&p>=.34){a.hinge=true;this.part('hinge',t,this.v5?.089:.107,rate)}
   }else if(!a.seal&&p<=progressRate*.34&&p>0){
    a.seal=true;this.part('seal',t,.079,rate);
   }
@@ -371,7 +372,7 @@ export class V4DoorProgress {
 // door parts, not five additional cabin convolution engines per traffic car.
 export class CompactV4NearVoice{
  constructor(ctx,bank,dest){
-  this.c=ctx;this.bank=bank;this.dest=dest;this.out=ctx.createGain();this.out.gain.value=0;this.out.connect(dest);
+  this.c=ctx;this.bank=bank;this.v5=isCompactV5Bank(bank);this.dest=dest;this.out=ctx.createGain();this.out.gain.value=0;this.out.connect(dest);
   this.loops={};this.synthetic=bank===V4_SYNTH_PROFILE;
   for(const key of motorKeys){
    if(this.synthetic){this.loops[key]=synthMotor(ctx,key,this.out);continue}
@@ -388,9 +389,9 @@ export class CompactV4NearVoice{
   param(this.out.gain,1.65,t,.05);
   const layer=(k,rate,gain)=>{const l=this.loops[k];param(l.p,Math.max(.12,rate*doppler),t,.075);param(l.g.gain,gain,t,.06)};
   layer('gear',h/1504,.074*load*sat(v/15)*(1+.27*P+.09*B));
-  layer('drive',h/1504,.057*load*(1-.88*fast)*(1+.17*P+.28*B));
+  layer('drive',h/1504,(this.v5?.067:.057)*load*(1-.88*fast)*(1+.17*P+.28*B));
   layer('sweep',h/1750,.044*load*(1-.74*fast)*(1+.24*P+.14*B));
-  layer('fast',h/2295,.066*fast*load*(1+.17*P+.28*B));
+  layer('fast',h/2295,(this.v5?.076:.066)*fast*load*(1+.17*P+.28*B));
   layer('overtone',2*h/4290,.012*sat(r)*load*(1+.38*P+.55*B));
   if(!tracked)this.door?.reset(door,t);else this.door?.update(door,t,dt,.72);
  }

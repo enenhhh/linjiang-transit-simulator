@@ -1,0 +1,42 @@
+[
+  {
+    "rate": 44100,
+    "bank": 27,
+    "bankMs": 861.7000000029802,
+    "shared": true,
+    "generated": true,
+    "decoded": 0,
+    "samples": 987270,
+    "bytes": 3949080,
+    "finite": true,
+    "peak": 0.9100000262260437,
+    "original": true,
+    "unequal": 0,
+    "peakDiff": 0,
+    "prepared": true,
+    "nativeCount": 5,
+    "fallbackCount": 15,
+    "workletFailed": true,
+    "rms": 0.030414063430856293
+  },
+  {
+    "rate": 48000,
+    "bank": 27,
+    "bankMs": 980,
+    "shared": true,
+    "generated": true,
+    "decoded": 0,
+    "samples": 1074576,
+    "bytes": 4298304,
+    "finite": true,
+    "peak": 0.9100000262260437,
+    "original": true,
+    "unequal": 0,
+    "peakDiff": 0,
+    "prepared": true,
+    "nativeCount": 5,
+    "fallbackCount": 15,
+    "workletFailed": true,
+    "rms": 0.030653554360277287
+  }
+]

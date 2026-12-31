@@ -1,0 +1,386 @@
+{
+  "rate": 48000,
+  "n": 528000,
+  "channels": 1,
+  "peak": 0.46912169456481934,
+  "clip": 0,
+  "rms": 0.04049362891656925,
+  "worklet": true,
+  "events": [
+    {
+      "name": "release",
+      "t": 0.52,
+      "progress": 0.01111111111111112,
+      "tail": false
+    },
+    {
+      "name": "release-low",
+      "t": 0.52,
+      "progress": 0.01111111111111112,
+      "tail": false
+    },
+    {
+      "name": "knock",
+      "t": 1,
+      "progress": 0.2777777777777778,
+      "tail": false
+    },
+    {
+      "name": "hinge",
+      "t": 1.12,
+      "progress": 0.3444444444444445,
+      "tail": false
+    },
+    {
+      "name": "knock",
+      "t": 2.3000000000000003,
+      "progress": 1,
+      "tail": true
+    },
+    {
+      "name": "return",
+      "t": 3.42,
+      "progress": 0.9888888888888889,
+      "tail": false
+    },
+    {
+      "name": "release",
+      "t": 3.455,
+      "progress": 0.9888888888888889,
+      "tail": false
+    },
+    {
+      "name": "seal",
+      "t": 4.86,
+      "progress": 0.18888888888888866,
+      "tail": false
+    },
+    {
+      "name": "latch",
+      "t": 5.2,
+      "progress": 0,
+      "tail": true
+    },
+    {
+      "name": "knock",
+      "t": 5.211,
+      "progress": 0,
+      "tail": true
+    },
+    {
+      "name": "release",
+      "t": 6.0200000000000005,
+      "progress": 0.01111111111111137,
+      "tail": false
+    },
+    {
+      "name": "release-low",
+      "t": 6.0200000000000005,
+      "progress": 0.01111111111111137,
+      "tail": false
+    },
+    {
+      "name": "knock",
+      "t": 6.5,
+      "progress": 0.2777777777777778,
+      "tail": false
+    },
+    {
+      "name": "hinge",
+      "t": 6.62,
+      "progress": 0.34444444444444455,
+      "tail": false
+    },
+    {
+      "name": "return",
+      "t": 7.5200000000000005,
+      "progress": 0.6388888888888886,
+      "tail": false
+    },
+    {
+      "name": "release",
+      "t": 7.555000000000001,
+      "progress": 0.6388888888888886,
+      "tail": false
+    },
+    {
+      "name": "release",
+      "t": 8.26,
+      "progress": 0.30555555555555547,
+      "tail": false
+    },
+    {
+      "name": "release-low",
+      "t": 8.26,
+      "progress": 0.30555555555555547,
+      "tail": false
+    },
+    {
+      "name": "hinge",
+      "t": 8.34,
+      "progress": 0.35,
+      "tail": false
+    },
+    {
+      "name": "return",
+      "t": 9.52,
+      "progress": 0.6388888888888892,
+      "tail": false
+    },
+    {
+      "name": "release",
+      "t": 9.555,
+      "progress": 0.6388888888888892,
+      "tail": false
+    },
+    {
+      "name": "seal",
+      "t": 10.34,
+      "progress": 0.1833333333333334,
+      "tail": false
+    },
+    {
+      "name": "latch",
+      "t": 10.68,
+      "progress": 0,
+      "tail": true
+    },
+    {
+      "name": "knock",
+      "t": 10.690999999999999,
+      "progress": 0,
+      "tail": true
+    }
+  ],
+  "trace": [
+    {
+      "t": 0,
+      "kmh": 0,
+      "effort": 0,
+      "p": 0,
+      "active": true,
+      "rpm": 0,
+      "source": 5
+    },
+    {
+      "t": 0.5,
+      "kmh": 0,
+      "effort": 0,
+      "p": 0,
+      "active": true,
+      "rpm": 0,
+      "source": 5
+    },
+    {
+      "t": 1,
+      "kmh": 0,
+      "effort": 0,
+      "p": 0.2777777777777778,
+      "active": true,
+      "rpm": 0,
+      "source": 5
+    },
+    {
+      "t": 1.5,
+      "kmh": 0,
+      "effort": 0,
+      "p": 0.5555555555555556,
+      "active": true,
+      "rpm": 0,
+      "source": 5
+    },
+    {
+      "t": 2,
+      "kmh": 0,
+      "effort": 0,
+      "p": 0.8333333333333333,
+      "active": true,
+      "rpm": 0,
+      "source": 5
+    },
+    {
+      "t": 2.5,
+      "kmh": 0,
+      "effort": 0,
+      "p": 1,
+      "active": true,
+      "rpm": 0,
+      "source": 5
+    },
+    {
+      "t": 3,
+      "kmh": 0,
+      "effort": 0,
+      "p": 1,
+      "active": true,
+      "rpm": 0,
+      "source": 5
+    },
+    {
+      "t": 3.5,
+      "kmh": 0,
+      "effort": 0,
+      "p": 0.9444444444444444,
+      "active": true,
+      "rpm": 0,
+      "source": 5
+    },
+    {
+      "t": 4,
+      "kmh": 0,
+      "effort": 0,
+      "p": 0.6666666666666666,
+      "active": true,
+      "rpm": 0,
+      "source": 5
+    },
+    {
+      "t": 4.5,
+      "kmh": 0,
+      "effort": 0,
+      "p": 0.38888888888888884,
+      "active": true,
+      "rpm": 0,
+      "source": 5
+    },
+    {
+      "t": 5,
+      "kmh": 0,
+      "effort": 0,
+      "p": 0.11111111111111105,
+      "active": true,
+      "rpm": 0,
+      "source": 5
+    },
+    {
+      "t": 5.5,
+      "kmh": 0,
+      "effort": 0,
+      "p": 0,
+      "active": true,
+      "rpm": 0,
+      "source": 5
+    },
+    {
+      "t": 6,
+      "kmh": 0,
+      "effort": 0,
+      "p": 0,
+      "active": true,
+      "rpm": 0,
+      "source": 5
+    },
+    {
+      "t": 6.5,
+      "kmh": 0,
+      "effort": 0,
+      "p": 0.2777777777777778,
+      "active": true,
+      "rpm": 0,
+      "source": 5
+    },
+    {
+      "t": 7,
+      "kmh": 0,
+      "effort": 0,
+      "p": 0.5555555555555556,
+      "active": true,
+      "rpm": 0,
+      "source": 5
+    },
+    {
+      "t": 7.5,
+      "kmh": 0,
+      "effort": 0,
+      "p": 0.65,
+      "active": true,
+      "rpm": 0,
+      "source": 5
+    },
+    {
+      "t": 8,
+      "kmh": 0,
+      "effort": 0,
+      "p": 0.3722222222222223,
+      "active": true,
+      "rpm": 0,
+      "source": 5
+    },
+    {
+      "t": 8.5,
+      "kmh": 0,
+      "effort": 0,
+      "p": 0.4388888888888889,
+      "active": true,
+      "rpm": 0,
+      "source": 5
+    },
+    {
+      "t": 9,
+      "kmh": 0,
+      "effort": 0,
+      "p": 0.65,
+      "active": true,
+      "rpm": 0,
+      "source": 5
+    },
+    {
+      "t": 9.5,
+      "kmh": 0,
+      "effort": 0,
+      "p": 0.65,
+      "active": true,
+      "rpm": 0,
+      "source": 5
+    },
+    {
+      "t": 10,
+      "kmh": 0,
+      "effort": 0,
+      "p": 0.37222222222222223,
+      "active": true,
+      "rpm": 0,
+      "source": 5
+    },
+    {
+      "t": 10.5,
+      "kmh": 0,
+      "effort": 0,
+      "p": 0.09444444444444444,
+      "active": true,
+      "rpm": 0,
+      "source": 5
+    }
+  ],
+  "bank": [
+    "ir-idle",
+    "ir-road",
+    "ir-roll",
+    "ir-wind",
+    "ir-trim",
+    "drive",
+    "gear",
+    "sweep",
+    "fast",
+    "overtone",
+    "tick0",
+    "tick1",
+    "tick2",
+    "tick3",
+    "tick4",
+    "tick5",
+    "air",
+    "door-release",
+    "door-return",
+    "door-release-low",
+    "door-knock",
+    "door-latch",
+    "clack",
+    "door-hinge",
+    "door-seal",
+    "squeak",
+    "horn"
+  ],
+  "bankMs": 943.7000000029802,
+  "decoded": 0
+}

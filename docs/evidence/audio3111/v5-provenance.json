@@ -1,0 +1,55 @@
+{
+  "archiveSha256": "db3ed83f80b55417fdc130ae97252599e22b0f6ef3d1363b5fc97778406d8b4d",
+  "files": [
+    {
+      "filename": "README.md",
+      "bytes": 3515,
+      "sha256": "4542bdcd1da8c36d04af5216ba470c6f4403b2951cb29072688ac6da8f728d54",
+      "plainText": true
+    },
+    {
+      "filename": "engine.js",
+      "bytes": 13546,
+      "sha256": "f6ae91d066ce6399032e57c2babd818ee46d9e51aaa85ae713c13dda4d3be43b",
+      "plainText": true
+    },
+    {
+      "filename": "demo.js",
+      "bytes": 2470,
+      "sha256": "4c4b2164fa8847bce4053ab527010f5dff0443c8e27379ae5364be0baa84c7de",
+      "plainText": true
+    },
+    {
+      "filename": "index.html",
+      "bytes": 5364,
+      "sha256": "1486758dcf70a4d4972025ea67d39bad7b794bd35b184ca2d8219008409144fb",
+      "plainText": true
+    },
+    {
+      "filename": "EV6-V5.html",
+      "bytes": 21354,
+      "sha256": "d0a305b3dd721e1e54e301a065fa9ec25dd91b91942d32d50e6bb4a5f9c86151",
+      "plainText": true
+    },
+    {
+      "filename": "build.py",
+      "bytes": 1088,
+      "sha256": "df476b93588f3e6a2215819cc8e8dbb42292d822417fd2cb3ee624ef5311df4b",
+      "plainText": true
+    },
+    {
+      "filename": "local.py",
+      "bytes": 371,
+      "sha256": "72cbe6ff476cbedbc02de4c701a48dd60d349c573019ae681c83f60a693f3647",
+      "plainText": true
+    },
+    {
+      "filename": "test.py",
+      "bytes": 2911,
+      "sha256": "a646a862b5cf356f09fd8a4268527e2215ad640852e956deb1a40067693182f5",
+      "plainText": true
+    }
+  ],
+  "totalUnpackedBytes": 50619,
+  "sourceAnalysis": "Only source text. Engine builds 27 WebAudio buffers from analytic formulas and pseudorandom synthesis; five IRs from lists of frequency, bandwidth and weight tuples, not sampled waveforms. No embedded audio, base64, fetch/decode, extraction or external runtime dependency. RIFF in demo only exports generated waveforms. Build/test Python uses local HTTP, Playwright and generated WAV only; not runtime."
+}
