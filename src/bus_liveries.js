@@ -35,7 +35,9 @@ export const randomCoach = () => COACH_WRAPS[Math.random() < .5 ? 0 : 1].id;
 const coaches = new Map(COACH_WRAPS.map(w => [w.id, w]));
 const byId = new Map(BUS_WRAPS.map(w => [w.id, w]));
 export const busWrap = id => byId.get(id) || BUS_WRAPS[0];
-export const wrapForBus = (type,id) => type?.heritage ? (coaches.get(id) || COACH_WRAPS[0]) : busWrap(id);
+const communityFinish = {id:'plain',name:'米白色',color:'#f5e6cf'};
+export const wrapForBus = (type,id) => type?.key === 'city_electric_6m' && (!id || id==='plain')
+  ? communityFinish : type?.heritage ? (coaches.get(id) || COACH_WRAPS[0]) : busWrap(id);
 export const wrapKey = (line,type) => type?.heritage ? 'coach:'+line?.id : line?.id;
 export const wrapChoice = (settings, line, type) => {
   const key = settings?.wrapByLine?.[wrapKey(line,type)];
@@ -64,6 +66,7 @@ export function fleetServiceFamily(line) { return signature(line) || "general"; 
 export function playerBusWrap(settings, line, type, draw) {
   const id = wrapChoice(settings, line, type);
   if (id !== 'auto') return id;
+  if (type?.key === 'city_electric_6m') return 'plain';
   if (type?.heritage) return coaches.has(draw) ? draw : randomCoach();
   const special = signature(line);
   if (special) return special;

@@ -11,7 +11,7 @@ import { CityMapView } from './menu_map.js';
 import { setupHeadway, metroDriveCap } from './metro/headway.js';
 import { installMenu } from './menu.js';
 import { formatBusFrequency } from './bus_service.js';
-import { busFleetForLine, BUS_TYPES } from './vehicles.js';
+import { busRideTypesForLine as busFleetForLine, BUS_TYPES } from './vehicles.js';
 import { createRideLinePicker } from './ride_line_picker.js';
 import { metroRideSetup } from './ride_metro_ui.js';
 import { turnIcon, fmtNavDist } from './road_nav.js';

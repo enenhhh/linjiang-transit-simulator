@@ -1,0 +1,80 @@
+{
+  "city_electric_6m": {
+    "obb": [
+      5.98,
+      2.08,
+      2.89
+    ],
+    "steerDeg": 41.374,
+    "quarterArc": 8.313,
+    "lateral90": 7.503,
+    "span180": 14.58,
+    "centerShift180": 10.597,
+    "noseReach": 5.978,
+    "tailSwing": 0.045,
+    "dryStop40": 10.881,
+    "wetStop40": 15.436,
+    "emptyAt4s": 26.807,
+    "fullAt4s": 20.693,
+    "detail": {
+      "meshes": 112,
+      "tris": 15784
+    },
+    "far": {
+      "meshes": 2,
+      "tris": 734
+    }
+  },
+  "b8": {
+    "obb": [
+      8,
+      2.3,
+      2.95
+    ],
+    "steerDeg": 26.565,
+    "quarterArc": 12.664,
+    "lateral90": 9.801,
+    "span180": 20.332,
+    "centerShift180": 16.117,
+    "noseReach": 9.11,
+    "tailSwing": 0.267,
+    "dryStop40": 11.048,
+    "wetStop40": 15.479,
+    "emptyAt4s": 25.954,
+    "fullAt4s": 17.823,
+    "detail": {
+      "meshes": 108,
+      "tris": 9824
+    },
+    "far": {
+      "meshes": 2,
+      "tris": 2528
+    }
+  },
+  "e10": {
+    "obb": [
+      10.5,
+      2.5,
+      3.2
+    ],
+    "steerDeg": 27.031,
+    "quarterArc": 15.854,
+    "lateral90": 12.323,
+    "span180": 25.317,
+    "centerShift180": 20.174,
+    "noseReach": 11.357,
+    "tailSwing": 0.388,
+    "dryStop40": 11.134,
+    "wetStop40": 15.539,
+    "emptyAt4s": 23.457,
+    "fullAt4s": 15.296,
+    "detail": {
+      "meshes": 114,
+      "tris": 12236
+    },
+    "far": {
+      "meshes": 2,
+      "tris": 2804
+    }
+  }
+}

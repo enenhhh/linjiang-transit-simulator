@@ -1,3 +1,4 @@
+import { CITY_ELECTRIC_6M, compactBody, compactCabin, compactConsole, compactDoor, compactSeats, compactSeatGeo, compactFar } from './city_electric_6m.js';
 import { localDoors } from './door_geometry.js';
 import {personGeometry} from './indoor_people.js';
 import { cabinMotion } from './bus_cabin.js';
@@ -18,7 +19,7 @@ import { createBusLcd } from './bus_lcd.js';
 import { CabinCycle, ledSpeed, modernScreen } from './bus_pis.js';
 import { busInstruments, instrumentStyle } from './bus_instruments.js';
 import { busTripDisplay } from './transit_copy.js';
-import { clearanceNeed, tightTurns, maxBusLengthFor, BUS_CLASS } from './bus_fit.js';
+import { clearanceNeed, tightTurns, maxBusLengthFor, BUS_CLASS, compactRoadEligible } from './bus_fit.js';
 
 /** 车内后视镜所在的渲染层（1、2 已被地铁地下层等占用） */
 export const MIRROR_LAYER = 5;
@@ -99,6 +100,7 @@ export const BUS_TYPES = {
     style: { face: 'coach', band: 'black', roof: 'slim', scheme: 'coach' },
   },
   r10: HERITAGE_BUS,
+  [CITY_ELECTRIC_6M.key]: CITY_ELECTRIC_6M,
 };
 /** 架空线高度（接触线到路面，m）——无轨电车集电杆抬到这个高度 */
 export const TROLLEY_WIRE_H = 5.75;
@@ -154,6 +156,14 @@ function fleetBase(line) {
   if (tier === 'trunk') return h % 2 ? ['b12', 'e12'] : ['e12', 'b12'];
   return [['b12', 'h12'], ['e12', 'b12'], ['h12', 'e12'], ['b12', 'e12']][h % 4];
 }
+// Simulation menu options do not alter the ordinary salted fleet assignment.
+// The real dispatch chooses compact vehicles for complete low-demand duties.
+export function busRideTypesForLine(line){
+  const base=busFleetForLine(line),result=base.slice();
+  if(line?.type==='community'&&compactRoadEligible(line,CITY_ELECTRIC_6M))result.push(CITY_ELECTRIC_6M.key);
+  else if(compactRoadEligible(line,BUS_TYPES.b8)&&!result.includes('b8'))result.push('b8');
+  return result;
+}
 /** 线路默认车型。salt = 0 时是推荐车型；AI 公交传入自己的序号，按 2:1 在车队里轮换 */
 export function busTypeForLine(line, salt = 0) {
   const f = busFleetForLine(line);
@@ -180,6 +190,7 @@ export function busCompatibilityForLine(line, typeKey) {
     }
     const base = BUS_CLASS[Math.min(maxLen, 12)] || BUS_CLASS[12];
     const extra = tightTurns(T, rs) - tightTurns(base, rs);
+    if (T.exactEnvelope && tightTurns(T,rs)>0) warnings.push(`该线路有 ${tightTurns(T,rs)} 处右转需要额外转向空间，注意车身扫掠。`);
     if (cls > Math.min(maxLen, 12) && extra > 0) warnings.push(`该线路有 ${extra} 处右转，${T.length} 米车需要借用对向车道才能转过去。`);
     if (T.artic && line.type !== 'brt' && line.type !== 'bridge' && !warnings.length && cls > maxLen) warnings.push('18 米铰接车只配给 BRT 走廊，本线站台长度按 12 米车设计。');
     if (rs.minHeightLimit != null && clearanceNeed(T) > rs.minHeightLimit + 1e-6) warnings.push(`该线路有限高 ${rs.minHeightLimit} m 的桥下路段，这款车高 ${T.height} m，过不去。`);
@@ -905,6 +916,7 @@ export function createBusMesh(typeKey = 'b12', livery = {}) {
 }
 /** 一节车厢。part：'full' 整车 | 'front' 铰接车前节（没有车尾）| 'rear' 铰接车后节（没有前脸和驾驶区，单轴） */
 function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
+  const compact = T.key === CITY_ELECTRIC_6M.key;
   const ST = T.style || {}, decks2 = T.decks === 2, hasLcd = T.displays?.lcd !== false;
   const L = T.length, W = T.width, H = T.height, hw = W / 2;
   const zF = L / 2, zR = -L / 2, wr = T.wheelRadius;
@@ -951,11 +963,17 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
     return segs.filter(s => s[1] - s[0] > 0.02);
   };
 
+  const wrapSides = [];
+  const platZ0 = T.platformZ ?? (part === 'front' ? zR - 2 : rAx - wr - 0.2);
+  if (compact) {
+    const details = compactBody({ext, int, M, box, cyl, geo, colorMat, paint, lamps, axles, wrapSides, T});
+    mergeStatic(details,new Set());
+    for (const m of details.children) m.userData.noLOD = true;
+  } else {
   // ---- 底盘/地板 ----
   box(ext, M.dark, W - 0.1, 0.22, L - 0.3, 0, 0.24, 0);
   box(int, R?.floor ?? M.floor, W - 0.12, 0.05, L - 0.2, 0, floorY, 0);
   // 后部抬高平台（后桥之后）
-  const platZ0 = part === 'front' ? zR - 2 : rAx - wr - 0.2;     // 铰接车前节全低地板，后面接铰接盘
   if (platZ0 > zR + 0.3) {
     // 后门在后桥以后时，只在左排座椅下方做抬高台，过道与右侧门槛全程低地板。
     const raisedW = T.rearVestibule ? hw-.28 : W-.12, raisedX = T.rearVestibule ? hw-.06-raisedW/2 : 0;
@@ -969,7 +987,6 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
   }
 
   // ---- 侧墙 ----
-  const wrapSides = [];
   for (const side of [1, -1]) {
     const x = side * (hw - 0.02);
     const gaps = side < 0 ? doorGaps : [];
@@ -1082,6 +1099,8 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
     box(ext, M.grey, W * 0.8, 0.22, 1.9, 0, roofY + 0.17, zr, { cast: true });
     for (const k of [-0.45, 0.45]) { cyl(ext, M.dark, 0.34, 0.03, 0, roofY + 0.29, zr + k); cyl(ext, M.chrome, 0.07, 0.035, 0, roofY + 0.3, zr + k); }
   }
+  }
+
   // 无轨电车集电杆：两根杆铰在车顶中部，杆头向后搭在架空线上
   let poles = null, poleLen = 6.2;
   const poleBaseY = roofY + 0.34;
@@ -1119,6 +1138,8 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
   const face = ST.face || 'flat';
   const wsTop = decks2 ? 2.2 : roofY - 0.42, signY = decks2 ? 2.62 : roofY - 0.21, mirY = decks2 ? 2.5 : roofY;
   const wsBot = face === 'curved' ? 1.02 : face === 'coach' ? 0.92 : face === 'visor' ? 1.1 : 1.18;
+  const tailG = part === 'front' ? off() : ext;
+  if (!compact) {
   box(faceG, (face === 'curved' || face === 'visor') ? M.black : face === 'coach' ? paint : skirtMat, W, wsBot - 0.33, 0.08, 0, (wsBot + 0.33) / 2, zF - 0.04, { cast: true });
   box(faceG, M.black, W * 0.96, 0.18, 0.1, 0, 0.3, zF - 0.02); // 保险杠
   if (face === 'curved') { box(faceG, paint, W, 0.22, 0.1, 0, 0.5, zF - 0.01); box(faceG, paint, W * 0.5, 0.1, 0.09, 0, 0.97, zF - 0.035); }
@@ -1187,7 +1208,6 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
   }
 
   // ---- 车尾 ----
-  const tailG = part === 'front' ? off() : ext;
   box(tailG, skirtMat, W, 1.6, 0.08, 0, 1.05, zR + 0.04, { cast: true });
   box(tailG, M.black, W * 0.96, 0.2, 0.1, 0, 0.32, zR + 0.02);
   box(tailG, M.glass, W - 0.4, roofY - 2.25, 0.03, 0, (2.25 + roofY - 0.42) / 2 - 0.2, zR + 0.02);
@@ -1205,14 +1225,40 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
   box(faceG, R?.plate ?? colorMat(0x1a4fd0, { roughness: 0.5 }), 0.44, 0.14, 0.02, 0, 0.5, zF + 0.01);
   box(tailG, R?.plate ?? colorMat(0x1a4fd0, { roughness: 0.5 }), 0.44, 0.14, 0.02, 0, 0.62, zR - 0.01);
 
+  }
+
   // ---- 车轮 ----
   const wheels = [], steerPivots = [];
-  const wheelW = 0.32;
+  const wheelW = T.wheelWidth ?? 0.32;
   for (const az of axles) for (const sx of [1, -1]) {
-    const pivot = new THREE.Group(); pivot.position.set(sx * (hw - 0.2), wr, az);
+    const track = az === fAx ? T.frontTrack : T.rearTrack;
+    const pivot = new THREE.Group(); pivot.position.set(sx * (track ? track / 2 : hw - 0.2), wr, az);
+    if (compact) pivot.name = az === fAx ? 'frontWheel' : 'rearWheel';
     const wh = makeWheel(wr, wheelW); pivot.add(wh); ext.add(pivot);
+    if (compact) {
+      // 一片轮毂装饰共用一次材质合批。前后均为单胎。
+      wh.remove(wh.children[2]);
+      const hub = new THREE.Group(), x = sx * .128;
+      const disk=(mat,r,x,y,z)=>{
+        const diskGeo=geo('c6Disk',()=>new THREE.CircleGeometry(1,8));
+        const o=new THREE.Mesh(diskGeo,mat);
+        o.position.set(x,y,z);o.rotation.y=sx*Math.PI/2;o.scale.setScalar(r);
+        hub.add(o);
+      };
+      const alloy = colorMat(0xd2d6d9,{metalness:.33,roughness:.38});
+      cyl(hub,alloy,.231,.018,x,0,0,'x');
+      cyl(hub,M.dark,.085,.028,sx*.14,0,0,'x');
+      cyl(hub,alloy,.059,.034,sx*.142,0,0,'x');
+      for (let j=0;j<8;j++) {
+        const a=j*Math.PI/4, y=Math.cos(a), z=Math.sin(a);
+        disk(M.dark,.03,sx*.139,y*.177,z*.177);
+        disk(M.grey,.012,sx*.141,y*.106,z*.106);
+      }
+      mergeStatic(hub,new Set());
+      wh.add(hub);
+    }
     wheels.push(wh); if (az === fAx) steerPivots.push(pivot);
-    if (az === rAx) { const w2 = makeWheel(wr, wheelW); w2.position.x = -sx * 0.34; pivot.add(w2); wheels.push(w2); } // 后双
+    if (!compact && az === rAx) { const w2 = makeWheel(wr, wheelW); w2.position.x = -sx * 0.34; pivot.add(w2); wheels.push(w2); } // 后双
   }
 
   // ---- -x 右侧车门：普通车用双扇内摆，指定门位用外移塞拉 ----
@@ -1230,6 +1276,8 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
       const leaf = new THREE.Group();
       if (inward) leaf.position.z = s * (0.5 - GUIDE_FROM_SEAM) * lw;
       pivot.add(leaf);
+      if (compact) compactDoor({leaf, lw, M, box, cyl, mergeStatic});
+      else {
       box(leaf, M.glass, 0.03, 2.2, lw - 0.06, 0, 0.36 + 1.2, 0);
       box(leaf, R?.wood ?? paint, 0.05, R ? .74 : .22, lw - .02, 0, R ? .73 : .47, 0);
       box(leaf, M.black, 0.06, 2.42, 0.05, 0, 1.57, s * (lw / 2 - 0.025));
@@ -1243,14 +1291,20 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
         for (const y of [.49,.98]) box(leaf, R.brass, .063, .012, lw-.16, 0,y,0);
         mergeStatic(leaf, new Set());
       }
+      }
       ext.add(pivot);
       leaves.push({ pivot, s, base: pivot.position.clone(), lw });
     }
     // 门框、台阶、门
-    const dTop = decks2 ? 2.8 : roofY;
+    const dTop = compact ? 2.46 : decks2 ? 2.8 : roofY;
+    if (compact) {
+      box(ext,M.black,.095,.15,dW+.14,-hw+.017,2.44,dz);
+      box(ext,M.dark,.127,.082,dW+.06,-hw+.026,.278,dz);
+      box(int,M.floorStrip,.095,.018,dW,-hw+.117,.367,dz);
+    }
     box(ext, M.black, 0.08, dTop - 0.35, 0.06, -hw + 0.01, (dTop + 0.35) / 2, dz - dW / 2 - 0.03);
     box(ext, M.black, 0.08, dTop - 0.35, 0.06, -hw + 0.01, (dTop + 0.35) / 2, dz + dW / 2 + 0.03);
-    box(ext, M.black, 0.08, decks2 ? 0.1 : roofY - winY1 - 0.04, dW, -hw + 0.01, 2.83, dz).visible = decks2 || roofY - 2.83 > 0.05;
+    if (!compact) box(ext, M.black, 0.08, decks2 ? 0.1 : roofY - winY1 - 0.04, dW, -hw + 0.01, 2.83, dz).visible = decks2 || roofY - 2.83 > 0.05;
     box(int, M.floorStrip, 0.25, 0.04, dW, -hw + 0.2, floorY - 0.04, dz); // 台阶警示
     box(int, M.floor, 0.3, 0.12, dW, -hw + 0.18, floorY - 0.1, dz);
     if (!R) lamps.interior.push(box(int, M.ceilOff, 0.12, 0.03, dW * 0.8, -hw + 0.25, cY - 0.08, dz));
@@ -1289,6 +1343,11 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
   sm.position.set(-hw - 0.035, winY1 - 0.18, doorZ[0] - dW / 2 - 1.2); ext.add(sm);
   const rm = new THREE.Mesh(PLANE(), ledMat(ledRear)); rm.scale.set(0.8, 0.22, 1); rm.rotation.y = Math.PI;
   rm.position.set(0, roofY - 0.3, zR - 0.01); tailG.add(rm);
+  if (compact) {
+    fm.scale.set(1.18,.163,1); fm.position.set(0,2.424,2.896); fm.rotation.x=-.084;
+    sm.scale.set(1.21,.157,1); sm.position.set(-1.044,2.414,-.918);
+    rm.scale.set(1.03,.168,1); rm.position.set(0,1.521,-2.967); rm.rotation.x=.084;
+  }
   let routeDisplay = busTripDisplay({ lineName: livery.lineName || '城市公交', origin: livery.origin || '始发站', destination: livery.destination || '终点站' });
   let rearTurnSide = null, rearBrakeOn = false, displayOff = false;
   const rearDisplayText = () => {
@@ -1333,7 +1392,8 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
   dashboard.userData.style = style;
   const shell = old ? colorMat(0x443933, { roughness: .84 }) : M.panel;
   // 右侧仪表台前收，给最前一扇内摆门和它的扶手留出实际扫掠空间。
-  if (doors[0]?.mode === 'swing-in' && part !== 'rear') {
+  if (compact) compactConsole({dashboard, box, cyl, M, colorMat, mergeStatic});
+  else if (doors[0]?.mode === 'swing-in' && part !== 'rear') {
     const cut = doors[0].leaves[0].lw + .06;
     box(dashboard, shell, W - .2 - cut, .75, .54, cut / 2, floorY + .704, zF - .36);
     box(dashboard, shell, W - .21 - cut, .055, .59, cut / 2, floorY + 1.09, zF - .36);
@@ -1361,7 +1421,7 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
   scr.rotation.set(panelTilt, Math.PI, 0); dashboard.add(scr);
   // 右手侧的翘板开关、警示键和除霜出风口。
   const singleFront = doors[0]?.leaves.length === 1;
-  const controlOffset = singleFront ? .28 : 0;
+  const controlOffset = compact ? -.38 : singleFront ? .28 : 0;
   box(dashboard, M.dark, .39, .035, .197, drvX - .61 + controlOffset, floorY + 1.126, zF - .521);
   for (let k = 0; k < 8; k++) {
     const x = drvX - .482 - (k % 4) * .085 + controlOffset, z = zF - .479 - Math.floor(k / 4) * .083;
@@ -1407,13 +1467,20 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
   // 车内后视镜：镜面材质由 game 的低分辨率渲染目标提供
   const mirrorMat = new THREE.MeshBasicMaterial({ color: 0x0a1018, toneMapped: false });
   const mirror = new THREE.Mesh(PLANE(), mirrorMat);
-  mirror.scale.set(0.6, 0.16, 1);
-  mirror.position.set(0, 2.0, zF - 0.38);
+  mirror.scale.set(compact ? .433 : .6, compact ? .124 : .16, 1);
+  mirror.position.set(compact ? -.122 : 0, compact ? 2.124 : 2.0, zF - .38);
   mirror.rotation.set(-0.06, Math.PI, 0);
   mirror.layers.set(MIRROR_LAYER); mirror.userData.noLOD = true;   // 独立层：镜面只给玩家主相机画，镜内相机不画自己
   drvG.add(mirror);
-  box(drvG, M.black, 0.7, 0.24, 0.06, 0, 2.0, zF - 0.33);
+  if (compact) box(drvG, M.black, .479, .164, .06, -.122, 2.124, zF - .33);
+  else box(drvG, M.black, 0.7, 0.24, 0.06, 0, 2.0, zF - 0.33);
   // 驾驶舱隔离门/护栏
+  if (compact) {
+    box(drvG, M.wallIn, .87, .75, .05, drvX, .735, 1.1);
+    box(drvG, M.glass, .86, .99, .026, drvX, 1.604, 1.1);
+    for(const x of [.033,.89]) cyl(drvG,M.rim,.018,1.747,x,1.238,1.1);
+    cyl(drvG,M.rim,.019,.873,drvX,1.114,1.1,'x');
+  } else {
   box(drvG, M.wallIn, 0.04, 1.1, 0.9, drvX - 0.45, floorY + 0.55, drvZ - 0.15);
   box(drvG, M.glass, 0.03, 0.7, 0.9, drvX - 0.45, floorY + 1.45, drvZ - 0.15);
   box(drvG, M.wallIn, 0.9, 1.6, 0.04, drvX + 0.0, floorY + 0.8, drvZ - 0.62);
@@ -1427,6 +1494,7 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
   reader.rotation.y = -0.6;
   box(drvG, new THREE.MeshBasicMaterial({ color: 0x40ff80 }), 0.12, 0.08, 0.01, -0.12, floorY + 1.3, fareZ + .1).rotation.y = -0.6;
   cyl(drvG, M.pole, 0.022, 1.3, -0.15, floorY + 0.6, fareZ + .05);
+  }
   // 车内 LED 屏（前部，朝后）
   const ledIn = makeLedTexture(512, 64), modern = modernScreen(typeKey);
   const displays = [ledFront, ledRear, ledIn];
@@ -1436,20 +1504,22 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
   let lim = null;
   if (lcd) {
     lim = new THREE.Mesh(PLANE(), new THREE.MeshBasicMaterial({ map: lcd.tex, toneMapped: false })); lim.scale.set(0.92, 0.345, 1); lim.rotation.y = Math.PI;
-    lim.position.set(-0.2, cY - 0.3, drvZ - 0.7); drvG.add(lim);
-    box(drvG, M.black, 1.0, 0.42, 0.06, -0.2, cY - 0.3, drvZ - 0.665);
+    const lcdX = compact ? .222 : -.2, lcdY = compact ? 2.247 : cY - .3;
+    lim.position.set(lcdX, lcdY, drvZ - .7); drvG.add(lim);
+    box(drvG, M.black, 1.0, 0.42, 0.06, lcdX, lcdY, drvZ - .665);
   }
   // 仅有条屏的旧车挂到驾驶室后方，不能跟着铛铛车尾门退到最后一排身后。
-  const ledZ = hasLcd ? (doorZ[1] ?? (rAx + 1)) - .9 : drvZ - .79;
-  const ledY = cY - (hasLcd ? .17 : .29), ledW = modern ? 1.04 : .96;
+  const ledZ = compact ? 1.28 : hasLcd ? (doorZ[1] ?? (rAx + 1)) - .9 : drvZ - .79;
+  const ledY = compact ? 2.338 : cY - (hasLcd ? .17 : .29), ledW = modern ? 1.04 : .96;
   const lim2 = new THREE.Mesh(PLANE(), ledMat(ledIn)); lim2.scale.set(ledW, ledW / 7.5, 1); lim2.rotation.y = Math.PI;
   lim2.position.set(0, ledY, ledZ); drvG.add(lim2);
   box(drvG, M.black, ledW+.05, ledW/7.5+.045, .056, 0, ledY, ledZ+.031);
 
   // 座椅布局
   const seatMats = R ? [R.seat, R.seatAlt] : [colorMat(0x1f5fbf, { roughness: 0.75 }), colorMat(0x7d8792, { roughness: 0.75 })];
-  const seatG = seatGeo(), frameG = seatFrameGeo();
-  const seatList = [];
+  const seatG = compact ? geo('c6Seat',compactSeatGeo) : seatGeo(), frameG = seatFrameGeo();
+  const seatList = compact ? compactSeats() : [];
+  if (!compact) {
   const pitch = 0.78;
   const blocked = (z) => doorGaps.some(([a, b]) => z > a - 0.45 && z < b + 0.35) || z > drvZ - 0.8;
   const wheelBlock = (z) => Math.abs(z - fAx) < wr + 0.25;
@@ -1474,16 +1544,20 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
   if (part !== 'front' && !T.rearVestibule) seatList.push({ x: 0, y: floorY + 0.42, z: zR + 0.55 });
   // 双层：上层 2+2 座椅（楼梯口留空）
   if (decks2) for (let z = zR + 0.7; z < zF - 1.0; z += 0.8) for (const x of [-(hw - 0.32), -(hw - 0.78), hw - 0.78, hw - 0.32]) { if (x > 0 && z > zF - 3.4 && z < zF - 1.9) continue; seatList.push({ x, y: 2.37, z, upper: true }); }
+  }
   const seatInst = new THREE.InstancedMesh(seatG, M.seat, seatList.length);
   const frameInst = new THREE.InstancedMesh(frameG, R?.wood ?? M.seatFrame, seatList.length);
   const mtx = new THREE.Matrix4(), col3 = new THREE.Color();
   seatList.forEach((s, i) => {
     mtx.makeTranslation(s.x, s.y, s.z); seatInst.setMatrixAt(i, mtx); frameInst.setMatrixAt(i, mtx);
-    col3.copy(seatMats[(i % 7 === 0 || Math.abs(s.x) < 0.3) ? 1 : 0].color); seatInst.setColorAt(i, col3);
+    if (compact) col3.setHex(0x407fca);
+    else col3.copy(seatMats[(i % 7 === 0 || Math.abs(s.x) < 0.3) ? 1 : 0].color); seatInst.setColorAt(i, col3);
   });
   cullInstances(seatInst); cullInstances(frameInst);
   int.add(seatInst, frameInst);
 
+  if (compact) compactCabin({int, M, box, cyl, colorMat, seatList, lamps, doors});
+  else {
   // 扶手杆：顶部两条纵向横杆 + 黄色竖杆（座椅过道侧
   const railY = cY - 0.25;
   for (const sx of [0.5, -0.5]) cyl(int, R?.brass ?? M.pole, 0.018, drvZ - 0.6 - zR - 0.6, sx, railY, (zR + 0.6 + drvZ - 0.6) / 2, 'z');
@@ -1516,6 +1590,7 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
   if (R) buildHeritageCoach({ ext, int, R, M, paint, geo, mat, box, cyl, lamps, doorGaps, wheelGaps, seatList, subtract,
     roofY, winY0, winY1, wsTop, wsBot, signY, zF, zR, zs, ze, hw, W, L, cY, railY, drvZ, lim2, mergeStatic });
   else for (const sx of [1, -1]) lamps.interior.push(box(int, M.ceilOff, 0.14, 0.03, L - 2.5, sx * (hw - 0.45), cY - 0.08, -0.4));
+  }
   // 每节车厢只有坐姿、站姿两个实例批次；载客量只改可见实例数，不移动已经显示的乘客。
   const standSpots = [];
   const addStandSpot = (x, z) => {
@@ -1523,7 +1598,11 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
     if (decks2 && x > 0 && z > zF - 3.65 && z < zF - 1.65) return; // 避开楼梯
     standSpots.push({ x, y: z < platZ0 ? floorY + 0.42 : floorY, z });
   };
-  for (let z = zR + 1.4; z < drvZ - 1.0; z += 0.68) {
+  if (compact) {
+    for (const z of [-1.5,-.94,-.38]) {
+      addStandSpot(-.21,z); addStandSpot(.21,z+.18);
+    }
+  } else for (let z = zR + 1.4; z < drvZ - 1.0; z += 0.68) {
     addStandSpot(-0.18, z); addStandSpot(0.22, z + 0.32);
   }
   const paxBatch = (seated, spots, salt) => {
@@ -1574,7 +1653,8 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
   const headGlow = new THREE.Group();
   for (const sx of [1, -1]) {
     const gm = new THREE.Mesh(PLANE(), glowMat); gm.userData.noLOD = true;
-    gm.scale.set(1.0, 0.55, 1); gm.position.set(sx * (hw - 0.3), 0.62, zF + 0.05);
+    gm.scale.set(compact ? .58 : 1, compact ? .31 : .55, 1);
+    gm.position.set(sx * (hw - .3), compact ? .758 : .62, zF + .05);
     headGlow.add(gm);
   }
   const pool = new THREE.Mesh(PLANE(), poolMat); pool.userData.noLOD = true;
@@ -1595,14 +1675,18 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
   const ud = g.userData;
   Object.assign(ud, {
     type: T, typeKey, doors, exterior: ext, interior: int, steeringWheel, dashboard, dashScreen: scr,
-    driverEye: new THREE.Vector3(drvX, floorY + 1.5, drvZ - 0.2),
+    driverEye: new THREE.Vector3(drvX, floorY + (compact ? 1.55 : 1.5), drvZ - (compact ? .247 : .2)),
     doorLocal: doors.map(d => new THREE.Vector3(-hw - 0.3, 0, d.localZ)), mirror, mirrorMat,
     seats: seatList, length: L, width: W, height: H, lamps, headLight, interiorLight: inLight,
     setDoor,
     getDoor: (i) => doors[i]?.t ?? 0,
     setWheels(steerAngle = 0, rollDist = 0) {
       // steerAngle: 正=右转；右侧为 -x，绕 y 轴负向旋转使车头朝 -x
-      for (const p of steerPivots) p.rotation.y = -steerAngle;
+      for (const p of steerPivots) {
+        // 转弯中心在后轴延长线上，内轮转角更大。
+        p.rotation.y = compact ? -Math.atan2(T.wheelbase * Math.tan(steerAngle),
+          T.wheelbase + p.position.x * Math.tan(steerAngle)) : -steerAngle;
+      }
       const a = rollDist / wr;
       for (const w of wheels) w.rotation.x = a;
       swSpin.rotation.z = steerAngle * 14; // 方向盘（总传动比 14）显示；正=右
@@ -1663,7 +1747,9 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
   if (R) for(const m of ext.children) if (m.material===R.brass || m.material===R.bronze) m.userData.noLOD=true;
   setCabinFill = bindCabinFill(int);
   const lodKey = lodKeyOf(T, part, scheme);
-  ud.setFar = attachFarLOD(g, [ext], { key: lodKey, paint }); // 远处只画外壳烘焙网格（无内饰/点光源）
+  const lodRoot = compact && !LOD_BASE.has(lodKey)
+    ? compactFar({ M, box, cyl, paint, colorMat, T, axles }) : ext;
+  ud.setFar = attachFarLOD(g, [lodRoot], { key: lodKey, paint }); // 远处只画外壳烘焙网格（无内饰/点光源）
   // 换涂装：回收池里的车拿给另一条线路用时，只换车身漆材质和外壳顶点色，不重建模型
   const paintMeshes = []; g.traverse(o => { if (o.isMesh && o.material === paint) paintMeshes.push(o); });
   let curPaint = paint; const lodMesh = ud.setFar.lod;
@@ -1679,14 +1765,18 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
       for(const [o,p] of live){
         (active?g:ext).add(o);
         o.position.copy(p);
-        if(active){if(o===sm)o.position.x-=.006;else o.position.z+=Math.sign(p.z)*.006;}
+        if(active){
+          if(o===sm)o.position.x-=.006;
+          else if(compact && (o===fm || o===rm))o.position.z=Math.sign(p.z)*2.989;
+          else o.position.z+=Math.sign(p.z)*.006;
+        }
       }
       mid=active;
     }
     ud.setFar(level!==0);
     lodMesh.castShadow=active;
   };
-  const stickers = wrapLayer(ext, { key:lodKey, part, hw, roofY, decks2, zR, zF, rAx, fAx, sides:wrapSides });
+  const stickers = wrapLayer(ext, { key:lodKey, compact, part, hw, roofY, decks2, zR, zF, rAx, fAx, sides:wrapSides });
   ud.wrapId = wrapForBus(T, livery.wrapId).id;
   stickers(ud.wrapId);
   ud.setLivery = (color, id) => {
@@ -1719,11 +1809,17 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
       const material = new THREE.MeshBasicMaterial({map:plateTex, transparent:true, alphaTest:.1, toneMapped:false, polygonOffset:true, polygonOffsetFactor:-2});
       plate = new THREE.Group(); plate.name = 'busFleetId';
       const label=(x,y,z,h,w) => {const m=new THREE.Mesh(PLANE(),material);m.scale.set(w,.20,1);m.position.set(x,y,z);m.rotation.y=h;plate.add(m);};
+      if (compact) {
+        label(0,.416,2.991,0,.405);
+        label(0,.416,-2.991,Math.PI,.405);
+        for(const m of plate.children) m.scale.y=.119;
+      } else {
       if (part !== 'rear') label(-(hw-.45), .73, zF+.13, 0, .67);
       if (part !== 'front') label(hw-.49, 1.51, zR-.10, Math.PI, .73);
       label(hw+.051,.91, zF-.91, Math.PI/2, .71);
       // 右侧前门不可贴编号：放在门后留白而非压到动门上。
       label(-hw-.051,.89, Math.min(zF-2.1, (doorZ[0] ?? zF-1)-dW/2-.52), -Math.PI/2, .71);
+      }
       ext.add(plate);
     }
     plate.visible = !!id; if (!id) return;

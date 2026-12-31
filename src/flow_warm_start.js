@@ -103,7 +103,7 @@ async function buildTicket(city,state,ticket,override,extended=false){
  if(extended)ticket.extendedFlow=f;else ticket.flow=f;
  await f.prepare();
  if(ticket.cancelled||extended&&ticket.extendedCancelled){f.cancelWarmHistory();return null;}
- f.bindBusOps(new BusDepotOperations(city,city.busDepots||city.depots||[],Vehicles,profile.timeScale));
+ f.bindBusOps(new BusDepotOperations(city,city.busDepots||city.depots||[],Vehicles,profile.timeScale),false);
  attachMarket(f,{scale:profile.timeScale,weather:profile.weather});
  // The cold path replays about the original 4 minutes of work (without its
  // fictitious finish-walking-at-opening shortcut). A longer exact history may

@@ -1,7 +1,7 @@
 // 模拟乘坐与出车准备共用线路索引。只读原线路与实际配车，不改线路 ID 或城市内部顺序。
 import { BUS_TYPE_ORDER, displayBusLines, matchesBusAlias } from './bus_line_order.js';
 import { hasBusReverse, loopDirection } from './bus_directions.js';
-import { busFleetForLine, BUS_TYPES } from './vehicles.js';
+import { busRideTypesForLine as busFleetForLine, BUS_TYPES } from './vehicles.js';
 
 const labels = { normal: '普通', express: '快线', night: '夜班', tourist: '旅游', community: '社区', bridge: '高峰', brt: 'BRT' };
 const clean = s => String(s || '').normalize('NFKC').trim().toLowerCase();

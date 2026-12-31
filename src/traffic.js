@@ -98,8 +98,9 @@ function wheelMotion(a, x, y, z, h, dt) {
   if (a.bike || (!turn && !a._steer)) return;
   const bus = a.kind === 'bus', wheelbase = a._wheelbase || (a.kind === 'truck' ? a.len - 2.6 : a.kind === 'minibus' ? a.len - 3 : a.kind === 'moto' ? 1.4 : a.len * .61);
   const mid = h - turn * .5, along = dx * Math.sin(mid) + dz * Math.cos(mid);
-  const desired = along > .0001 ? clamp(Math.atan2(2 * Math.sin(turn * .5) * wheelbase, along), -.63, .63) : 0;
-  const rate = (bus ? .72 : 1.05) * dt;
+  const maxSteer = a._wheelMaxSteer ?? .63;
+  const desired = along > .0001 ? clamp(Math.atan2(2 * Math.sin(turn * .5) * wheelbase, along), -maxSteer, maxSteer) : 0;
+  const rate = (a._wheelSteerRate ?? (bus ? .72 : 1.05)) * dt;
   const prev = a._steer || 0;
   a._steer = prev + clamp(desired - prev, -rate, rate);
 }
@@ -704,7 +705,7 @@ export class Traffic {
     if (Array.isArray(yards)&&yards.length) {
       this._ops=new BusDepotOperations(city,yards,factory,Math.max(1,Math.min(4, settings.timeScale||4)));
       this._opsRoadCache=new Map(); this._opsSnapshots=new Map();
-      this._opsLive=new Map(); this._opsFinished=new OpsHistory(); this._opsContinuity=new OpsHistory(historyTime); this._yardLocks=new Map();
+      this._opsLive=new Map(); this._ops.compactLive=this._opsLive; this._opsFinished=new OpsHistory(); this._opsContinuity=new OpsHistory(historyTime); this._yardLocks=new Map();
     }
     // 新开游戏可换司机；无渲染的同种子回放完全确定，也可在设置里注入固定 driverSeed。
     const seed = settings.driverSeed ?? (scene ? Math.floor(Math.random() * 4294967296) : Math.floor(this._busClock * 1e6));
@@ -4124,7 +4125,8 @@ export class Traffic {
           if (steer.dwell<.65) {
             // 停稳换挡时反打方向，不在切入 R 挡的第一帧突然翻转前轮。
             const turn=wrapA(steeringAt(steer,steer.shift+.4)-b.h);
-            const goal=clamp(Math.atan2(turn*yard.wheelbase,.4),-.63,.63);
+            const cap=b._wheelMaxSteer??.63;
+            const goal=clamp(Math.atan2(turn*yard.wheelbase,.4),-cap,cap);
             yard.wheelSteer+=clamp(goal-yard.wheelSteer,-dt*1.35,dt*1.35);
             b.v=0; return;
           }
@@ -4194,7 +4196,8 @@ export class Traffic {
       const travel=next-yard.s, sign=steer?.shifted?-1:1;
       if (travel>1e-7) {
         b.roll+=sign*travel;
-        const goal=clamp(Math.atan2((b.h-nextH)*sign*yard.wheelbase,travel),-.63,.63);
+        const cap=b._wheelMaxSteer??.63;
+        const goal=clamp(Math.atan2((b.h-nextH)*sign*yard.wheelbase,travel),-cap,cap);
         yard.wheelSteer+=clamp(goal-yard.wheelSteer,-dt*.85,dt*.85);
       }
       yard.s=next;
@@ -4505,10 +4508,11 @@ export class Traffic {
   addRideBus(lineId, efficiency = 'auto', busType = null, rev = false, styleOverrides = null) {
     const line = this.city.lines.find(l => l.id === lineId) || this.city.lines[0];
     // 仅供模拟乘坐指定本线允许的车型，不影响街上的随机配车。
-    const preset = this.V.busFleetForLine?.(line)?.includes(busType) ? busType : null;
+    const allowed=this.V.busRideTypesForLine?.(line)??this.V.busFleetForLine?.(line);
+    const preset = allowed?.includes(busType) ? busType : null;
     const reverse=!!rev && hasBusReverse(line);
     const plan=this._ops?.byKey.get(line.id*2+Number(reverse));
-    const roster=plan?.vehicles.find(v=>v.reserve&&(!preset||v.typeKey===preset)&&!this._opsLive.has(v.fleetId));
+    const roster=plan?.vehicles.find(v=>v.reserve&&!v.compactPilot&&!v.compactSecondary&&(!preset||v.typeKey===preset)&&!this._opsLive.has(v.fleetId));
     const b = this._addBus(line,reverse,2,0,preset||roster?.typeKey,efficiency,styleOverrides,roster);
     if (roster) this._opsLive.set(roster.fleetId,b);
     b.ride = true; b.efficiency = efficiency;
@@ -4639,6 +4643,7 @@ export class Traffic {
       speedFactor: 0.95, stopDecel: 1.5, turnV: 6.2, laneOffset: initialOffset, laneStep: initialOffset, _latV: 0,
       decision: null, honkCd: 0, flash: 0, blockT: 0, panic: 0, artic: T.artic || null, art: 0,
     };
+    if (T.exactEnvelope) { b._bodyHeight = T.height; b.mass = T.mass; b._wheelMaxSteer = T.maxSteer; b._wheelSteerRate = T.steerRate; b._frontArm=T.length/2-T.frontOverhang; }
     // Separate the actual door geometry from the existing braking target.
     // LOD changes must not change a doorway while passengers are using it.
     const openings=localDoors(T);
@@ -4679,12 +4684,12 @@ export class Traffic {
   }
   _placeBus(b) {
     const p = polyAt(b.geo.pts, b.geo.cum, b.s, b.pi); b.pi = p.i;
-    b.x = p.x; b.z = p.z; b.y = p.y; b.pitch = p.pitch; b.grade = p.grade; b.height = 3.5;
+    b.x = p.x; b.z = p.z; b.y = p.y; b.pitch = p.pitch; b.grade = p.grade; b.height = b._bodyHeight ?? 3.5;
     const road = b.geo.pts[p.i];
     b.roadEdge = road.edge; b.roadNode = road.node; b.roadDir = road.dirSign;
     // 车身朝向：取前后点连线，转弯更自然
     // 铰接车：车头朝向只看前节（整车中点往后 1.5 m 到往前 5 m）
-    const rearS = b.s - (b.artic ? 1.5 : b.len * 0.5), frontS = b.s + (b.artic ? 5 : b.len * 0.2);
+    const rearS = b.s - (b._bodyHeight?b._rearArm:b.artic?1.5:b.len*.5), frontS = b.s + (b._frontArm??(b.artic?5:b.len*.2));
     const q = polyAt(b.geo.pts, b.geo.cum, rearS, Math.max(0, p.i - 3));
     const r = polyAt(b.geo.pts, b.geo.cum, frontS, p.i);
     // 路线里程是三维弧长：重力分量 g·Δy/Δs。用水平弦长会在紧弯再次虚增坡度。
@@ -4694,7 +4699,7 @@ export class Traffic {
     b.h = distanceAbove(r.x-q.x,r.z-q.z,.2) ? Math.atan2(r.x - q.x, r.z - q.z) : p.h;
     if (b._jc) {
       // 从内侧车道左转/掉头：路口里走内侧车道自己的转弯曲线（和社会车辆同一套曲线），不是把外侧曲线平移
-      const c = this._busXZ(b, b.s), q2 = this._busXZ(b, closurePosition(b, -b.len * .5)), r2 = this._busXZ(b, closurePosition(b, b.len * .2));
+      const c = this._busXZ(b, b.s), q2 = this._busXZ(b, closurePosition(b,b._bodyHeight?-b._rearArm:-b.len*.5)), r2 = this._busXZ(b, closurePosition(b,b._frontArm??b.len*.2));
       b.x = c.x; b.z = c.z;
       b.h = distanceAbove(r2.x-q2.x,r2.z-q2.z,.2) ? Math.atan2(r2.x - q2.x, r2.z - q2.z) : c.h;
     } else if (b.laneOffset) {

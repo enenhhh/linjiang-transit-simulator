@@ -33,7 +33,7 @@ export class BusCalendar {
   }
 }
 
-export const modernScreen = type => /^(e12|e10|b18[fr]?|h12|c12)$/.test(type);
+export const modernScreen = type => /^(city_electric_6m|e12|e10|b18[fr]?|h12|c12)$/.test(type);
 export const ledSpeed = modern => modern ? 56 : 46; // 点阵列 / 秒；旧版内外共用 22
 export function cabinCaption(info, insert = -1) {
   const { mode, cur, next, bell, date, tod } = info;

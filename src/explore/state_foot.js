@@ -327,7 +327,7 @@ export class OnFootState extends PlayerState {
         }
         if (!b.geo.loop && b.stopIdx >= b.geo.stopAt.length - 1) { G.hud.toast('终点站，车辆不再载客'); return true; }
         if (b.state === 'dwell' && b.doorT >= 1) {
-          if (!G.passengers.reservePlayerBoard(b)) { G.hud.toast('请等前门空出，或等下一班车'); return true; }
+          if (!G.passengers.reservePlayerBoard(b)) { G.hud.toast(b.doorCount===1?'请等中门空出，或等下一班车':'请等前门空出，或等下一班车'); return true; }
           G.setState('busPassenger', { bus: b, board: true }); return true;
         }
         if (b.state === 'closing' && b._knocked !== b.curStop) {

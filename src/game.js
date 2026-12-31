@@ -140,6 +140,7 @@ export class Game {
       doorWorldPos(i) { return self.doorWorld(i); },
       onBell() { self.audio.playBell(!!self.type.heritage); self.ui.toast('乘客按铃', 'info', 1600); },
     };
+    if (this.type.doors === 1 && this.type.doorAt) this.bus.doorLocalZ = this.mesh.userData.doorLocal.map(p=>p.z);
     this.passengers.registerBus(this.bus);
 
     yield [70, '正在核对站序与时刻表…'];

@@ -20,7 +20,7 @@ export class BusPassengerState extends PlayerState {
     this.T = T;
     this.safetyWarnings = G.safetyWarnings;
     const fAx = T.length / 2 - T.frontOverhang, rAx = fAx - T.wheelbase;
-    this.platZ = T.rearVestibule ? -Infinity : rAx - T.wheelRadius - 0.2;                 // 后桥后抬高平台起点
+    this.platZ = T.platformZ ?? (T.rearVestibule ? -Infinity : rAx - T.wheelRadius - 0.2);                 // 后桥后抬高平台起点
     this.doorZ = b.doorLocalZ && b.doorLocalZ.length ? b.doorLocalZ.slice() : T.doorAt?.slice() ?? [T.length / 2 - 0.95, -T.length * 0.1];
     this.interior = { x: -T.width / 2 + 0.75, z: this.doorZ[0] - 0.2 };
     this.vel = { x: 0, z: 0 }; this.seated = null; this.seatNear = null; this.eyeY = 0.36 + 1.3;
@@ -69,7 +69,7 @@ export class BusPassengerState extends PlayerState {
     if (this.phase === 'alight') return this._alightAnim(dt);
     // 终点待班、掉头和空驶均保持玩家在原车内。只在停车开门后清客。
     if(b.state==='dwell'&&G.passengers.player.bellFor===b.curStop&&b.dwell>(G.settings.maxDwell??30)-8&&this._warnVisit!==b._paVisit){
-      this._warnVisit=b._paVisit;G.hud.toast('即将关门，请到后门下车，或再次按铃取消请求');
+      this._warnVisit=b._paVisit;G.hud.toast(this.T?.doors === 1 ? '即将关门，请到中门下车，或再次按铃取消请求' : '即将关门，请到后门下车，或再次按铃取消请求');
     }
     if(b._missedStop&&b._missedStop!==this._lastMiss){
       this._lastMiss=b._missedStop;G.hud.toast('未能安全靠站，将在下一站补停');
@@ -103,6 +103,11 @@ export class BusPassengerState extends PlayerState {
         i.z=Math.max(i.z,-L/2+.72);
         const edge=i.z < this._rearDoor()+.77 ? -.78 : i.z>2.88 ? -.67 : -.12;
         i.x=clamp(i.x,edge,.105);
+      }
+      if (this.T?.key === 'city_electric_6m') {
+        const i = this.interior;
+        i.z = clamp(i.z, -2.05, .96);
+        i.x = clamp(i.x, i.z > .15 ? -.64 : -.27, .27);
       }
       // 驾驶区隔离：前门内侧之前只允许在门边
       if (!this.deck && this.interior.z > this.doorZ[0] + 0.3 && this.interior.x > -0.2) this.interior.x = -0.2;
@@ -157,7 +162,7 @@ export class BusPassengerState extends PlayerState {
       P.player.bellFor=null;G.hud.toast('已取消下车请求');return true;
     }
     if (b.inService===false || b.state!=='drive' || b._recalling || b.doorT>.01) {
-      G.hud.toast(this._doorsOpen() ? '车门已开，可以直接从后门下车' : '车辆停靠中'); return true;
+      G.hud.toast(this._doorsOpen() ? (this.T?.doors===1?'车门已开，可以直接从中门下车':'车门已开，可以直接从后门下车') : '车辆停靠中'); return true;
     }
     if (P.player.bellFor!=null) return true;
     const immediate=upcomingBusSlot(b)?.stopId;
@@ -229,7 +234,7 @@ export class BusPassengerState extends PlayerState {
     const s = Math.sin(b.h), c = Math.cos(b.h);
     this.alightFrom = out;
     // 车尾低地板出口：先穿过真实门洞，再走向人行道。出门前不让车身外碰撞查询把人弹走。
-    this.alightInside = (this.T?.rearVestibule || force) ?
+    this.alightInside = (this.T?.rearVestibule || this.T?.doors===1 || force) ?
       { x:out.x+c*.9, z:out.z-s*.9, y:(out.y ?? b.y ?? 0)+.36 } : null;
     // 场内相邻车位中心仅隔 4.4 m，不能套用街边跨非机动车道的下车距离。
     const step=b.depotBoarding ? 1.5 : b.opsPhase==='yard-dropoff' ? .65 : 2.6;
@@ -368,7 +373,7 @@ export class BusPassengerState extends PlayerState {
     }
     const moving = t > 0.01 && t < 0.99; this._rideDoorT = t;
     const acc = b.acc || 0;
-    G.audio.update({ bus: true, drive: this.T?.drive || b.mesh?.userData?.type?.drive, speed: b.v || 0, motorLoad: clamp(acc / 2, -1, 1), motorRpm: Math.abs(b.v || 0) / 0.5 * 12 * 60 / (2 * Math.PI), regen: clamp(-acc / 3, 0, 1),
+    G.audio.update({ bus: true, drive: this.T?.drive || b.mesh?.userData?.type?.drive, speed: b.v || 0, motorLoad: clamp(acc / 2, -1, 1), motorRpm: Math.abs(b.v || 0) / (this.T?.exactEnvelope?this.T.wheelRadius:.5) * (this.T?.exactEnvelope?(this.T.gearRatio||12):12) * 60 / (2 * Math.PI), regen: clamp(-acc / 3, 0, 1),
       inside: true, latAccel: this._yawRate * (b.v || 0), doorsMoving: moving, indicator: busIndicator(b), raining: G.weather === 'rain', wind: 0 });
     if (this.phase === 'ride') this.safetyWarnings?.updateBus(dt, b, true, 1, undefined, G.traffic);
   }
@@ -382,9 +387,9 @@ export class BusPassengerState extends PlayerState {
     const eff = isTestRide && G.settings.showRideSpeed ? ` · ${RIDE_DRIVER_LABEL[b.efficiency] || '司机'}` : '';
     let sub = b.opsPhase==='yard-dropoff' ? '已进场 · 请下车' : b.opsPhase==='terminal-dropoff' ? '车辆已停稳 · 请下车'
       : b.opsPhase==='deadhead-in' || b.opsPhase==='yard-in' ? '车辆收班 · 正在回场'
-      : b.depotBoarding ? '场站停靠 · 前门上下车' : b.opsPhase==='deadhead-out' || b.opsPhase==='yard-out' ? '前往始发站 · 途中不停站'
+      : b.depotBoarding ? (this.T?.doors===1?'场站停靠 · 中门上下车':'场站停靠 · 前门上下车') : b.opsPhase==='deadhead-out' || b.opsPhase==='yard-out' ? '前往始发站 · 途中不停站'
       : b.opsPhase==='turnaround' ? '车辆折返 · 暂停载客'
-      : this._terminalStop() ? `终点 ${esc(G.city.stops[b.curStop]?.name || '')} · 请从后门下车`
+      : this._terminalStop() ? `终点 ${esc(G.city.stops[b.curStop]?.name || '')} · 请从${this.T?.doors === 1 ? '中门' : '后门'}下车`
       : b.state === 'dwell' ? `停靠 ${esc(G.city.stops[b.curStop]?.name || '')}` : ns ? `下一站 ${esc(ns.name)}` : '';
     if (bell != null) sub += ' · <b style="color:#ff9100">已按铃</b>';
     sub += ` · 车上 ${b.passengers.length} 人`;
@@ -423,15 +428,15 @@ export class BusPassengerState extends PlayerState {
     if (this.phase !== 'ride') return out;
     const open = this._doorsOpen(), bell = G.passengers.player.bellFor;
     if (b.depotBoarding && open && !b.depotBoarding.closing && this._nearFront() && !this.seated)
-      return [{key:'E',text:'从前门返回场站候车区',action:'interact',short:'下车'}];
-    if (b.depotBoarding && open && !this.seated) return [{text:'场站仅开放前门'}];
+      return [{key:'E',text:this.T?.doors===1?'从中门返回场站候车区':'从前门返回场站候车区',action:'interact',short:'下车'}];
+    if (b.depotBoarding && open && !this.seated) return [{text:this.T?.doors===1?'场站开放中门':'场站仅开放前门'}];
     if (this._dropOff() && open) return [{key:'E',text:'车辆已停稳 · 下车结束乘坐',action:'interact',short:'下车'}];
     if (bell == null && this._nearBell())
       return [{key:'E',text:'按下车铃 · 下一站停车',action:'interact',short:'按下车铃'}];
     const rearExit = open && this._nearRear();
     const frontOnly = open && this._nearFront() && (b.doorCount || 2) > 1;
     if (this.seated) out.push({ key: 'E', text: '起身', action: 'interact', short: '起身' });
-    else if (rearExit) out.push({ key: 'E', text: '下车（后门）', action: 'interact', short: '下车' });
+    else if (rearExit) out.push({ key: 'E', text: this.T?.doors === 1 ? '下车（中门）' : '下车（后门）', action: 'interact', short: '下车' });
     else if (frontOnly) out.push({ text: '前门上车，请从后门下车' });
     else if (this.seatNear) out.push({ key: 'E', text: '坐下', action: 'interact', short: '坐下' });
     if (this._nearStair()) out.push({ key: 'F', text: this.deck ? '下楼（回下层）' : '上楼（去上层）', action: 'stair', short: this.deck ? '下楼' : '上楼' });
@@ -439,7 +444,7 @@ export class BusPassengerState extends PlayerState {
     if (!open && b.inService!==false && b.state === 'drive' && bell == null)
       out.push({ key: 'B', text: '按铃下车', action: 'bike', short: '按铃' });
     else if (open && !rearExit && !frontOnly && !this.seated && !this.deck)
-      out.push({ text: '车门已开 · 走到后门下车', dim: true });
+      out.push({ text: this.T?.doors === 1 ? '车门已开 · 走到中门下车' : '车门已开 · 走到后门下车', dim: true });
     if (open && this._terminalStop()) out.push({text:'终点站 · 请带好随身物品下车',dim:true});
     return out;
   }
@@ -473,7 +478,7 @@ export class BusPassengerState extends PlayerState {
       if (this.seatNear) { this.seated = this.seatNear; this.vel.x = this.vel.z = 0; G.hud.toast('已入座'); return true; }
       if (this._nearStair()) { this._useStair(); return true; }
       if (this.deck) { G.hud.toast(this._doorsOpen() ? '请先下楼，再从后门下车' : '靠近座位可以坐下；走到楼梯口可以下楼'); return true; }
-      if (this._doorsOpen()) { G.hud.toast('请走到后门下车'); return true; }
+      if (this._doorsOpen()) { G.hud.toast(this.T?.doors === 1 ? '请走到中门下车' : '请走到后门下车'); return true; }
       if (G.passengers.player.bellFor == null && b.inService!==false) G.hud.toast('靠近座位可以坐下，按 B 按铃下车');
       else if (!this._nearBell()) G.hud.toast('靠近座位可以坐下');
       return true;

@@ -1,3 +1,4 @@
+import {installCompactDuties,compactVehicleFor} from './compact_bus_dispatch.js';
 import { depotDriverBoardingPath } from './bus_depot_layout.js';
 import { busDeadheadGeometry } from './bus_deadhead.js';
 import { busTimetable, fleetRunSeconds } from './bus_service.js';
@@ -206,6 +207,7 @@ export class BusDepotOperations {
       }
     }
     allocateDuties(this,yardPathLength,BUS_DAY,CIRCULATION,YARD_REST);
+    installCompactDuties(this,yardPathLength,CIRCULATION,YARD_REST);
     const siteById=this.siteById;
     const groups=new Map();
     for (const v of this.roster) {
@@ -227,7 +229,7 @@ export class BusDepotOperations {
     // Baseline allocation and all staff pools are frozen before B3 supplements.
     installBrtPeakExtras(this, CIRCULATION, YARD_REST);
     for (const p of this.plans) {
-      const assigned=[...new Set(p.blocks.map(b=>b.plan.assignment[b.index]))];
+      const assigned=[...new Set([...p.blocks.map(b=>b.plan.assignment[b.index]),...p.vehicles.filter(v=>v.compactPilot||v.compactSecondary)])];
       p.sites=new Set(assigned.map(v=>v.depot.id));
       p.maxYard=Math.max(YARD_ALLOWANCE,...assigned.map(v=>v.yardTime??0));
       p.maxWalk=Math.max(WALK_ALLOWANCE,...assigned.map(v=>v.walkTime??0));
@@ -250,12 +252,12 @@ export class BusDepotOperations {
   reserveFor(trip,live,preferred=null,reserved=null) {
     const home=trip.home, available=home.vehicles;
     return available.find(v=>(!preferred || preferred===v.typeKey) &&
-      v.reserve&&!reserved?.has(v.fleetId)&&!live.has(v.fleetId)&&![...this.overrides.values()].some(x=>x===v));
+      v.reserve&&!v.compactPilot&&!v.compactSecondary&&!reserved?.has(v.fleetId)&&!live.has(v.fleetId)&&![...this.overrides.values()].some(x=>x===v));
   }
   swapVehicle(trip,vehicle) {
     // Explicit relief only. Keep the reverse leg with its outbound block;
     // never let a spare inherit the rest of another driver's duty sheet.
-    if (!vehicle?.reserve || vehicle.lineId!==trip.plan.line.id) return trip;
+    if (!vehicle?.reserve || (vehicle.compactPilot||vehicle.compactSecondary) || vehicle.lineId!==trip.plan.line.id) return trip;
     const block=trip.plan.blocks[trip.index], start=block.plan;
     const link=start.next?.get(block.index), last=link?.plan??start, d=vehicle.depot;
     const a=busDeadheadGeometry(this.city,d.gate,zoneOrigin(this.city,start.start,start.line.id));
@@ -276,6 +278,20 @@ export class BusDepotOperations {
     this._dispatchCache.clear(); this._nearWindows.clear();
     return this.trip(trip.plan,trip.day,trip.index);
   }
+  // The same block choice is read by physical dispatch, duty cards and the
+  // remote passenger runs. Explicit larger replacement retains its priority.
+  vehicleForTrip(plan,day,i,choices=this.compactSelections) {
+    const block=plan.blocks[i],key=plan.key+":"+(day*plan.table.length+i);
+    return this.overrides.get(key)||compactVehicleFor(this,block,day,choices)||block?.plan?.assignment[block.index];
+  }
+  setCompactChoice(slotId,day,value) {
+    if(!this.compactSlotById?.has(slotId))return false;
+    const key=day+'@'+slotId;
+    if(this.compactSelections.get(key)===value)return true;
+    this.compactSelections.set(key,value);
+    this._nearWindows.clear();this._dispatchCache.clear();
+    return true;
+  }
   get now() { return this.clock.value ?? 0; }
   timeOfDay() { return mod(this.now, BUS_DAY); }
   getTable(lineId,rev) { return this.byKey.get(lineId*2+Number(!!rev))?.table || empty; }
@@ -290,7 +306,7 @@ export class BusDepotOperations {
     const scale=this.scale, midnight=day*BUS_DAY, departure=midnight+plan.table[i];
     const block=plan.blocks[i], key=plan.key+":"+(day*plan.table.length+i);
     const prior=plan.prior?.get(i), link=plan.next?.get(i);
-    const home=block.plan, vehicle=this.overrides.get(key)||home.assignment[block.index];
+    const home=block.plan, vehicle=this.vehicleForTrip(plan,day,i);
     const depot=vehicle.depot, shift=vehicle.relief||block.shift, crew=member(shift,day);
     const reroute=this.deferredTurns.get(prior ? home.key+":"+(day*home.table.length+block.index) : key);
     const turning=!!prior&&!reroute, direct=link&&!reroute;
@@ -345,9 +361,9 @@ export class BusDepotOperations {
     if (!vehicle) return null;
     const {fleetId,lineId,depot,reserve}=vehicle;
     const trips=[], shifts=[];
-    let blocks=vehicle.blocks;
+    let blocks=vehicle.compactBlocks??vehicle.blocks;
     if (reserve && this.overrides.size) {
-      const jobs=new Set();
+      const jobs=new Set(blocks);
       for (const [key,v] of this.overrides) {
         if (v!==vehicle) continue;
         const [keyId,num]=key.split(':').map(Number), plan=this.byKey.get(keyId);

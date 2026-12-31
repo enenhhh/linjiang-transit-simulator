@@ -111,3 +111,13 @@ export function shortStopName(name, taken = null) {
 export const TALL_BUS_CLEARANCE = 4.5;
 /** 一款车通过限高路段需要的高度：车高 + 0.3 m 余量；无轨电车按集电杆收起后的高度再加 1 m 架空线 */
 export function clearanceNeed(type) { return type ? +(type.height + 0.3 + (type.trolley ? 1.0 : 0)).toFixed(2) : 0; }
+
+// Shared eligibility for optional low-demand compact allocation, not a mandatory
+// choice of vehicle. Signal/road safety continues to govern actual driving.
+export function compactRoadEligible(line,t){
+ const rs=line?.roadStats;
+ return !!(t&&rs&&['normal','community','express'].includes(line.type)&&!line.trolley&&
+  !['airport','brt'].includes(line.tier)&&!rs.xwayM&&!rs.rampM&&!rs.uturns&&
+  (!rs.minLaneWidth||rs.minLaneWidth>=t.width+.75)&&
+  (rs.minHeightLimit==null||clearanceNeed(t)<=rs.minHeightLimit)&&!tightTurns(t,rs));
+}

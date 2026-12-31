@@ -15,13 +15,13 @@ const ctx = new Proxy({
 }, { get: (obj, key) => obj[key] ?? noDraw });
 globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
 
-const presets = { r10: 'heritage', b10: 'heritage', b8: 'combi', b12: 'combi', d11: 'combi', b18: 'digital', e12: 'digital', e10: 'digital', t12: 'digital', h12: 'digital', c12: 'digital' };
+const presets = { city_electric_6m: 'digital', r10: 'heritage', b10: 'heritage', b8: 'combi', b12: 'combi', d11: 'combi', b18: 'digital', e12: 'digital', e10: 'digital', t12: 'digital', h12: 'digital', c12: 'digital' };
 for (const [key, type] of Object.entries(BUS_TYPES)) {
   assert.equal(instrumentStyle(type), presets[key], key);
-  const d = { speed: -17.5, soc: .136, doors: [0, .5, 1].slice(0, type.doors), gear: 'R', blink: true, indicator: 'hazard',
+  const d = { speed: -17.5, soc: .136, doors: type.doors === 1 ? [.5] : [0, .5, 1].slice(0, type.doors), gear: 'R', blink: true, indicator: 'hazard',
     handbrake: true, highBeam: true, powerKw: -22, charging: false, distance: 1310 };
   const s = instrumentState(type, d);
-  assert.equal(s.open, type.doors === 3 ? 6 : 2);
+  assert.equal(s.open, type.doors === 1 ? 1 : type.doors === 3 ? 6 : 2);
   assert(s.left && s.right && s.park && s.beam && s.low);
   assert.equal(s.speed, 18); assert.equal(s.energy, 14);
   assert.equal(s.kw, presets[key] === 'digital' ? -22 : 0);

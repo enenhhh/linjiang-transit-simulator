@@ -1,0 +1,3 @@
+driver {"bootMs":17264,"enterMs":25518,"type":"city_electric_6m","line":"社区24","len":5.98,"height":2.89,"cap":18,"doors":1,"position":0.68,"history":{"start":41160,"target":41400,"seconds":240,"replayedDemandSeconds":240,"deferredSeconds":0,"routes":322,"cpuWallMs":27355.20000000298,"groups":322,"extended":false,"waitMs":147.3999999910593,"cacheReady":true},"ui":"车门","hiddenRear":"none","stock":2}
+ride {"type":"city_electric_6m","capacity":18,"doors":1,"stop":"九曲路长宁街口","begin":"busPassenger","phase":"ride","playerOnboard":true,"conserved":true,"doorZ":[0.68],"selected":5,"vehicle":1}
+PASS final single-file touchscreen selection, driver door operation and real route player boarding, no page or external errors

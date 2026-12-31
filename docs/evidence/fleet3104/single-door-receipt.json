@@ -1,0 +1,10 @@
+{
+  "doors": 1,
+  "demand": 21,
+  "seated": 12,
+  "standing": 6,
+  "completed": 18,
+  "waiting": 3,
+  "boardingSec": 14.5,
+  "alightingSec": 18
+}

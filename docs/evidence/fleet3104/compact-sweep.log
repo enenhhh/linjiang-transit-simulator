@@ -1,0 +1,186 @@
+[
+  {
+    "line": "社区24",
+    "rev": false,
+    "turns": 8,
+    "samples": 368,
+    "newOff": 0,
+    "baseOff": 0,
+    "worstRequiredSteer": 39.52364673346916,
+    "worstNode": 2516,
+    "limit": 41.373859878024454,
+    "details": [
+      {
+        "node": 13510,
+        "tt": "left",
+        "maxSteer": 11.144349542694085,
+        "off": 0
+      },
+      {
+        "node": 13516,
+        "tt": "left",
+        "maxSteer": 20.0362294903917,
+        "off": 0
+      },
+      {
+        "node": 2516,
+        "tt": "right",
+        "maxSteer": 39.52364673346916,
+        "off": 0
+      },
+      {
+        "node": 2510,
+        "tt": "left",
+        "maxSteer": 14.484426567456872,
+        "off": 0
+      },
+      {
+        "node": 13401,
+        "tt": "right",
+        "maxSteer": 20.47722411705749,
+        "off": 0
+      },
+      {
+        "node": 13410,
+        "tt": "right",
+        "maxSteer": 32.75613568341766,
+        "off": 0
+      },
+      {
+        "node": 2505,
+        "tt": "left",
+        "maxSteer": 11.220870844867873,
+        "off": 0
+      },
+      {
+        "node": 2503,
+        "tt": "left",
+        "maxSteer": 13.699090134119697,
+        "off": 0
+      }
+    ]
+  },
+  {
+    "line": "社区24",
+    "rev": true,
+    "turns": 8,
+    "samples": 368,
+    "newOff": 3,
+    "baseOff": 5,
+    "worstRequiredSteer": 29.519293989210126,
+    "worstNode": 13516,
+    "limit": 41.373859878024454,
+    "details": [
+      {
+        "node": 2503,
+        "tt": "right",
+        "maxSteer": 26.916596223224353,
+        "off": 0
+      },
+      {
+        "node": 2505,
+        "tt": "right",
+        "maxSteer": 29.458142193062333,
+        "off": 1
+      },
+      {
+        "node": 13410,
+        "tt": "left",
+        "maxSteer": 19.21171326634794,
+        "off": 0
+      },
+      {
+        "node": 13401,
+        "tt": "left",
+        "maxSteer": 14.132619092120734,
+        "off": 0
+      },
+      {
+        "node": 2510,
+        "tt": "right",
+        "maxSteer": 27.331401990378843,
+        "off": 2
+      },
+      {
+        "node": 2516,
+        "tt": "left",
+        "maxSteer": 20.52544791000936,
+        "off": 0
+      },
+      {
+        "node": 13516,
+        "tt": "right",
+        "maxSteer": 29.519293989210126,
+        "off": 0
+      },
+      {
+        "node": 13510,
+        "tt": "right",
+        "maxSteer": 12.734391487309232,
+        "off": 0
+      }
+    ]
+  },
+  {
+    "line": "社区31",
+    "rev": false,
+    "turns": 3,
+    "samples": 138,
+    "newOff": 0,
+    "baseOff": 0,
+    "worstRequiredSteer": 34.53164816239725,
+    "worstNode": 819,
+    "limit": 41.373859878024454,
+    "details": [
+      {
+        "node": 278,
+        "tt": "right",
+        "maxSteer": 5.539001598678041,
+        "off": 0
+      },
+      {
+        "node": 819,
+        "tt": "right",
+        "maxSteer": 34.53164816239725,
+        "off": 0
+      },
+      {
+        "node": 4552,
+        "tt": "left",
+        "maxSteer": 20.216648146352945,
+        "off": 0
+      }
+    ]
+  },
+  {
+    "line": "社区31",
+    "rev": true,
+    "turns": 3,
+    "samples": 138,
+    "newOff": 0,
+    "baseOff": 0,
+    "worstRequiredSteer": 39.169471518219794,
+    "worstNode": 4552,
+    "limit": 41.373859878024454,
+    "details": [
+      {
+        "node": 4552,
+        "tt": "right",
+        "maxSteer": 39.169471518219794,
+        "off": 0
+      },
+      {
+        "node": 819,
+        "tt": "left",
+        "maxSteer": 19.01255558261641,
+        "off": 0
+      },
+      {
+        "node": 278,
+        "tt": "left",
+        "maxSteer": 5.328519760470795,
+        "off": 0
+      }
+    ]
+  }
+]

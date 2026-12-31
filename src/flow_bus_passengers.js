@@ -72,7 +72,7 @@ export class FlowBusPassengers extends PassengerSystem {
    const type=this.V.BUS_TYPES?.[bus.typeKey];s.seats=Math.min(bus.capacity,type?.seats??Math.round(bus.capacity*.36));
    const a=this._ensure().claimVehicle({vehicle:key,mode:'bus',line:bus.lineId,dir:bus.rev?-1:1,service,
      departure:s.scheduled?departure(bus):undefined,stopIndex:bus.stopIdx??(bus.nextStopId!=null?Math.max(0,seq.indexOf(bus.nextStopId)):0),
-     capacity:bus.capacity,seats:s.seats,now:this.now});
+     capacity:bus.capacity,seats:s.seats,doors:bus.doorCount===1?1:undefined,now:this.now});
    this._apply(bus,s,a);
    // The local simulation can reappear ahead of the remote timetable. Ring
    // stops still ahead are NOT overdue. The ledger reroutes at the next real curb.

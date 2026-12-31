@@ -6,7 +6,7 @@ import { hasBusReverse, loopDirection, loopArrow } from './bus_directions.js';
 // 现在：首页是带实景车辆背景的纵向主菜单，出车准备合成一屏（左：线路列表可搜索可分类，中：线路与方向 + 线网图，右：出车单）。
 // 以 installMenu(UI, helpers) 的方式挂到 UI 上，避免和 ui.js 互相 import。
 import { BUS_WRAPS, COACH_WRAPS, playerBusWrap, wrapChoice, wrapKey, wrapForBus, randomCoach } from './bus_liveries.js';
-import { busTypeForLine, busFleetForLine, busCompatibilityForLine, BUS_TYPES as ALL_TYPES } from './vehicles.js';
+import { busTypeForLine, busFleetForLine, busRideTypesForLine, busCompatibilityForLine, BUS_TYPES as ALL_TYPES } from './vehicles.js';
 import { serviceText, lineInService } from './bus_fit.js';
 import { DUTIES, resolveDuty, readDutyRecord } from './duty_cards.js';
 import { busHeadway, formatBusFrequency } from './bus_service.js';
@@ -338,7 +338,7 @@ export function installMenu(UI, K) {
         const l = lines.find(x => x.id === cfg.lineId) || lines[0]; if (!l) return;
         const s = this.settings;
         const rec = busTypeForLine(l), fleet = busFleetForLine(l), keys = Object.keys(ALL_TYPES), T = ALL_TYPES[cfg.busType] || ALL_TYPES[rec];
-        name.innerHTML = `<b>${esc(T.name || cfg.busType)}</b><span>${T.length} 米 · 核载 ${T.maxPassengers} 人 · ${T.doors} 门</span>`;
+        name.innerHTML = `<b>${esc(T.name || cfg.busType)}</b><span>${T.length} 米 · 核载 ${T.ratedOccupants??T.maxPassengers} 人${T.ratedOccupants?'（含司机）':''} · ${T.doors} 门</span>`;
         // 每次选铛铛车时抽一次颜色，切换方向、查看车辆、正式发车都用同一个结果。
         if (T.heritage && !cfg.coachDraw) cfg.coachDraw = randomCoach();
         const skin = wrapForBus(T, playerBusWrap(s, l, T, cfg.coachDraw));
@@ -370,14 +370,15 @@ export function installMenu(UI, K) {
         prev.setAttribute('aria-label', '上一种车型'); next.setAttribute('aria-label', '下一种车型');
         const step = (d) => { const i = keys.indexOf(cfg.busType); setBus(keys[(i + d + keys.length) % keys.length]); };
         prev.onclick = () => step(-1); next.onclick = () => step(1);
-        const mid = h('div', 'sh-bus-mid', `<b>${esc(T.name || cfg.busType)}</b>${cfg.busType === rec ? '<em>本线主力车型</em>' : fleet.includes(cfg.busType) ? '<em>本线配车</em>' : `<em class="alt">非本线配车</em>`}<span>${esc(T.desc || '')}</span>`);
+        const mixed=l._compactFleet?.has(cfg.busType), low=cfg.busType==='city_electric_6m'&&l.type==='community'&&busRideTypesForLine(l).includes(cfg.busType);
+        const mid = h('div', 'sh-bus-mid', `<b>${esc(T.name || cfg.busType)}</b>${cfg.busType === rec ? '<em>本线主力车型</em>' : mixed ? '<em>本线混合配车</em>' : fleet.includes(cfg.busType) ? '<em>本线配车</em>' : low ? '<em>社区低峰车型</em>' : '<em class="alt">非本线配车</em>'}<span>${esc(T.desc || '')}</span>`);
         car.append(prev, mid, next); colR.appendChild(car);
         const paintBtn=h('button','sh-wrap','<i></i><span>涂装 · '+esc(wrapName)+'</span><b>换装 ›</b>');
         paintBtn.querySelector('i').style.background=paintStyle;
         paintBtn.onclick=()=>{this.cb.onUiSound?.('tick');preview(true);};
         colR.appendChild(paintBtn);
         colR.appendChild(h('div', 'sh-spec', `<div><b class="num">${T.length}</b><span>米</span></div><div><b class="num">${T.maxPassengers}</b><span>载客</span></div><div><b class="num">${T.doors}</b><span>车门</span></div><div><b class="num">${T.maxPowerKW || T.maxPower || '—'}</b><span>kW</span></div>`));
-        if (cfg.busType !== rec) { const r = h('button', 'sh-link', `换回本线配车：${esc(ALL_TYPES[rec]?.name || rec)}`); r.onclick = () => setBus(rec); colR.appendChild(r); }
+        if (cfg.busType !== rec) { const r = h('button', 'sh-link', `换回基础配车：${esc(ALL_TYPES[rec]?.name || rec)}`); r.onclick = () => setBus(rec); colR.appendChild(r); }
         // 修复轮 1：本线车队（AI 公交在这条线上跑的就是这几种车）和运营时间
         if (fleet.length > 1) {
           const row = h('div', 'sh-fleet', '<span>本线车队</span>'); row.style.cssText = 'display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 2px;font-size:12px;opacity:.9';

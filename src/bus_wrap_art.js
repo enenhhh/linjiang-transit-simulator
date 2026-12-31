@@ -272,7 +272,7 @@ function sharedMaterial(id) {
 
 // Vent, wheel and door apertures come directly from the vehicle, not a stretched generic silhouette.
 // Positive uv.x follows screen-right when looking at each side from outside.
-function sharedShape({key, hw, roofY, decks2, part, zR, zF, rAx, fAx, sides}) {
+function sharedShape({key, compact, hw, roofY, decks2, part, zR, zF, rAx, fAx, sides}) {
   if (shapes.has(key)) return shapes.get(key);
   const positions=[],normals=[],uv=[],indices=[];
   function quad(side, a, b, low, high, panel, from=0,to=1) {
@@ -301,7 +301,7 @@ function sharedShape({key, hw, roofY, decks2, part, zR, zF, rAx, fAx, sides}) {
       if(side<0 && mid>rAx && mid<(fAx+rAx)/2)panel='art';
       if(part==='rear' && mid>rAx && side<0)panel='art';
       if(mid>fAx && width>1.38)panel='front';
-      quad(side,a+.012,b-.012,.33,1.088,panel);
+      quad(side,a+.012,b-.012,compact ? .51:.33,compact ? .99:1.088,panel);
     }
     for (const [a,b] of upper) {
       const start=side>0?(zF-b):(a-zR),end=start+b-a;
@@ -311,7 +311,7 @@ function sharedShape({key, hw, roofY, decks2, part, zR, zF, rAx, fAx, sides}) {
         'ribbon',start/length,end/length);
     }
   }
-  if(part!=='front')quad(0,-hw+.227,hw-.227,.756,1.785,'tail');
+  if(part!=='front')quad(0,-hw+.227,hw-.227,compact ? .594:.756,compact?1.28:1.785,'tail');
   const geom=new THREE.BufferGeometry();
   geom.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
   geom.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));

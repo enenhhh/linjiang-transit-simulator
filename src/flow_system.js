@@ -1,3 +1,4 @@
+import {compactChoice,compactSignal,compactDecisionKey} from './compact_bus_dispatch.js';
 import {buildTramFlowNetworkData} from './flow_tram_network.js';
 import { FlowEvents } from './flow_events.js';
 // A trip ledger survives camera changes. Quantities travel with an OD cohort;
@@ -83,7 +84,7 @@ export class CityFlow {
  _lineKey(s){return s.mode+':'+s.line;}
  _queueKey(stop,svc){return stop+'!'+svc;}
  _schedule(t,tag,d){return this.heap.push(t,tag,d);}
- _start(t){this._init();this.sampledSince=t;this.now=t;this.target=t;this.day=secDay(t);this.nextDemand=t;this.hire?.start(t);
+ _start(t){this._init();this.sampledSince=t;this.now=t;this.target=t;this.day=secDay(t);this.nextDemand=t;this.hire?.start(t);this._seedCompactChoices(t);
    for(const s of this.net.services){if(s.mode==='tram'&&this.physicalTram&&!this._warmActive)continue;if(!s.departures?.length||!s.stops?.length)continue;
     const dur=s.arrivals?.at(-1)||0;for(let day=secDay(t)-1;day<=secDay(t);day++){const base=day*DAY,ds=s.departures;
       for(let i=lower(ds,t-base-dur-1);i<ds.length&&ds[i]+base<t;i++){const dep=base+ds[i];const ix=lower(s.arrivals,t-dep);if(ix<s.stops.length)this._startService(s,dep,ix,dep+s.arrivals[ix]);}}
@@ -99,12 +100,54 @@ export class CityFlow {
    }
  }
  _nextDeparture(s,t){let best=Infinity;const d=secDay(t);for(let j=d-1;j<=d+1;j++){const base=DAY*j,i=lower(s.departures,t-base);if(i<s.departures.length)best=Math.min(best,base+s.departures[i]);}if(Number.isFinite(best))this._schedule(best,'departure',s);}
- bindBusOps(ops){if(!ops?.byKey||this.busOps===ops)return;this.busOps=ops;for(const r of this.runs.values())if(!r.physical&&r.mode==='bus'&&r.departure!=null){const v=this._fleet(this.net.serviceById.get(r.service),r.departure);if(v){r.cap=v.maxPassengers;r.seats=v.seats;r.fleetId=v.fleetId;}}}
+ bindBusOps(ops,physical=true){if(!ops?.byKey||this.busOps===ops&&this._compactPhysical===physical)return;
+  this.busOps=ops;this._compactPhysical=physical;
+  if(physical)for(const [key,value] of this.compactChoices||[]){const [day,slot]=key.split('@');ops.setCompactChoice?.(slot,+day,value);}
+  if(this.now!=null&&!this.compactSeeded)this._seedCompactChoices(this.now);
+  for(const r of this.runs.values())if(!r.physical&&r.mode==='bus'&&r.departure!=null){const v=this._fleet(this.net.serviceById.get(r.service),r.departure);if(v){
+   // Late binding is never allowed to overbook an existing manifest; the
+   // same warm choices should already make both capacities identical.
+   if(v.maxPassengers>=r.load){r.cap=v.maxPassengers;r.seats=v.seats;r.fleetId=v.fleetId;r.doors=v.doors;}
+  }}
+ }
+ _seedCompactChoices(t){
+  const ops=this.busOps;if(this.compactSeeded||!ops?.compactSlots?.length)return;
+  this.compactSeeded=true;this.compactChoices??=new Map();
+  const day=secDay(t);
+  for(const slot of ops.compactSlots){
+   let j=day;
+   if(j*DAY+slot.at<t){
+    // A new session hasn't materialized any physical vehicles yet. Restore
+    // a previously planned off-peak duty from the historical upper bound.
+    if(t<j*DAY+slot.endAt)this._selectCompact(slot,j,true);
+    j++;
+   }
+   this._schedule(j*DAY+slot.at,'compact-choice',{slot:slot.id,day:j});
+  }
+ }
+ _selectCompact(slot,day,bootstrap=false){
+  const ops=this.busOps,key=compactDecisionKey(slot,day);
+  this.compactChoices??=new Map();if(this.compactChoices.has(key))return;
+  // A slow route worker must not change a bus that the physical simulation
+  // has already dispatched. At the cutoff an undecided slot uses its original
+  // larger vehicle; the virtual ledger makes the same decision.
+  const tooLate=!bootstrap&&!this._warmActive&&!this.opts.sync&&this.target>=day*DAY+slot.earliest-20;
+  const busy=v=>this._compactPhysical&&ops.compactLive?.has(v?.fleetId);
+  const use=!tooLate&&compactChoice(this,slot,day,{bootstrap,smallAvailable:!!slot.v&&!busy(slot.v),midAvailable:!!slot.v8&&!busy(slot.v8)});
+  this.compactChoices.set(key,use);
+  if(this._compactPhysical)ops.setCompactChoice(slot.id,day,use);
+  for(const k of this.compactChoices.keys())if(+k.split('@')[0]<day-1){this.compactChoices.delete(k);ops.compactSelections?.delete(k);}
+ }
+ _compactEvent(e){
+  const slot=this.busOps?.compactSlotById?.get(e.slot);if(!slot)return;
+  this._selectCompact(slot,e.day);
+  this._schedule((e.day+1)*DAY+slot.at,'compact-choice',{slot:e.slot,day:e.day+1});
+ }
  _fleet(s,departure){const ops=this.busOps;if(!ops||s?.mode!=='bus')return null;const p=ops.byKey.get(+s.line*2+Number(s.dir<0));if(!p)return null;
   for(let j=secDay(departure);j>=secDay(departure)-1;j--){const t=departure-j*DAY,i=lower(p.table,t);if(p.table[i]!==t)continue;
-   const b=p.blocks[i],v=ops.overrides?.get(p.key+':'+(j*p.table.length+i))||b?.plan?.assignment?.[b.index];const spec=v&&ops.factory?.BUS_TYPES?.[v.typeKey];if(spec)return{maxPassengers:spec.maxPassengers,seats:spec.seats,fleetId:v.fleetId};}return null;}
+   const b=p.blocks[i],v=ops.vehicleForTrip?.(p,j,i,this.compactChoices)||ops.overrides?.get(p.key+':'+(j*p.table.length+i))||b?.plan?.assignment?.[b.index];const spec=v&&ops.factory?.BUS_TYPES?.[v.typeKey];if(spec)return{maxPassengers:spec.maxPassengers,seats:spec.seats,fleetId:v.fleetId,doors:spec.exactEnvelope?spec.doors:undefined};}return null;}
  _startService(s,dep,ix,t){if(!this._warmActive&&((s.mode==='metro'&&this.physicalMetro)||(s.mode==='tram'&&this.physicalTram)))return;const id=s.id+'@'+dep;
-  if(this.runs.has(id))return;const v=this._fleet(s,dep);const r=this._run(id,s,{capacity:v?.maxPassengers,seats:v?.seats});r.fleetId=v?.fleetId;r.departure=dep;r.index=ix-1;this._schedule(t,'remote',{r,ix,gen:r.gen});}
+  if(this.runs.has(id))return;const v=this._fleet(s,dep);const r=this._run(id,s,{capacity:v?.maxPassengers,seats:v?.seats});r.fleetId=v?.fleetId;r.doors=v?.doors;r.departure=dep;r.index=ix-1;this._schedule(t,'remote',{r,ix,gen:r.gen});}
  _run(id,s,o){let r=this.runs.get(id);if(!r){r={id,service:s.id,line:s.line,name:s.name,mode:s.mode,dir:s.dir,cap:o.capacity||s.capacity||(s.mode==='metro'?1000:72),seats:o.seats??s.seats??(s.mode==='metro'?250:25),load:0,loads:new Map(),index:-1,gen:0,seen:new Map(),physical:false};this.runs.set(id,r);}return r;}
  _byNow(t){let a=Number(t);if(!Number.isFinite(a))return this.now??0;if(this.now!=null&&a>=0&&a<DAY){let b=Math.floor(this.now/DAY)*DAY+a;if(b<this.now-DAY/2)b+=DAY;else if(b>this.now+DAY/2)b-=DAY;a=b;}return a;}
  syncClock(t,dt=0){if(!Number.isFinite(t))return this.now??0;const v=this._byNow(t);if(this.clockHint==null||Math.abs(v-this.clockHint)>0.0001){this.clockHint=v;this.advanceTo(Math.max(this.target??v,v));}else if(dt>0)this.advanceTo((this.target??v)+dt);return this.now;}
@@ -124,6 +167,7 @@ export class CityFlow {
    if(this.nextDemand<=next){const end=this.nextDemand;this.nextDemand=end+15;
     if(this.lastDemand!=null)this.demand.step(this.lastDemand,end,g=>this.add(g));if(this.lastDemand!=null)this.events?.sample(this.demand,end);this.lastDemand=end;this._flush();continue;}
    this.heap.pop();switch(e.tag){
+    case 'compact-choice':this._compactEvent(e.d);break;
     case 'departure':this._startService(e.d,e.t,0,e.t);this._nextDeparture(e.d,e.t+0.01);break;
     case 'remote':this._remote(e.d);break;
     case 'hire':this.hire.process(e.d);break;
@@ -137,7 +181,7 @@ export class CityFlow {
  _remote({r,ix,gen}){if(r.gen!==gen||r.physical||!this.runs.has(r.id))return;const s=this.net.serviceById.get(r.service);if(!s||!this._warmActive&&s.mode==='tram'&&this.physicalTram)return;
    if(!this.q.has(this._queueKey(s.stops[ix],s.id))&&!r.load){r.index=ix;const b=this._opsBucket(s);b.calls++;b.capSum+=r.cap;this.live.visits++;
   const k=this._queueKey(s.stops[ix],s.id),prev=this.lastVisits.get(k);if(prev!=null&&this.now>prev){b.headSec+=this.now-prev;b.headSamples++;}this.lastVisits.set(k,this.now);}
-   else {this._exchange(r,s,{stop:s.stops[ix],stopIndex:ix,now:this.now,terminal:ix===s.stops.length-1},false);}
+   else {this._exchange(r,s,{stop:s.stops[ix],stopIndex:ix,now:this.now,terminal:ix===s.stops.length-1,doors:r.doors},false);}
    if(ix+1<s.stops.length){const base=Math.max(6,s.travelSec?.[ix]??(s.arrivals[ix+1]-s.arrivals[ix]));const extra=Math.max(0,(r.lastDwell||0)-(s.mode==='metro'?22:10))*(this.opts.timeScale??4);
     r.lastDwell=0;this._schedule(this.now+base+extra,'remote',{r,ix:ix+1,gen});}
    else{this._retire(r,s.stops[ix]);}
@@ -176,7 +220,7 @@ export class CityFlow {
  waitingByLine(stop,line){return this.waiting(stop,'bus:'+line+':1')+this.waiting(stop,'bus:'+line+':-1');}
  _service(o){if(!this.net)return;return this.net.serviceById.get(o.service??(o.mode==='metro'?'metro:'+o.line+':'+(o.dir===-1?-1:1)+':'+(o.express?'express':'local'):'bus:'+o.line+':'+(o.dir===-1?-1:1)));}
  _view(r){if(!r)return {vehicle:null,onboard:0,seated:0,standing:0,destinations:[]};return {vehicle:r.id,onboard:r.load,seated:Math.min(r.seats,r.load),standing:Math.max(0,r.load-r.seats),destinations:[...r.loads].map(([stop,a])=>({stop,count:a.reduce((s,g)=>s+g.n,0)}))};}
- claimVehicle(o){if(this.now==null&&Number.isFinite(o.now))this.advanceTo(o.now);else this._init();const s=this._service(o);if(!s||o.vehicle==null)return this._view();const r=this._run(String(o.vehicle),s,o);if(r.service!==s.id){const former=this.net.serviceById.get(r.service);const at=normStop(o.stop,s.mode)||former?.stops[Math.max(0,r.index)]||s.stops[0];for(const a of r.loads.values())for(const g of a){this.live[r.mode]-=g.n;this._rerouteFrom(g,at);}r.load=0;r.loads.clear();Object.assign(r,{service:s.id,line:s.line,name:s.name,mode:s.mode,dir:s.dir,index:-1});}if(!r.physical){r.physical=true;r.gen++;}if(Number.isFinite(o.capacity))r.cap=o.capacity;if(Number.isFinite(o.seats))r.seats=o.seats;
+ claimVehicle(o){if(this.now==null&&Number.isFinite(o.now))this.advanceTo(o.now);else this._init();const s=this._service(o);if(!s||o.vehicle==null)return this._view();const r=this._run(String(o.vehicle),s,o);if(r.service!==s.id){const former=this.net.serviceById.get(r.service);const at=normStop(o.stop,s.mode)||former?.stops[Math.max(0,r.index)]||s.stops[0];for(const a of r.loads.values())for(const g of a){this.live[r.mode]-=g.n;this._rerouteFrom(g,at);}r.load=0;r.loads.clear();Object.assign(r,{service:s.id,line:s.line,name:s.name,mode:s.mode,dir:s.dir,index:-1});}if(!r.physical){r.physical=true;r.gen++;}if(Number.isFinite(o.capacity))r.cap=o.capacity;if(Number.isFinite(o.seats))r.seats=o.seats;if(o.doors===1)r.doors=1;
   if(r.index<0 && Number.isInteger(o.stopIndex)&&o.stopIndex>0)r.index=Math.min(s.stops.length-1,o.stopIndex-1);if(o.departure!=null)r.departure=o.departure;return this._view(r);}
  stopCall(o){if(this.now==null)this.advanceTo(o.now??0);const s=this._service(o);if(!s||o.vehicle==null)return {...this._view(),boarded:0,alighted:0,denied:0,waiting:0,dwell:0};
   this.claimVehicle(o);const r=this.runs.get(String(o.vehicle));const e=o.eventId==null?null:String(o.eventId)+'/'+(o.phase||'both');
@@ -224,6 +268,7 @@ export class CityFlow {
     }
   }
   if(!view){this.live.extraDwellSec+=dwell-base;bucket.remoteDwellSec+=dwell;}bucket.denied+=d;
+  if(s.mode==='bus')compactSignal(this,s.id,r.load,d,false,r.load>=r.cap);
   if(a||b){this.daily.boardings+=b;this.daily.alighted+=a;const k=this._lineKey(s);sum(this.daily.board,k,b);sum(this.daily.stops,stop,b);sum(this.daily.dirs,[k,s.dir,hour(this.now)].join('/'),b);this.daily.hours[hour(this.now)]+=b;this.aggregateLine.set(s.id,.9*(this.aggregateLine.get(s.id)||0)+.1*r.load/Math.max(1,r.cap));}
   this.daily.denied+=d;return view?{...this._view(r),boarded:b,alighted:a,denied:d,waiting:this.waiting(stop,s.id),dwell}:null;}
  _opsBucket(s){const k=this._lineKey(s)+'/'+s.dir+'/'+hour(this.now);let b=this.daily.ops.get(k);
@@ -233,7 +278,7 @@ export class CityFlow {
   r.lastDwellVisit=o.visitId;const b=this._opsBucket(s);b.physicalDwellSec+=o.seconds;b.physicalStops++;this.live.physicalStops++;this.live.physicalDwellSec+=o.seconds;
   this.live.extraDwellSec+=Math.max(0,o.seconds-(o.base??(s.mode==='metro'?20:5)));return true;}
  _rerouteFrom(g,stop){g.at=stop;g.attempt++;if(g.at===g.to){this.live.completed+=g.n;g.state='done';}else if(g.attempt<=2){this.live.reroutes+=g.n;this._request(g);}else{this.abandonReasons.withdrawal+=g.n;g.state='abandon';this.live.abandoned+=g.n;}}
- _retire(r,stop){for(const a of r.loads.values())for(const g of a){this.live[r.mode]-=g.n;this._rerouteFrom(g,stop);}r.loads.clear();r.load=0;r.gen++;this.runs.delete(r.id);}
+ _retire(r,stop){if(r.mode==='bus'&&r.departure!=null){const svc=this.net.serviceById.get(r.service);if(r.index===svc?.stops.length-1&&stop===svc.stops.at(-1))compactSignal(this,r.service,r.load,false,true);}for(const a of r.loads.values())for(const g of a){this.live[r.mode]-=g.n;this._rerouteFrom(g,stop);}r.loads.clear();r.load=0;r.gen++;this.runs.delete(r.id);}
  withdraw(vehicle,stop,now){const r=this.runs.get(String(vehicle));if(r)this._retire(r,normStop(stop,r.mode)??this.net.serviceById.get(r.service)?.stops[Math.max(0,r.index)]);this._flush();}
  // Only the first remote arrival following an observed bus is in physical
  // seconds. Keep published departures, existing manifests and all other

@@ -40,8 +40,10 @@ export class BusPhysics {
     this.handbrakeDecel = t.handbrakeDecel ?? 3.0;
     this.reverseMaxSpeed = t.reverseMaxSpeed ?? (this.baseMass > 5000 ? 3.5 : 5);
     // 重心：略偏后（后桥驱动+电池）
-    this.cgToFront = this.L * 0.55;
-    this.cgToRear = this.L * 0.45;
+    // 对标明后悬的刚性短车，以车体中心为积分点，低速转弯后轴不横滑。
+    const rearArm = !t.artic && t.rearOverhang != null ? this.length / 2 - t.rearOverhang : null;
+    this.cgToFront = rearArm == null ? this.L * 0.55 : this.L - rearArm;
+    this.cgToRear = rearArm ?? this.L * 0.45;
     this.Cf = t.corneringFront || 9.5; // 侧偏刚度系数：N/rad 每 N 垂直载荷
     this.Cr = t.corneringRear || 11;
     this.reset(0, 0, 0);
@@ -92,7 +94,7 @@ export class BusPhysics {
     const av = Math.abs(v);
 
     // ---- 转向：速度相关最大角 + 速率限制 ----
-    const speedLimitFactor = 1 / (1 + (av * av) / 220);
+    const speedLimitFactor = 1 / (1 + (av * av) / (this.def.steeringSpeedScale ?? 220));
     const target = steerIn * this.maxSteer * speedLimitFactor;
     const rate = this.steerRate * (av < 0.3 ? 0.8 : 1);
     this.steerAngle += clamp(target - this.steerAngle, -rate * dt, rate * dt);
@@ -114,7 +116,8 @@ export class BusPhysics {
     const Favail = Math.min(this.maxForce, powerLimited, ride ? this.baseMass * (ride.accel + .09) : Infinity) * clamp(env.powerScale ?? 1, 0, 1);
     if (gear === 'D' && !input.handbrake) {
       Fdrive = thr * Favail;
-      if (v > this.maxSpeed) Fdrive *= clamp(1 - (v - this.maxSpeed) * 2, 0, 1);
+      if (this.def.speedGovernor) Fdrive *= clamp((this.maxSpeed-v)/.45,0,1);
+      else if (v > this.maxSpeed) Fdrive *= clamp(1 - (v - this.maxSpeed) * 2, 0, 1);
     } else if (gear === 'R' && !input.handbrake) {
       // 修复轮 2（B01）倒挡联锁的第二道：车还在向前走时不给倒车牵引力（等同空挡）。第一道在 Input.shift()。
       if (v <= 0.5) {

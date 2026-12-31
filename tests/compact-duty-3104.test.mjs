@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {buildCitySteps,buildCity} from '../src/city.js';
+import {BusDepotOperations} from '../src/bus_depot_ops.js';
+import * as V from '../src/vehicles.js';
+import {CityFlow} from '../src/flow_system.js';
+import {compactChoice,compactSignal,compactDecisionKey,compactRoadEligible} from '../src/compact_bus_dispatch.js';
+let city;
+if(process.env.PLAN){const plan=JSON.parse(readFileSync(process.env.PLAN,'utf8'));let q,it=buildCitySteps(20261029,false,{plan});do{q=it.next()}while(!q.done);city=q.value;}else city=buildCity(20261029);
+const key='city_electric_6m';
+assert(V.BUS_TYPES[key]);const f=V;
+const t=performance.now(),op=new BusDepotOperations(city,city.busDepots,f,4);
+console.log('setup',JSON.stringify({ms:performance.now()-t,stock:op.roster.length,slots:op.compactSlots.length,small:op.roster.filter(v=>v.compactPilot).map(v=>({id:v.fleetId,line:city.lines[v.lineId].name,depot:v.depot.name,slots:v.compactBlocks.length})),slotList:op.compactSlots.map(s=>({id:s.id,medium:s.v8?.fleetId,line:s.p.line.name,at:s.at,start:s.start,end:s.end,earliest:s.earliest,endAt:s.endAt,prior:s.prior,ceiling:s.ceiling}))}));
+assert(op.compactSlots.length);
+const old=new BusDepotOperations(city,city.busDepots,V.BUS_TYPES[key]?{...V,BUS_TYPES:Object.fromEntries(Object.entries(V.BUS_TYPES).filter(([k])=>k!==key))}:V,4);
+assert.equal(op.plans.reduce((n,p)=>n+p.table.length,0),old.plans.reduce((n,p)=>n+p.table.length,0));
+for(const v of old.roster){const n=op.fleetIndex.get(v.fleetId);assert.equal(n.typeKey,v.typeKey);assert.equal(n.depot.id,v.depot.id);}
+for(const v of op.roster.filter(s=>s.compactPilot)){
+ const row=op.outdoor.get(v.depot.id).get(v.fleetId);assert(row&&row.bayIndex!==v.depot.guestBayIndex);
+ const slots=op.compactSlots.filter(s=>s.v===v).sort((a,b)=>a.earliest-b.earliest);
+ for(let i=1;i<slots.length;i++)assert(slots[i-1].endAt<=slots[i].earliest);
+}
+const slot=op.compactSlots.find(s=>s.v&&s.prior!=null&&s.prior<=12);
+assert(slot&&compactRoadEligible(slot.p.line,f.BUS_TYPES[key]));
+const s=slot;
+const flow=new CityFlow(city,{sync:true,dailyTrips:0,scale:1});
+flow._init();flow.busOps=op;flow.now=s.at;flow.target=s.at;
+assert(compactChoice(flow,s,0,{bootstrap:true}));
+const f1=flow._fleet(flow.net.serviceById.get(s.services[0]),s.start);assert(f1.maxPassengers>=45);
+op.setCompactChoice(s.id,0,true);
+const tr=op.trip(s.p,0,s.i);assert.equal(tr.vehicle.typeKey,key);
+if(tr.next)assert.equal(tr.next.vehicle,tr.vehicle);
+assert.equal(op.dutyFor(tr.vehicle,0).trips.length,tr.next?2:1);
+assert.equal(op.vehicleForTrip(s.p,0,s.i,new Map([[compactDecisionKey(s,0),false]])).typeKey,s.normal.typeKey);
+assert.equal(flow._fleet(flow.net.serviceById.get(s.services[0]),s.start).maxPassengers,18);
+for(const id of s.services)compactSignal(flow,id,15,true,false);
+assert.equal(compactChoice(flow,s,0),false,'full or denied recent trip protects new capacity');
+op.setCompactChoice(s.id,1,false);
+assert.equal(op.trip(s.p,1,s.i).vehicle.typeKey,s.normal.typeKey);
+assert.equal(op.trip(s.p,0,s.i).vehicle.typeKey,key,'earlier duty remains locked');
+console.log('passed stock/mixed duty and full-load fallback',JSON.stringify({line:s.p.line.name,slot:s.id,default:s.normal.typeKey,compact:tr.vehicle.fleetId,linked:!!tr.next}));
+// Real CityFlow departure event and warm-ledger transfer. Demand is controlled
+// for this fixture; no new random passengers are added by the implementation.
+const {cloneWarmLedger}=await import('../src/flow_warm_start.js');
+const {hydrateFlowNetwork}=await import('../src/flow_network.js');
+const newOps=()=>new BusDepotOperations(city,city.busDepots,f,4);
+const low=new CityFlow(city,{sync:true,dailyTrips:0,scale:1});
+low._init();low.bindBusOps(newOps(),false);
+low.advanceTo(s.at-1);low.advanceTo(s.at+1);
+assert.equal(low.compactChoices.get(compactDecisionKey(s,0)),true);
+const lsvc=low.net.serviceById.get(s.services[0]);
+assert.equal(low._fleet(lsvc,s.start).maxPassengers,18);
+if(s.link){const back=low.net.serviceById.get(s.services[1]);assert.equal(low._fleet(back,s.link.plan.table[s.link.index]).maxPassengers,18);}
+const copy=cloneWarmLedger(low,{sync:true});
+copy.bindBusOps(newOps(),true);
+assert.equal(copy.busOps.trip(copy.busOps.byKey.get(s.p.key),0,s.i).vehicle.typeKey,key);
+assert.equal(copy._fleet(copy.net.serviceById.get(s.services[0]),s.start).maxPassengers,18);
+assert.notEqual(low.compactChoices,copy.compactChoices);
+const high=new CityFlow(city,{sync:true,dailyTrips:0,scale:1});
+high._init();high.bindBusOps(newOps(),false);
+high.advanceTo(s.at-30);
+const svc=high.net.serviceById.get(s.services[0]),from=svc.stops[0],to=svc.stops[1];
+high.add({count:15,from,to,departSec:high.now,direct:{service:svc.id,from,to,boardIndex:0,alightIndex:1}});
+high.advanceTo(s.at-1);assert.equal(high.waiting(from,svc.id),15);
+high.advanceTo(s.at+1);
+const expected=s.v8?'b8':false;
+assert.equal(high.compactChoices.get(compactDecisionKey(s,0)),expected,'15 waiting chooses 8m if legal, otherwise original bus');
+assert.equal(high._fleet(svc,s.start).maxPassengers,s.v8?45:f.BUS_TYPES[s.normal.typeKey].maxPassengers);
+console.log('passed actual event + warm clone + demand spike',JSON.stringify({service:svc.id,smallLow:18,bigHigh:high._fleet(svc,s.start).maxPassengers,wait:high.waiting(from,svc.id),selected:low.compactChoices.get(compactDecisionKey(s,0))}));
+
+const m=op.compactSlots.find(q=>q.v8&&q.prior!=null&&q.prior<=26);
+assert(m&&m.p.line.type==='normal'&&!m.v,'ordinary line defaults to existing 8m stock, not 6m');
+const med=new CityFlow(city,{sync:true,dailyTrips:0,scale:1});
+med._init();med.bindBusOps(newOps(),false);
+med.advanceTo(m.at-30);
+const ms=med.net.serviceById.get(m.services[0]),mf=ms.stops[0],mt=ms.stops[1];
+med.add({count:18,from:mf,to:mt,departSec:med.now,direct:{service:ms.id,from:mf,to:mt,boardIndex:0,alightIndex:1}});
+med.advanceTo(m.at+1);
+assert.equal(med.compactChoices.get(compactDecisionKey(m,0)),'b8');
+assert.equal(med._fleet(ms,m.start).maxPassengers,45);
+const phys=newOps();phys.setCompactChoice(m.id,0,'b8');
+const mid=phys.trip(phys.byKey.get(m.p.key),0,m.i);assert.equal(mid.vehicle.typeKey,'b8');
+assert.equal(mid.depot.id,m.normal.depot.id);
+if(mid.next)assert.equal(mid.vehicle,mid.next.vehicle);
+assert(mid.vehicle.lineId!==m.p.line.id||mid.vehicle.reserve);
+console.log('ordinary medium block uses existing 8m reserve',JSON.stringify({line:m.p.line.name,stockId:mid.vehicle.fleetId,prior:m.prior,wait:18,original:m.normal.typeKey,capacity:45}));

@@ -3,6 +3,7 @@ export const BUS_SAFETY_PROFILES = Object.freeze({
   b12: { turn: 'short' },
   e12: { turn: 'safe', lowSpeed: true },
   b10: { turn: 'short' },
+  city_electric_6m: { turn: 'short', lowSpeed: true },
   b8: { turn: 'short', lowSpeed: true },
   b18: { turn: 'short' },
   t12: { turn: 'full' },
