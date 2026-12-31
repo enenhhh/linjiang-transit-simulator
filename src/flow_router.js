@@ -6,7 +6,7 @@ class Heap{
   constructor(){this.a=[]}push(x){const a=this.a;let i=a.length;a.push(x);while(i){let p=(i-1)>>>1;if(a[p].score<=x.score)break;a[i]=a[p];i=p}a[i]=x}
   pop(){const a=this.a,top=a[0],x=a.pop();if(a.length){let i=0,n=a.length;while(2*i+1<n){let j=2*i+1;if(j+1<n&&a[j+1].score<a[j].score)j++;if(a[j].score>=x.score)break;a[i]=a[j];i=j}a[i]=x}return top}
 }
-// Reusable numeric heap for the static lower-bound Dijkstra. Keep the
+// Reusable numeric heap for the rail fare Dijkstra. Keep the
 // original <= insertion and >= removal comparisons, with the same left
 // preference on equal children: distances and processing order are exact.
 class NumericHeap {
@@ -47,13 +47,43 @@ function numericReverse(rows){
   const offset=new Uint32Array(rows.length+1);
   for(let i=0;i<rows.length;i++){
     offset[i]=count;
-    for(const [_,w] of rows[i])if(!Number.isFinite(w))return null;
+    for(const [_,w] of rows[i])if(!Number.isFinite(w)||w<0)return null;
     count+=rows[i].length;
   }
   offset[rows.length]=count;
   const to=new Int32Array(count),sec=new Float64Array(count);let n=0;
   for(const row of rows)for(const [i,w] of row){to[n]=i;sec[n++]=w;}
   return {offset,to,sec};
+}
+// Only the static reverse distances are used, never the order or predecessors.
+// Buckets schedule work, not costs. Every strict Float64 improvement is queued,
+// even after a pop in the same bucket (short/zero edges and the overflow bin).
+// Nonnegative times cannot improve a bucket we have already drained.
+function reverseQueue(size){
+  const bins=1024,next=new Int32Array(size+bins),prev=new Int32Array(size);
+  return function distances({offset,to,sec},d,end){
+    // Extra slots at the end of next[] are linked-list heads.
+    next.fill(-1,size);prev.fill(-1);
+    next[size]=end;next[end]=-1;prev[end]=size;
+    let last=size;
+    for(let head=size;head<=last;head++){
+      while(next[head]!==-1){
+        const i=next[head],score=d[i],after=next[i];
+        next[head]=after;if(after!==-1)prev[after]=head;prev[i]=-1;
+        for(let k=offset[i];k<offset[i+1];k++){
+          const j=to[k],v=score+sec[k];if(v>=d[j])continue;
+          d[j]=v;
+          const old=prev[j];
+          if(old!==-1){
+            const tail=next[j];next[old]=tail;if(tail!==-1)prev[tail]=old;
+          }
+          const bin=size+Math.min(bins-1,Math.floor(v/32)),first=next[bin];
+          if(bin>last)last=bin;
+          next[bin]=j;prev[j]=bin;next[j]=first;if(first!==-1)prev[first]=j;
+        }
+      }
+    }
+  };
 }
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 function waitAt(s,i,t){
@@ -95,9 +125,17 @@ export function hydrateFlowNetwork(data){
     }
   }
   for(const w of walks){let a=internal.get(w.from),b=internal.get(w.to);if(a==null||b==null)continue;walkTo[a].push({...w,b});walkFrom[b].push(a);reverse[b].push([a,w.sec]);}
-  const packed=numericReverse(reverse),boundHeap=new NumericHeap(Math.max(16,Math.min(stops.length,2048))),
+  const packed=numericReverse(reverse),distances=reverseQueue(stops.length),
     frontier=new Int32Array(stops.length+1),sweptScratch=new Int32Array(services.length),walkSeen=new Uint8Array(stops.length);
   if(packed)reverse.length=0;
+  // Flatten alight incidences for repeated reverse scans; preserve line order.
+  const offsets=new Uint32Array(stops.length+1);
+  for(let i=0;i<stops.length;i++)offsets[i+1]=offsets[i]+alights[i].length;
+  const lines=new Int32Array(offsets[stops.length]),indices=new Int32Array(lines.length);
+  for(let i=0;i<stops.length;i++){
+    let a=offsets[i];for(const [n,j] of alights[i]){lines[a]=n;indices[a++]=j;}
+  }
+  alights.length=0;
   // Only stops that have rail edges need a fare matrix. Use a compact dense
   // index, not a full-city 2955x2955 allocation. The same undirected rail
   // adjacency, shortest distances and fare boundaries are retained.
@@ -131,13 +169,7 @@ export function hydrateFlowNetwork(data){
     if(bounds.has(end)){stats.treeHits++;const b=bounds.get(end);bounds.delete(end);bounds.set(end,b);return b}stats.treeBuilds++;
     const d=new Float64Array(stops.length);d.fill(Infinity);d[end]=0;
     if(packed){
-      const h=boundHeap,{offset,to,sec}=packed;h.clear();h.push(end,0);
-      while(h.length){
-        const i=h.pop(),score=h.score;if(score!==d[i])continue;
-        for(let k=offset[i];k<offset[i+1];k++){
-          const j=to[k],v=score+sec[k];if(v>=d[j])continue;d[j]=v;h.push(j,v);
-        }
-      }
+      distances(packed,d,end);
     }else{
       const h=new Heap();h.push({i:end,score:0});
       while(h.a.length){const q=h.pop();if(q.score!==d[q.i])continue;
@@ -147,6 +179,7 @@ export function hydrateFlowNetwork(data){
     // each marked platform is queued once (plus possible root self-edge).
     // Only the returned distances/hops stay in the LRU. Scratch is reused.
     const hops=new Uint8Array(stops.length);hops.fill(255);
+    const serviceHops=new Uint8Array(services.length);serviceHops.fill(255);
     const egress=new Map(walkFrom[end].map(v=>[v,walkTo[v].find(w=>w.b===end)]));
     const swept=sweptScratch;swept.fill(0);walkSeen.fill(0);
     let first=0,last=1;frontier[0]=end;hops[end]=0;
@@ -155,23 +188,31 @@ export function hydrateFlowNetwork(data){
       const limit=last;
       while(first<limit){
         const i=frontier[first++];
-        for(const [n,j] of alights[i]){
-          if(j<=swept[n])continue;
-          for(let k=swept[n];k<j;k++){
-            const p=at[n][k];
+        for(let a=offsets[i];a<offsets[i+1];a++){
+          const n=lines[a],j=indices[a],start=swept[n];
+          if(j<=start)continue;
+          // First alight reached by BFS gives the smallest possible leg
+          // count from ANY boarding on this service, including this ride.
+          if(!start)serviceHops[n]=depth;
+          const route=at[n];
+          for(let k=start;k<j;k++){
+            const p=route[k];
             if(hops[p]===255){hops[p]=depth;frontier[last++]=p;}
             // The first scan marks every immediate predecessor it can.
             // All later scans of this same stop have no new predecessor.
             if(!walkSeen[p]){
               walkSeen[p]=1;
-              for(const v of walkFrom[p])if(hops[v]===255){hops[v]=depth;frontier[last++]=v;}
+              const incoming=walkFrom[p];
+              for(let z=0;z<incoming.length;z++){
+                const v=incoming[z];if(hops[v]===255){hops[v]=depth;frontier[last++]=v;}
+              }
             }
           }
           swept[n]=j;
         }
       }
     }
-    const pair={d,hops,egress};if(bounds.size>=256)bounds.delete(bounds.keys().next().value);bounds.set(end,pair);return pair;
+    const pair={d,hops,egress,serviceHops};if(bounds.size>=256)bounds.delete(bounds.keys().next().value);bounds.set(end,pair);return pair;
   };
   function nearest(x,z,limit=3,metres=700,mode){
     const out=[];const radius=Number.isFinite(metres)?Math.max(0,metres):30000;
@@ -228,7 +269,7 @@ export function hydrateFlowNetwork(data){
       if(w>maxWait||Math.abs(load(s)-prev.crowding)>.16){ok=false;break;}
       answer.push({...prev,waitSec:w});t+=prev.walkSec+w+prev.rideSec;
     }if(ok){stats.hits++;return answer}}
-    const {d:bound,hops,egress}=limits(end);if(!Number.isFinite(bound[origin])||hops[origin]>maxLegs)return null;
+    const {d:bound,hops,egress,serviceHops}=limits(end);if(!Number.isFinite(bound[origin])||hops[origin]>maxLegs)return null;
     const minW=Math.min(timeW,walkW),q=new Heap(),best=new Map();
     const root={i:origin,t:now,c:0,depth:0,path:null,m:0,mode:'',svc:null,score:bound[origin]*minW};q.push(root);
     // A cached OD template is only a candidate upper bound, never an excuse to ignore
@@ -258,9 +299,13 @@ export function hydrateFlowNetwork(data){
       for(let e=-1;e<choices.length;e++){
         const edge=e<0?null:choices[e];
         const v=edge?edge.b:u.i;if(edge&&u.m+edge.m>maxWalk)continue;
-        for(const [n,k] of boards[v]){
-          const s=services[n],same=s.id===u.svc;
+        const boarding=boards[v];
+        for(let b=0;b<boarding.length;b++){
+          const n=boarding[b][0],k=boarding[b][1],s=services[n],same=s.id===u.svc;
           if(banned(s.id)||(same&&!(s.loop&&k===0&&u.path?.leg.alightIndex===s.stops.length-1)))continue;
+          // All downstream stops would fail the existing hops check.
+          // Preserve callback invocations for custom crowding functions.
+          if(u.depth+serviceHops[n]>maxLegs&&typeof crowd!=='function')continue;
           const paid=samePaid(u.mode,s.mode,edge?.kind);
           const lastService=paid&&u.svc?serviceById.get(u.svc):null;
           const samePlatform=lastService&&lastService.line===s.line&&lastService.dir===s.dir&&!edge;
@@ -271,9 +316,10 @@ export function hydrateFlowNetwork(data){
           const baseline=u.c+walkSec*walkW+wait*waitW+(u.depth?changeW:0)+costFare(u.mode,s.mode,edge?.kind,s)*fareW;
           if(baseline>=complete)continue;
           const crowding=load(s),rideWeight=timeW+crowdW*Math.max(0,crowding-.45);
-          for(let j=k+1;j<s.stops.length;j++){
-            const p=at[n][j];if(u.depth+1+hops[p]>maxLegs)continue;
-            const ride=s.arrivals[j]-s.arrivals[k],rideCost=baseline+ride*rideWeight;
+          const route=at[n],arrivals=s.arrivals,depart=arrivals[k];
+          for(let j=k+1;j<route.length;j++){
+            const p=route[j];if(u.depth+1+hops[p]>maxLegs)continue;
+            const ride=arrivals[j]-depart,rideCost=baseline+ride*rideWeight;
             // This is exactly the old early break: the non-negative fare
             // increment cannot lower it. Avoid asking for an unused fare.
             if(rideCost>=complete)break;
@@ -296,8 +342,16 @@ export function hydrateFlowNetwork(data){
             const path={leg,prev:u.path};if(finish){const e=(p===end?null:exit),price=c+(e?e.sec*walkW:0);if(price<complete){
                 complete=price;final={leg:{...leg,destination:toId,egressSec:e?.sec||0,egressM:e?.m||0},prev:u.path};
               }if(p===end||depth>=maxLegs)continue}
-            for(const l of labels)if(t<=l.t&&c<=l.c&&m<=l.m&&depth<=l.depth)l.dead=true;
-            const next={i:p,t,c,depth,path,m,mode:s.mode,svc:s.id,score,railEntry,railPrice};const keep=labels.filter(l=>!l.dead);
+            // This per-tag list is private. Compact in place, preserving
+            // stable tie order and dead flags on labels still in the heap.
+            const keep=labels;let count=0;
+            for(let a=0;a<labels.length;a++){
+              const l=labels[a];
+              if(t<=l.t&&c<=l.c&&m<=l.m&&depth<=l.depth)l.dead=true;
+              else keep[count++]=l;
+            }
+            keep.length=count;
+            const next={i:p,t,c,depth,path,m,mode:s.mode,svc:s.id,score,railEntry,railPrice,dead:false};
             // Bound pathological multi-criteria expansion by retaining the two cheap
             // plus two early alternatives per stop; no route edges are randomly dropped.
             keep.push(next);if(keep.length>4){const cheap=keep.toSorted?keep.toSorted((a,b)=>a.c-b.c):[...keep].sort((a,b)=>a.c-b.c);
@@ -318,7 +372,10 @@ export function hydrateFlowNetwork(data){
   // 用方向和站序快速筛选有直达机会的出入口对，具体可乘时间和容量仍由 plan 判定。
   function direct(a,b){
     const i=internal.get(a),j=internal.get(b);
-    return i!=null&&j!=null&&boards[i].some(([n,k])=>alights[j].some(([m,t])=>n===m&&t>k));
+    if(i==null||j==null)return false;
+    for(const [n,k] of boards[i])for(let a=offsets[j];a<offsets[j+1];a++)
+      if(lines[a]===n&&indices[a]>k)return true;
+    return false;
   }
   // A scale change affects only 36 edges. Keep all physical manifests,
   // OD cohorts and non-T1 services. Refresh the reverse search lower bounds

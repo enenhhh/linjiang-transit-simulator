@@ -1,0 +1,1402 @@
+{
+  "node": "v24.24.0",
+  "order": [
+    "base",
+    "opt"
+  ],
+  "citySeed": 20261029,
+  "seed": 102,
+  "startDate": "2026-12-31",
+  "files": [
+    [
+      "310c69e26cba8b9fc5683bc611430c3ee7d705080e602b52a336facb44575cef",
+      "0ea931991e4d76c5afc56f236cfe7654076130d2750f8418c7197c2d839b9763"
+    ],
+    [
+      "a3d8f5e05953208f4356a0c1cf5aa345d48eebafdcfeb228f416c09b40676b85",
+      "b0bb935f079f48b8fac2dabcf8275786f3aaa8cf2f23e0129c3c1b3099a96155"
+    ]
+  ],
+  "city": {
+    "stops": 2974,
+    "walks": 2844,
+    "services": 440,
+    "dailyTrips": 867876
+  },
+  "method": "CityFlow.advanceTo, sync, clear hire market, T1 scale 4, depot operations. Alternate AB/BA each minute. Cold start separate. Plan CPU = main thread user + system, comparisons and hashing outside timers.",
+  "measured": {
+    "from": 27000,
+    "to": 27600,
+    "od": 1594,
+    "plans": 4409,
+    "uncached": 4409,
+    "draws": 74412,
+    "totals": [
+      {
+        "planCpuMs": 5366.014,
+        "planWallMs": 5509.399862000719,
+        "replayCpuMs": 46466.164,
+        "replayWallMs": 47577.940115000034
+      },
+      {
+        "planCpuMs": 2524.9809999999998,
+        "planWallMs": 2584.624798999881,
+        "replayCpuMs": 34087.385,
+        "replayWallMs": 34839.39480899999
+      }
+    ],
+    "speedup": {
+      "planCpuMs": 2.125170050784541,
+      "planWallMs": 2.1316052775368317,
+      "replayCpuMs": 1.3631483905262898,
+      "replayWallMs": 1.3656362395453931
+    },
+    "cpuSavedPercent": 52.944941999778614,
+    "medianMinutePlanSpeedup": 1.7916598395520222,
+    "fasterMinutes": 9
+  },
+  "rows": [
+    {
+      "now": 27000,
+      "order": [
+        0,
+        1
+      ],
+      "times": [
+        {
+          "planCpuMs": 2137.0939999999982,
+          "planWallMs": 2092.2920180000365,
+          "replayCpuMs": 24906.041,
+          "replayWallMs": 25213.568023000003
+        },
+        {
+          "planCpuMs": 1773.7210000000007,
+          "planWallMs": 1827.6608060003055,
+          "replayCpuMs": 34467.581,
+          "replayWallMs": 36353.711614
+        }
+      ],
+      "requests": 1943,
+      "od": 709,
+      "accepted": 709,
+      "draws": 33129,
+      "modes": {
+        "null": 452,
+        "bus+metro+bus+bus": 98,
+        "bus+bus+bus+bus": 150,
+        "bus+metro+metro+bus": 123,
+        "metro+bus+bus+metro": 10,
+        "bus+metro+bus": 117,
+        "bus+bus+metro+bus": 86,
+        "bus+metro+metro": 55,
+        "bus+bus": 79,
+        "metro+metro+bus": 52,
+        "metro+metro": 187,
+        "bus+bus+bus+metro": 11,
+        "bus+metro+metro+metro": 21,
+        "metro+bus+bus": 19,
+        "bus+bus+metro+metro": 27,
+        "bus+bus+bus": 139,
+        "metro+metro+metro": 48,
+        "metro+bus": 50,
+        "metro+metro+metro+bus": 8,
+        "metro": 70,
+        "metro+bus+metro": 8,
+        "bus+metro": 30,
+        "metro+metro+bus+bus": 38,
+        "bus": 25,
+        "bus+bus+metro": 24,
+        "metro+metro+metro+metro": 3,
+        "metro+bus+bus+bus": 13
+      },
+      "stats": {
+        "requests": 1943,
+        "hits": 0,
+        "templateHits": 108,
+        "templatesRevalidated": 110,
+        "templateWins": 80,
+        "treeHits": 1250,
+        "treeBuilds": 693,
+        "expanded": 58964,
+        "cacheSize": 1491,
+        "templateSize": 1384
+      },
+      "live": {
+        "generated": 8775,
+        "planning": 0,
+        "walking": 6439,
+        "waiting": 1124,
+        "bus": 0,
+        "metro": 0,
+        "tram": 0,
+        "completed": 0,
+        "abandoned": 816,
+        "reroutes": 0,
+        "visits": 16,
+        "extraDwellSec": 0,
+        "physicalStops": 0,
+        "physicalDwellSec": 0,
+        "hireWait": 396,
+        "hireRide": 0
+      },
+      "boardings": 0,
+      "transfers": {},
+      "exact": true,
+      "sha256": "0779a158f1746d1052c1518a0f7dc17edb158d1102431720c0a7b0f6eefe7748"
+    },
+    {
+      "now": 27060,
+      "order": [
+        1,
+        0
+      ],
+      "times": [
+        {
+          "planCpuMs": 469.4879999999999,
+          "planWallMs": 461.708613000068,
+          "replayCpuMs": 5048.153,
+          "replayWallMs": 5639.943990999993
+        },
+        {
+          "planCpuMs": 229.5670000000001,
+          "planWallMs": 225.38382500012813,
+          "replayCpuMs": 3695.274,
+          "replayWallMs": 3708.700475000005
+        }
+      ],
+      "requests": 464,
+      "od": 170,
+      "accepted": 170,
+      "draws": 7484,
+      "modes": {
+        "metro+metro+bus+bus": 14,
+        "metro+metro": 52,
+        "metro+bus": 6,
+        "bus+metro+metro": 12,
+        "null": 126,
+        "bus+bus+bus+bus": 47,
+        "bus+bus": 19,
+        "bus+metro+bus+bus": 19,
+        "bus+metro+metro+bus": 19,
+        "bus+bus+bus": 29,
+        "metro+bus+bus": 7,
+        "bus+metro+bus": 17,
+        "bus+bus+metro+bus": 20,
+        "bus+metro": 8,
+        "metro": 16,
+        "metro+metro+bus": 13,
+        "bus+bus+metro": 7,
+        "metro+bus+bus+bus": 3,
+        "metro+metro+metro+bus": 7,
+        "bus+bus+metro+metro": 4,
+        "metro+metro+metro": 9,
+        "bus+metro+metro+metro": 5,
+        "bus": 2,
+        "metro+bus+bus+metro": 2,
+        "bus+metro+bus+metro": 1
+      },
+      "stats": {
+        "requests": 2407,
+        "hits": 0,
+        "templateHits": 150,
+        "templatesRevalidated": 158,
+        "templateWins": 108,
+        "treeHits": 1572,
+        "treeBuilds": 835,
+        "expanded": 73117,
+        "cacheSize": 1829,
+        "templateSize": 1681
+      },
+      "live": {
+        "generated": 10961,
+        "planning": 0,
+        "walking": 7391,
+        "waiting": 1587,
+        "bus": 136,
+        "metro": 313,
+        "tram": 0,
+        "completed": 0,
+        "abandoned": 1092,
+        "reroutes": 0,
+        "visits": 924,
+        "extraDwellSec": 241.07500000000005,
+        "physicalStops": 0,
+        "physicalDwellSec": 0,
+        "hireWait": 434,
+        "hireRide": 8
+      },
+      "boardings": 449,
+      "transfers": {},
+      "exact": true,
+      "sha256": "58dd2effe88566f749a41c7c3db1ff2e01b43727a299e6d34297e4a49cde5ebd"
+    },
+    {
+      "now": 27120,
+      "order": [
+        0,
+        1
+      ],
+      "times": [
+        {
+          "planCpuMs": 349.02400000000006,
+          "planWallMs": 372.424380000215,
+          "replayCpuMs": 2980.203,
+          "replayWallMs": 3027.4667740000004
+        },
+        {
+          "planCpuMs": 401.017,
+          "planWallMs": 424.66218100013793,
+          "replayCpuMs": 4818.336,
+          "replayWallMs": 5207.680254999999
+        }
+      ],
+      "requests": 444,
+      "od": 167,
+      "accepted": 167,
+      "draws": 7550,
+      "modes": {
+        "bus+bus": 28,
+        "metro+metro": 38,
+        "bus": 5,
+        "bus+metro+bus": 30,
+        "bus+bus+bus+bus": 30,
+        "bus+metro+metro+bus": 36,
+        "bus+bus+metro": 12,
+        "null": 90,
+        "bus+bus+bus": 35,
+        "bus+metro+bus+bus": 20,
+        "bus+metro+metro+metro": 7,
+        "metro+metro+metro": 15,
+        "bus+bus+metro+metro": 5,
+        "bus+metro+metro": 11,
+        "bus+bus+bus+metro": 4,
+        "bus+metro+bus+metro": 1,
+        "metro+metro+bus": 15,
+        "metro+metro+bus+bus": 6,
+        "metro+bus+metro": 4,
+        "metro+bus+bus": 7,
+        "metro+metro+metro+bus": 3,
+        "metro+bus+bus+metro": 3,
+        "bus+bus+metro+bus": 21,
+        "metro": 6,
+        "metro+bus": 3,
+        "metro+bus+bus+bus": 2,
+        "bus+metro": 7
+      },
+      "stats": {
+        "requests": 2851,
+        "hits": 0,
+        "templateHits": 183,
+        "templatesRevalidated": 195,
+        "templateWins": 124,
+        "treeHits": 1865,
+        "treeBuilds": 986,
+        "expanded": 89319,
+        "cacheSize": 2183,
+        "templateSize": 2004
+      },
+      "live": {
+        "generated": 13138,
+        "planning": 0,
+        "walking": 8245,
+        "waiting": 2032,
+        "bus": 576,
+        "metro": 535,
+        "tram": 0,
+        "completed": 0,
+        "abandoned": 1256,
+        "reroutes": 0,
+        "visits": 1822,
+        "extraDwellSec": 969.1805555555554,
+        "physicalStops": 0,
+        "physicalDwellSec": 0,
+        "hireWait": 480,
+        "hireRide": 14
+      },
+      "boardings": 1139,
+      "transfers": {
+        "metro→metro": 28
+      },
+      "exact": true,
+      "sha256": "55cc74096365402d851efe5b18d341ac747a9fa66776b907dc6ced2820dd9bdd"
+    },
+    {
+      "now": 27180,
+      "order": [
+        1,
+        0
+      ],
+      "times": [
+        {
+          "planCpuMs": 1419.0190000000005,
+          "planWallMs": 1406.5331919997698,
+          "replayCpuMs": 11846.182,
+          "replayWallMs": 11876.408129999996
+        },
+        {
+          "planCpuMs": 647.9019999999998,
+          "planWallMs": 615.0151399999158,
+          "replayCpuMs": 8751.281,
+          "replayWallMs": 8798.840415000013
+        }
+      ],
+      "requests": 444,
+      "od": 160,
+      "accepted": 160,
+      "draws": 7424,
+      "modes": {
+        "metro+metro+bus+bus": 7,
+        "null": 101,
+        "bus+metro+bus+bus": 20,
+        "bus+bus+bus+bus": 45,
+        "bus+bus+bus": 44,
+        "metro+bus": 3,
+        "metro": 10,
+        "metro+metro": 31,
+        "bus+metro": 12,
+        "bus+bus": 18,
+        "bus+metro+metro+bus": 33,
+        "bus+bus+metro+bus": 20,
+        "bus+metro+metro": 12,
+        "metro+metro+metro": 9,
+        "metro+bus+bus": 8,
+        "metro+metro+bus": 12,
+        "bus+metro+bus": 29,
+        "bus+bus+bus+metro": 3,
+        "metro+metro+metro+bus": 4,
+        "bus+bus+metro": 5,
+        "metro+bus+metro": 2,
+        "bus+bus+metro+metro": 4,
+        "bus+metro+metro+metro": 4,
+        "metro+bus+bus+metro": 1,
+        "metro+bus+bus+bus": 2,
+        "metro+metro+bus+metro": 2,
+        "bus": 2,
+        "metro+metro+metro+metro": 1
+      },
+      "stats": {
+        "requests": 3295,
+        "hits": 0,
+        "templateHits": 208,
+        "templatesRevalidated": 220,
+        "templateWins": 138,
+        "treeHits": 2171,
+        "treeBuilds": 1124,
+        "expanded": 103749,
+        "cacheSize": 2526,
+        "templateSize": 2322
+      },
+      "live": {
+        "generated": 15250,
+        "planning": 0,
+        "walking": 8166,
+        "waiting": 2935,
+        "bus": 1112,
+        "metro": 1011,
+        "tram": 0,
+        "completed": 0,
+        "abandoned": 1492,
+        "reroutes": 0,
+        "visits": 2758,
+        "extraDwellSec": 1871.6305555555568,
+        "physicalStops": 0,
+        "physicalDwellSec": 0,
+        "hireWait": 508,
+        "hireRide": 26
+      },
+      "boardings": 2212,
+      "transfers": {
+        "metro→metro": 73,
+        "metro→bus": 16
+      },
+      "exact": true,
+      "sha256": "f4fe0e2f88b43ef4bf0d59ccd17c79e50107eb4e5045deec4b34b7df53b1a623"
+    },
+    {
+      "now": 27240,
+      "order": [
+        0,
+        1
+      ],
+      "times": [
+        {
+          "planCpuMs": 1276.2,
+          "planWallMs": 1463.9262070001714,
+          "replayCpuMs": 12313.537,
+          "replayWallMs": 12638.619243000008
+        },
+        {
+          "planCpuMs": 178.371,
+          "planWallMs": 184.13997799984645,
+          "replayCpuMs": 2851.627,
+          "replayWallMs": 2930.4991969999974
+        }
+      ],
+      "requests": 435,
+      "od": 159,
+      "accepted": 159,
+      "draws": 7625,
+      "modes": {
+        "bus+bus": 23,
+        "bus+metro+metro+bus": 33,
+        "bus+metro+metro": 13,
+        "metro+metro": 35,
+        "metro+metro+bus": 14,
+        "bus+bus+metro+bus": 21,
+        "bus+bus+bus+bus": 45,
+        "null": 98,
+        "bus+metro+bus": 26,
+        "bus+metro+bus+bus": 24,
+        "bus+bus+bus": 33,
+        "metro+metro+metro": 11,
+        "metro+bus": 7,
+        "bus+bus+metro+metro": 4,
+        "metro+metro+metro+bus": 4,
+        "bus+metro": 4,
+        "metro+bus+bus": 3,
+        "metro": 8,
+        "metro+bus+metro": 2,
+        "metro+bus+bus+bus": 2,
+        "bus+bus+bus+metro": 4,
+        "bus+metro+metro+metro": 6,
+        "bus": 6,
+        "metro+bus+bus+metro": 1,
+        "metro+metro+bus+bus": 3,
+        "bus+bus+metro": 4,
+        "metro+bus+metro+metro": 1
+      },
+      "stats": {
+        "requests": 3730,
+        "hits": 0,
+        "templateHits": 225,
+        "templatesRevalidated": 236,
+        "templateWins": 145,
+        "treeHits": 2470,
+        "treeBuilds": 1260,
+        "expanded": 117956,
+        "cacheSize": 2863,
+        "templateSize": 2642
+      },
+      "live": {
+        "generated": 17356,
+        "planning": 0,
+        "walking": 8747,
+        "waiting": 3376,
+        "bus": 1751,
+        "metro": 1238,
+        "tram": 0,
+        "completed": 0,
+        "abandoned": 1680,
+        "reroutes": 0,
+        "visits": 3655,
+        "extraDwellSec": 2973.855555555558,
+        "physicalStops": 0,
+        "physicalDwellSec": 0,
+        "hireWait": 534,
+        "hireRide": 30
+      },
+      "boardings": 3170,
+      "transfers": {
+        "metro→metro": 145,
+        "metro→bus": 16,
+        "bus→metro": 12,
+        "bus→bus": 8
+      },
+      "exact": true,
+      "sha256": "f1bad9a8ccf2311be419141f539888b05653e3af47587a84d137f422a30767e3"
+    },
+    {
+      "now": 27300,
+      "order": [
+        1,
+        0
+      ],
+      "times": [
+        {
+          "planCpuMs": 360.4369999999999,
+          "planWallMs": 337.33946999994805,
+          "replayCpuMs": 3191.917,
+          "replayWallMs": 3230.2340079999994
+        },
+        {
+          "planCpuMs": 182.88199999999998,
+          "planWallMs": 221.8010219996795,
+          "replayCpuMs": 3260.013,
+          "replayWallMs": 3332.8519439999945
+        }
+      ],
+      "requests": 454,
+      "od": 158,
+      "accepted": 158,
+      "draws": 7650,
+      "modes": {
+        "metro+bus+bus": 9,
+        "bus+metro+metro+metro": 4,
+        "metro+metro+metro": 11,
+        "null": 119,
+        "bus+bus+metro+metro": 14,
+        "bus+bus+bus+bus": 47,
+        "metro+metro+bus+bus": 5,
+        "bus+metro+metro+bus": 39,
+        "metro+metro+bus": 10,
+        "bus+metro+bus+bus": 22,
+        "bus+bus+bus+metro": 5,
+        "bus": 3,
+        "metro": 6,
+        "bus+bus": 12,
+        "bus+bus+bus": 32,
+        "bus+metro+metro": 16,
+        "metro+metro": 30,
+        "bus+metro+bus": 34,
+        "bus+metro": 5,
+        "bus+bus+metro+bus": 13,
+        "metro+bus+metro": 1,
+        "metro+metro+metro+bus": 6,
+        "metro+bus+bus+metro": 2,
+        "metro+bus": 5,
+        "bus+bus+metro": 3,
+        "metro+metro+metro+metro": 1
+      },
+      "stats": {
+        "requests": 4184,
+        "hits": 0,
+        "templateHits": 243,
+        "templatesRevalidated": 250,
+        "templateWins": 154,
+        "treeHits": 2797,
+        "treeBuilds": 1387,
+        "expanded": 131199,
+        "cacheSize": 3072,
+        "templateSize": 2962
+      },
+      "live": {
+        "generated": 19448,
+        "planning": 0,
+        "walking": 8881,
+        "waiting": 3694,
+        "bus": 2492,
+        "metro": 1865,
+        "tram": 0,
+        "completed": 0,
+        "abandoned": 1908,
+        "reroutes": 0,
+        "visits": 4557,
+        "extraDwellSec": 4355.808333333336,
+        "physicalStops": 0,
+        "physicalDwellSec": 0,
+        "hireWait": 562,
+        "hireRide": 46
+      },
+      "boardings": 4667,
+      "transfers": {
+        "metro→metro": 191,
+        "metro→bus": 16,
+        "bus→metro": 36,
+        "bus→bus": 40
+      },
+      "exact": true,
+      "sha256": "a8869e64dff84de8dc6b291b2a864a3de74c0f8c08ec532eb40e5dbfb4cdf4e8"
+    },
+    {
+      "now": 27360,
+      "order": [
+        0,
+        1
+      ],
+      "times": [
+        {
+          "planCpuMs": 255.01700000000005,
+          "planWallMs": 259.7247890002618,
+          "replayCpuMs": 2202.691,
+          "replayWallMs": 2210.2624810000125
+        },
+        {
+          "planCpuMs": 170.69600000000003,
+          "planWallMs": 178.45898499985924,
+          "replayCpuMs": 2135.332,
+          "replayWallMs": 2164.665974000003
+        }
+      ],
+      "requests": 443,
+      "od": 158,
+      "accepted": 158,
+      "draws": 7364,
+      "modes": {
+        "null": 133,
+        "metro+metro": 31,
+        "bus+metro": 8,
+        "bus+bus+metro+bus": 15,
+        "bus+metro+metro+bus": 38,
+        "bus+metro+bus+bus": 35,
+        "bus+metro+bus": 25,
+        "metro+metro+bus+bus": 4,
+        "bus+bus": 22,
+        "metro+bus+bus": 3,
+        "metro+bus+bus+bus": 1,
+        "bus+bus+bus+bus": 38,
+        "metro": 6,
+        "bus+metro+metro": 10,
+        "bus+bus+bus": 32,
+        "metro+bus+metro": 3,
+        "bus+bus+metro+metro": 5,
+        "bus+metro+metro+metro": 2,
+        "bus": 1,
+        "metro+bus": 3,
+        "metro+metro+metro": 8,
+        "bus+bus+bus+metro": 4,
+        "bus+bus+metro": 9,
+        "metro+metro+bus": 6,
+        "metro+metro+metro+bus": 1
+      },
+      "stats": {
+        "requests": 4627,
+        "hits": 0,
+        "templateHits": 270,
+        "templatesRevalidated": 279,
+        "templateWins": 165,
+        "treeHits": 3098,
+        "treeBuilds": 1529,
+        "expanded": 142564,
+        "cacheSize": 3072,
+        "templateSize": 3245
+      },
+      "live": {
+        "generated": 21544,
+        "planning": 0,
+        "walking": 8981,
+        "waiting": 4127,
+        "bus": 3323,
+        "metro": 2327,
+        "tram": 0,
+        "completed": 0,
+        "abandoned": 2152,
+        "reroutes": 0,
+        "visits": 5447,
+        "extraDwellSec": 5804.991666666669,
+        "physicalStops": 0,
+        "physicalDwellSec": 0,
+        "hireWait": 572,
+        "hireRide": 62
+      },
+      "boardings": 6104,
+      "transfers": {
+        "metro→metro": 291,
+        "metro→bus": 36,
+        "bus→metro": 60,
+        "bus→bus": 40
+      },
+      "exact": true,
+      "sha256": "a4931467c7f2b3f94707143cd416fcff8ad91543d6d16247f0d20f9c325e0096"
+    },
+    {
+      "now": 27420,
+      "order": [
+        1,
+        0
+      ],
+      "times": [
+        {
+          "planCpuMs": 303.7509999999999,
+          "planWallMs": 286.28273500051,
+          "replayCpuMs": 2450.021,
+          "replayWallMs": 2464.999240999983
+        },
+        {
+          "planCpuMs": 185.803,
+          "planWallMs": 204.62849399994593,
+          "replayCpuMs": 2558.466,
+          "replayWallMs": 2584.654175999982
+        }
+      ],
+      "requests": 440,
+      "od": 156,
+      "accepted": 156,
+      "draws": 7156,
+      "modes": {
+        "bus+bus+bus": 42,
+        "metro+bus+bus+metro": 3,
+        "bus+bus+bus+bus": 31,
+        "metro+metro": 28,
+        "bus+bus+bus+metro": 4,
+        "bus+bus+metro": 12,
+        "bus+metro+metro+bus": 32,
+        "bus+bus": 18,
+        "bus+metro+bus+bus": 22,
+        "null": 109,
+        "bus+metro+metro+metro": 9,
+        "metro+metro+metro": 9,
+        "bus+bus+metro+bus": 29,
+        "bus+metro+metro": 11,
+        "bus+metro+bus": 26,
+        "metro+metro+bus": 7,
+        "metro+metro+metro+bus": 4,
+        "bus+metro": 8,
+        "metro+bus+bus": 4,
+        "metro": 9,
+        "metro+bus": 7,
+        "bus+bus+metro+metro": 6,
+        "metro+metro+bus+bus": 5,
+        "bus": 4,
+        "metro+bus+metro": 1
+      },
+      "stats": {
+        "requests": 5067,
+        "hits": 0,
+        "templateHits": 301,
+        "templatesRevalidated": 307,
+        "templateWins": 179,
+        "treeHits": 3392,
+        "treeBuilds": 1675,
+        "expanded": 156737,
+        "cacheSize": 3072,
+        "templateSize": 3546
+      },
+      "live": {
+        "generated": 23620,
+        "planning": 0,
+        "walking": 9361,
+        "waiting": 4446,
+        "bus": 4104,
+        "metro": 2675,
+        "tram": 0,
+        "completed": 0,
+        "abandoned": 2384,
+        "reroutes": 0,
+        "visits": 6335,
+        "extraDwellSec": 7399.391666666665,
+        "physicalStops": 0,
+        "physicalDwellSec": 0,
+        "hireWait": 576,
+        "hireRide": 74
+      },
+      "boardings": 7655,
+      "transfers": {
+        "metro→metro": 581,
+        "metro→bus": 36,
+        "bus→metro": 104,
+        "bus→bus": 108
+      },
+      "exact": true,
+      "sha256": "920ca8206f77fea451b511e2874196c30b604a24dbec1208a4b48bcbdeccc9e3"
+    },
+    {
+      "now": 27480,
+      "order": [
+        0,
+        1
+      ],
+      "times": [
+        {
+          "planCpuMs": 274.208,
+          "planWallMs": 263.68306100033806,
+          "replayCpuMs": 1808.524,
+          "replayWallMs": 1825.7360550000158
+        },
+        {
+          "planCpuMs": 152.993,
+          "planWallMs": 160.4891510004236,
+          "replayCpuMs": 1677.46,
+          "replayWallMs": 1696.664128000004
+        }
+      ],
+      "requests": 427,
+      "od": 150,
+      "accepted": 150,
+      "draws": 7110,
+      "modes": {
+        "bus+bus+bus+bus": 47,
+        "bus+metro+bus": 16,
+        "bus+metro+metro+bus": 41,
+        "bus+bus": 17,
+        "metro+bus+metro": 2,
+        "null": 117,
+        "metro+metro": 29,
+        "bus+bus+bus": 28,
+        "metro+metro+metro": 11,
+        "bus+metro+metro": 12,
+        "metro+bus": 6,
+        "bus+metro": 10,
+        "metro": 10,
+        "bus+metro+bus+bus": 23,
+        "metro+metro+bus": 7,
+        "bus+bus+metro+metro": 4,
+        "metro+bus+bus+metro": 1,
+        "bus+bus+metro+bus": 16,
+        "metro+bus+bus+bus": 2,
+        "bus": 4,
+        "bus+bus+bus+metro": 4,
+        "bus+bus+metro": 9,
+        "metro+bus+bus": 3,
+        "bus+metro+metro+metro": 1,
+        "metro+metro+bus+bus": 3,
+        "metro+metro+metro+bus": 4
+      },
+      "stats": {
+        "requests": 5494,
+        "hits": 0,
+        "templateHits": 325,
+        "templatesRevalidated": 326,
+        "templateWins": 186,
+        "treeHits": 3699,
+        "treeBuilds": 1795,
+        "expanded": 170431,
+        "cacheSize": 3072,
+        "templateSize": 3833
+      },
+      "live": {
+        "generated": 25680,
+        "planning": 0,
+        "walking": 9407,
+        "waiting": 5136,
+        "bus": 4759,
+        "metro": 3132,
+        "tram": 0,
+        "completed": 8,
+        "abandoned": 2556,
+        "reroutes": 0,
+        "visits": 7249,
+        "extraDwellSec": 9094.941666666655,
+        "physicalStops": 0,
+        "physicalDwellSec": 0,
+        "hireWait": 600,
+        "hireRide": 82
+      },
+      "boardings": 9345,
+      "transfers": {
+        "metro→metro": 817,
+        "metro→bus": 63,
+        "bus→metro": 224,
+        "bus→bus": 220
+      },
+      "exact": true,
+      "sha256": "154cc16ee20f3beba244c44ddd176b6a8ce9b21f897a01bdfb27a7e35b01a021"
+    },
+    {
+      "now": 27540,
+      "order": [
+        1,
+        0
+      ],
+      "times": [
+        {
+          "planCpuMs": 333.99099999999993,
+          "planWallMs": 322.83021299997927,
+          "replayCpuMs": 2886.355,
+          "replayWallMs": 2901.9146520000068
+        },
+        {
+          "planCpuMs": 186.48000000000002,
+          "planWallMs": 177.07892899986473,
+          "replayCpuMs": 2718.883,
+          "replayWallMs": 2761.882971999992
+        }
+      ],
+      "requests": 436,
+      "od": 160,
+      "accepted": 160,
+      "draws": 7570,
+      "modes": {
+        "null": 117,
+        "metro+metro": 30,
+        "bus+metro+metro": 21,
+        "metro+bus+bus+metro": 2,
+        "bus+metro+metro+metro": 4,
+        "bus+bus+bus+bus": 53,
+        "bus+metro+bus": 31,
+        "bus+metro": 6,
+        "bus+bus+bus": 31,
+        "bus+metro+metro+bus": 34,
+        "bus+bus+bus+metro": 4,
+        "metro+bus": 5,
+        "bus+metro+bus+bus": 22,
+        "bus+bus+metro+metro": 11,
+        "bus+bus+metro+bus": 12,
+        "metro": 7,
+        "bus+bus": 15,
+        "metro+bus+bus": 2,
+        "metro+metro+metro": 10,
+        "metro+metro+bus": 6,
+        "bus+bus+metro": 7,
+        "metro+metro+metro+bus": 2,
+        "bus": 1,
+        "metro+metro+bus+bus": 2,
+        "metro+metro+metro+metro": 1
+      },
+      "stats": {
+        "requests": 5930,
+        "hits": 0,
+        "templateHits": 353,
+        "templatesRevalidated": 352,
+        "templateWins": 201,
+        "treeHits": 4014,
+        "treeBuilds": 1916,
+        "expanded": 183098,
+        "cacheSize": 3072,
+        "templateSize": 4096
+      },
+      "live": {
+        "generated": 27756,
+        "planning": 0,
+        "walking": 9795,
+        "waiting": 4874,
+        "bus": 5833,
+        "metro": 3676,
+        "tram": 0,
+        "completed": 8,
+        "abandoned": 2880,
+        "reroutes": 0,
+        "visits": 8129,
+        "extraDwellSec": 11505.124999999975,
+        "physicalStops": 0,
+        "physicalDwellSec": 0,
+        "hireWait": 576,
+        "hireRide": 114
+      },
+      "boardings": 11537,
+      "transfers": {
+        "metro→metro": 1049,
+        "metro→bus": 109,
+        "bus→metro": 308,
+        "bus→bus": 360
+      },
+      "exact": true,
+      "sha256": "86649526601b18fc8d9b1dccc9ccacf528e08129958744a34365d753f8f92aa8"
+    },
+    {
+      "now": 27600,
+      "order": [
+        0,
+        1
+      ],
+      "times": [
+        {
+          "planCpuMs": 324.879,
+          "planWallMs": 334.9472019994573,
+          "replayCpuMs": 1738.581,
+          "replayWallMs": 1762.3555400000187
+        },
+        {
+          "planCpuMs": 189.27000000000004,
+          "planWallMs": 192.96709400007967,
+          "replayCpuMs": 1620.713,
+          "replayWallMs": 1652.9552729999996
+        }
+      ],
+      "requests": 422,
+      "od": 156,
+      "accepted": 156,
+      "draws": 7479,
+      "modes": {
+        "metro+metro": 29,
+        "metro+metro+bus": 6,
+        "bus+bus+bus+bus": 41,
+        "null": 91,
+        "bus+metro+metro": 11,
+        "bus+metro+bus+bus": 31,
+        "bus+metro+metro+bus": 27,
+        "bus+bus+metro+bus": 23,
+        "bus+bus": 23,
+        "bus+bus+bus": 32,
+        "metro+metro+bus+bus": 7,
+        "bus+metro+bus": 30,
+        "metro+metro+metro+bus": 5,
+        "metro+metro+metro": 9,
+        "metro": 12,
+        "metro+bus+bus": 4,
+        "bus+bus+bus+metro": 3,
+        "bus+bus+metro+metro": 8,
+        "bus+metro+metro+metro": 5,
+        "metro+bus+bus+bus": 4,
+        "metro+bus+bus+metro": 2,
+        "bus+metro": 6,
+        "metro+bus+metro": 2,
+        "metro+bus": 4,
+        "bus": 1,
+        "bus+bus+metro": 5,
+        "bus+metro+bus+metro": 1
+      },
+      "stats": {
+        "requests": 6352,
+        "hits": 0,
+        "templateHits": 374,
+        "templatesRevalidated": 373,
+        "templateWins": 213,
+        "treeHits": 4303,
+        "treeBuilds": 2049,
+        "expanded": 196933,
+        "cacheSize": 3072,
+        "templateSize": 4096
+      },
+      "live": {
+        "generated": 29824,
+        "planning": 0,
+        "walking": 10215,
+        "waiting": 5052,
+        "bus": 6514,
+        "metro": 4225,
+        "tram": 0,
+        "completed": 32,
+        "abandoned": 3076,
+        "reroutes": 0,
+        "visits": 8981,
+        "extraDwellSec": 13388.666666666631,
+        "physicalStops": 0,
+        "physicalDwellSec": 0,
+        "hireWait": 566,
+        "hireRide": 144
+      },
+      "boardings": 13400,
+      "transfers": {
+        "metro→metro": 1320,
+        "metro→bus": 127,
+        "bus→metro": 372,
+        "bus→bus": 576
+      },
+      "exact": true,
+      "sha256": "f7af6275b81c8fb36c29f8a91ad977164f88cb5468ddfb5c0200956ee66ba89d"
+    }
+  ],
+  "bounds": {
+    "exactBytesAndEgress": true,
+    "distinct": 320,
+    "hits": 10,
+    "builds": 330,
+    "shortAndOverflow": true
+  },
+  "cache": [
+    {
+      "label": "cold",
+      "hit": false,
+      "newTree": false,
+      "result": [
+        {
+          "service": "tram:T1:1",
+          "line": "T1",
+          "dir": 1,
+          "mode": "tram",
+          "from": "tram:1",
+          "to": "tram:3",
+          "boardIndex": 0,
+          "alightIndex": 2,
+          "walkSec": 0,
+          "walkM": 0,
+          "walkKind": "platform",
+          "waitSec": 0,
+          "rideSec": 940,
+          "crowding": 0,
+          "fareYuan": 2,
+          "destination": "tram:3",
+          "egressSec": 0,
+          "egressM": 0
+        }
+      ]
+    },
+    {
+      "label": "same",
+      "hit": true,
+      "newTree": false,
+      "result": [
+        {
+          "service": "tram:T1:1",
+          "line": "T1",
+          "dir": 1,
+          "mode": "tram",
+          "from": "tram:1",
+          "to": "tram:3",
+          "boardIndex": 0,
+          "alightIndex": 2,
+          "walkSec": 0,
+          "walkM": 0,
+          "walkKind": "platform",
+          "waitSec": 0,
+          "rideSec": 940,
+          "crowding": 0,
+          "fareYuan": 2,
+          "destination": "tram:3",
+          "egressSec": 0,
+          "egressM": 0
+        }
+      ]
+    },
+    {
+      "label": "avoid",
+      "hit": false,
+      "newTree": false,
+      "result": null
+    },
+    {
+      "label": "time bucket",
+      "hit": false,
+      "newTree": false,
+      "result": [
+        {
+          "service": "tram:T1:1",
+          "line": "T1",
+          "dir": 1,
+          "mode": "tram",
+          "from": "tram:1",
+          "to": "tram:3",
+          "boardIndex": 0,
+          "alightIndex": 2,
+          "walkSec": 0,
+          "walkM": 0,
+          "walkKind": "platform",
+          "waitSec": 299,
+          "rideSec": 940,
+          "crowding": 0,
+          "fareYuan": 2,
+          "destination": "tram:3",
+          "egressSec": 0,
+          "egressM": 0
+        }
+      ]
+    },
+    {
+      "label": "missed departure",
+      "hit": false,
+      "newTree": false,
+      "result": null
+    },
+    {
+      "label": "walk budget",
+      "hit": false,
+      "newTree": false,
+      "result": [
+        {
+          "service": "tram:T1:1",
+          "line": "T1",
+          "dir": 1,
+          "mode": "tram",
+          "from": "tram:1",
+          "to": "tram:3",
+          "boardIndex": 0,
+          "alightIndex": 2,
+          "walkSec": 0,
+          "walkM": 0,
+          "walkKind": "platform",
+          "waitSec": 0,
+          "rideSec": 940,
+          "crowding": 0,
+          "fareYuan": 2,
+          "destination": "tram:3",
+          "egressSec": 0,
+          "egressM": 0
+        }
+      ]
+    },
+    {
+      "label": "transfer limit",
+      "hit": false,
+      "newTree": false,
+      "result": [
+        {
+          "service": "tram:T1:1",
+          "line": "T1",
+          "dir": 1,
+          "mode": "tram",
+          "from": "tram:1",
+          "to": "tram:3",
+          "boardIndex": 0,
+          "alightIndex": 2,
+          "walkSec": 0,
+          "walkM": 0,
+          "walkKind": "platform",
+          "waitSec": 0,
+          "rideSec": 940,
+          "crowding": 0,
+          "fareYuan": 2,
+          "destination": "tram:3",
+          "egressSec": 0,
+          "egressM": 0
+        }
+      ]
+    },
+    {
+      "label": "crowd epoch",
+      "hit": false,
+      "newTree": false,
+      "result": [
+        {
+          "service": "tram:T1:1",
+          "line": "T1",
+          "dir": 1,
+          "mode": "tram",
+          "from": "tram:1",
+          "to": "tram:3",
+          "boardIndex": 0,
+          "alightIndex": 2,
+          "walkSec": 0,
+          "walkM": 0,
+          "walkKind": "platform",
+          "waitSec": 0,
+          "rideSec": 940,
+          "crowding": 0,
+          "fareYuan": 2,
+          "destination": "tram:3",
+          "egressSec": 0,
+          "egressM": 0
+        }
+      ]
+    },
+    {
+      "label": "crowd changed within epoch",
+      "hit": false,
+      "newTree": false,
+      "result": [
+        {
+          "service": "tram:T1:1",
+          "line": "T1",
+          "dir": 1,
+          "mode": "tram",
+          "from": "tram:1",
+          "to": "tram:3",
+          "boardIndex": 0,
+          "alightIndex": 2,
+          "walkSec": 0,
+          "walkM": 0,
+          "walkKind": "platform",
+          "waitSec": 0,
+          "rideSec": 940,
+          "crowding": 1.4,
+          "fareYuan": 2,
+          "destination": "tram:3",
+          "egressSec": 0,
+          "egressM": 0
+        }
+      ]
+    },
+    {
+      "label": "crowd revision",
+      "hit": false,
+      "newTree": false,
+      "result": [
+        {
+          "service": "tram:T1:1",
+          "line": "T1",
+          "dir": 1,
+          "mode": "tram",
+          "from": "tram:1",
+          "to": "tram:3",
+          "boardIndex": 0,
+          "alightIndex": 2,
+          "walkSec": 0,
+          "walkM": 0,
+          "walkKind": "platform",
+          "waitSec": 0,
+          "rideSec": 940,
+          "crowding": 0,
+          "fareYuan": 2,
+          "destination": "tram:3",
+          "egressSec": 0,
+          "egressM": 0
+        }
+      ]
+    },
+    {
+      "label": "crowd bands",
+      "hit": false,
+      "newTree": false,
+      "result": [
+        {
+          "service": "tram:T1:1",
+          "line": "T1",
+          "dir": 1,
+          "mode": "tram",
+          "from": "tram:1",
+          "to": "tram:3",
+          "boardIndex": 0,
+          "alightIndex": 2,
+          "walkSec": 0,
+          "walkM": 0,
+          "walkKind": "platform",
+          "waitSec": 0,
+          "rideSec": 940,
+          "crowding": 0.8,
+          "fareYuan": 2,
+          "destination": "tram:3",
+          "egressSec": 0,
+          "egressM": 0
+        }
+      ]
+    },
+    {
+      "label": "scale 2",
+      "hit": false,
+      "newTree": true,
+      "result": [
+        {
+          "service": "tram:T1:1",
+          "line": "T1",
+          "dir": 1,
+          "mode": "tram",
+          "from": "tram:1",
+          "to": "tram:3",
+          "boardIndex": 0,
+          "alightIndex": 2,
+          "walkSec": 0,
+          "walkM": 0,
+          "walkKind": "platform",
+          "waitSec": 0,
+          "rideSec": 470,
+          "crowding": 0,
+          "fareYuan": 2,
+          "destination": "tram:3",
+          "egressSec": 0,
+          "egressM": 0
+        }
+      ]
+    },
+    {
+      "label": "scale 4",
+      "hit": false,
+      "newTree": true,
+      "result": [
+        {
+          "service": "tram:T1:1",
+          "line": "T1",
+          "dir": 1,
+          "mode": "tram",
+          "from": "tram:1",
+          "to": "tram:3",
+          "boardIndex": 0,
+          "alightIndex": 2,
+          "walkSec": 0,
+          "walkM": 0,
+          "walkKind": "platform",
+          "waitSec": 0,
+          "rideSec": 940,
+          "crowding": 0,
+          "fareYuan": 2,
+          "destination": "tram:3",
+          "egressSec": 0,
+          "egressM": 0
+        }
+      ]
+    }
+  ],
+  "worker": {
+    "jobs": 33,
+    "workerAndSyncExact": true,
+    "sha256": "2de4bc786c2e7aecc9e6dc72a3d2576660922a1897d129bf205bfc405957dbcb"
+  },
+  "includingCold": [
+    {
+      "planCpuMs": 7503.107999999997,
+      "planWallMs": 7601.691880000755,
+      "replayCpuMs": 71372.20500000002,
+      "replayWallMs": 72791.50813800003
+    },
+    {
+      "planCpuMs": 4298.702000000001,
+      "planWallMs": 4412.2856050001865,
+      "replayCpuMs": 68554.966,
+      "replayWallMs": 71193.10642299999
+    }
+  ],
+  "notes": [
+    "rows[0] = cold advance including prior four minutes. rows[1..10] = timed minutes. All times in ms, arrays ordered base then opt.",
+    "Exact = deepStrictEqual for RNG draws, OD jobs, plan inputs and all outputs, accepted choices, router stats and CityFlow snapshot. files = SHA256 [flow_router,flow_choice] by variant.",
+    "No T1 legs in sampled demand. Explicit T1 OD exercised separately in worker and cache checks. No physical vehicle simulation or renderer.",
+    "Minute 3/4 timings fluctuate strongly. Replay includes the hire market and trace collection. Cold wall time increased. No 30-minute or browser startup extrapolation."
+  ]
+}

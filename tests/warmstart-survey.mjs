@@ -1,0 +1,6 @@
+import {buildCitySteps} from '../src/city.js';import {CityFlow} from '../src/flow_system.js';import {readFileSync} from 'node:fs';import {BusDepotOperations} from '../src/bus_depot_ops.js';import * as V from '../src/vehicles.js';import{attachMarket}from'../src/taxi/flow.js';
+const seed=20261029,plan=JSON.parse(readFileSync(process.env.PLAN,'utf8')),it=buildCitySteps(seed,false,{plan});let x;do{x=it.next()}while(!x.done);const c=x.value;
+const opts={sync:true,seed:102,startDate:'2026-12-31',tram:true,timeScale:4};const f=new CityFlow(c,opts),m=performance.now();f._init();f.bindBusOps(new BusDepotOperations(c,c.busDepots,V,4));console.log('prep',performance.now()-m,'daily trips',f.demand.baseDailyTrips);
+if(process.env.HIRE)attachMarket(f,{scale:4,weather:'clear'});
+const start=8*3600-30*60;f.advanceTo(start);let last=performance.now();
+for(let t=start+60;t<=8*3600+10*60;t+=60){f.advanceTo(t);let s=f.snapshot();console.log(JSON.stringify({t,wall:(performance.now()-last).toFixed(1),generated:s.live.generated,waiting:s.live.waiting,bus:s.live.bus,metro:s.live.metro,tram:s.live.tram,planning:s.live.planning,routes:f.planPerf.routes,hire:s.live.hireRide,counts:[...c.lines.find(l=>l.name==='社区7').stops.slice(0,5)].map(id=>f.waitingByLine(id,c.lines.find(l=>l.name==='社区7').id))}));last=performance.now();}

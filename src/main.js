@@ -4,6 +4,7 @@ import './tram/style.css';
 import './flow_browser.js';
 import {installCorridor} from './tram/ops.js';
 import {getCityFlow,beginFlowSession} from './flow_system.js';
+import {warmProfile,prewarmFlow,takeWarmFlow} from './flow_warm_start.js';
 import { prepareBusDisplayFonts } from './bus_display_fonts.js';
 import { STARTUP_PLAN } from './startup_plan.js';
 import { startQuality } from './gfx.js';
@@ -81,14 +82,9 @@ async function enter(mode, cfg = {}) {
     setProgress(4,'正在连接城市客流与运营班次…');
     // Dedicated metro driving advances one operating second per physical
     // second. The road/exploration settings are independent of that mode.
-    const scale=isRail?1:Math.min(4,Math.max(1,settings.timeScale||4));
-    const cityFlow=beginFlowSession(city,scale);
-    await cityFlow.prepare();
-    cityFlow.setTramScale(scale);
-    cityFlow.setEventDay(settings.eventDay||'auto');
-    cityFlow.setDemandScale(settings.passengerRate??1);
-    attachMarket(cityFlow,{scale,weather:settings.weather});
-    const opts = { renderer, container, ui, settings, city, audio, cityFlow };
+    const profile=warmProfile(settings,mode,cfg),scale=profile.timeScale;
+    const warm=prewarmFlow(city,profile,{interactive:true});
+    const opts = { renderer, container, ui, settings, city, audio, cityFlow:null };
     if (isBus) {
       session = new Game({ ...opts, config: cfg }, true);
     } else if (isRail) {
@@ -105,6 +101,19 @@ async function enter(mode, cfg = {}) {
     for (const [percent, phase] of session.prepare()) {
       setProgress(percent, phase);
       await painted();
+      // World construction already yielded while history routing ran in its
+      // existing worker; only physical vehicle ownership needs the ready ledger.
+      if(percent>=55&&!session.cityFlow){
+        setProgress(percent,'正在恢复站台与运营客流…');
+        await painted();
+        try{session.cityFlow=await takeWarmFlow(city,warm);}
+        catch(error){
+          console.warn('[客流历史恢复]',error);
+          const f=beginFlowSession(city,scale);await f.prepare();f.setTramScale(scale);
+          f.setEventDay(profile.eventDay);f.setDemandScale(profile.scale);attachMarket(f,{scale,weather:profile.weather});
+          session.cityFlow=f;
+        }
+      }
     }
     setProgress(95, '正在绘制首帧…');
     await painted();
@@ -143,6 +152,7 @@ function quitToMenu(showMenu = true) {
     // 清空画布
     renderer.setClearColor(0x05070d); renderer.clear();
     ui.showMainMenu(city.lines, BUS_TYPES, city);
+    prewarmFlow(city,warmProfile(settings));
   }
 }
 
@@ -153,7 +163,7 @@ function applyVolumes() {
   audio.setVolume('voice', settings.volVoice);
 }
 
-let localFrameSampler;
+let localFrameSampler, warmSettingsTimer;
 function perfSample(action){
   if(!localFrameSampler){
     let storage;try{storage=window.localStorage;}catch{}
@@ -177,7 +187,11 @@ const ui = renderer && new UI(uiRoot, settings, {
   },
   onRide: (cfg) => startExplore(cfg),
   onMetro: (cfg) => startMetro(cfg),
-  onSettingsChanged: (k, v) => { if (k.startsWith('vol')) applyVolumes(); game?.onSettingsChanged(k, v); explore?.onSettingsChanged?.(k, v); metro?.onSettingsChanged?.(k, v); },
+  onSettingsChanged: (k, v) => { if (k.startsWith('vol')) applyVolumes(); game?.onSettingsChanged(k, v); explore?.onSettingsChanged?.(k, v); metro?.onSettingsChanged?.(k, v);
+    if(city&&!entering&&!inMode()&&['timeOfDay','timeScale','eventDay','passengerRate','weather'].includes(k)){
+      clearTimeout(warmSettingsTimer);warmSettingsTimer=setTimeout(()=>{if(city&&!entering&&!inMode())prewarmFlow(city,warmProfile(settings));},300);
+    }
+  },
   onResume: () => { game?.setPaused(false); metro?.setPaused(false); if (pageZoomed() || portrait.matches) setTimeout(checkPlayArea, 0); },
   onPause: () => { game?.togglePause(true); metro?.togglePause(true); },
   // 退出全屏（多半是按了 Esc）时自动暂停：没有键盘锁的浏览器里 Esc 会被浏览器拿去退全屏，游戏收不到（U14）
@@ -308,8 +322,8 @@ async function boot() {
     await painted();
     city = ready;
     hideLoading();
-    // Low-priority chunks; no simulation or fabricated patronage while in the menu.
-    getCityFlow(city,undefined,{tram:true,timeScale:settings.timeScale||4}).prepare().catch(e=>console.warn('客流预编译暂缓',e));
+    // Prepare visible initial queues and scheduled manifests from actual OD history while the player chooses a mode.
+    prewarmFlow(city,warmProfile(settings));
     bootT.menuPaint = bootT.menuFull = Math.round(performance.now());
   } catch (e) {
     console.error(e); garage.stop(); hideLoading();

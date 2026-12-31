@@ -104,6 +104,7 @@ export class TramNetwork {
    for(const dir of [1,-1])if(age<minuteTime(stops[endIndex(dir)],dir))
     this.dispatch(m,dir,age,dep)
   }
+  this.passengers?.flow.closeWarmTram?.(this.runs);
  }
  dispatch(m,dir,age=0,plannedDepartureSec=this.serviceDay*DAY+m*60){
   if(!T1.departures.includes(m)||(dir!==1&&dir!==-1)||

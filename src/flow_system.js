@@ -77,14 +77,14 @@ export class CityFlow {
  setDemandScale(value){if(!Number.isFinite(Number(value)))return;const scale=clamp(Number(value),0,3);if((this.opts.scale??1)===scale)return;this.opts.scale=scale;if(this.demand?.catchments)this.demand=createFlowDemand(this.city,this.net,{...this.opts,catchments:this.demand.catchments});}
  // A slow worker must not cause commuters to miss buses in the simulated past.
  // Hold the logical event queue at the request epoch; leave rendering/loading free.
- _wake(){if(this.wakeQueued||this.opts.sync||this.pending.size||this.now==null||this.target<=this.now)return;
+ _wake(){if(this._warmActive||this._warmCancelled||this.wakeQueued||this.opts.sync||this.pending.size||this.now==null||this.target<=this.now)return;
   this.wakeQueued=true;setTimeout(()=>{this.wakeQueued=false;this.pump();this._wake();},0);}
  _loseWorker(){this.worker?.terminate();this.worker=null;this.planPerf.workerErrors++;for(const [id] of this.pending)this.fallback.push(id);}
  _lineKey(s){return s.mode+':'+s.line;}
  _queueKey(stop,svc){return stop+'!'+svc;}
  _schedule(t,tag,d){return this.heap.push(t,tag,d);}
  _start(t){this._init();this.sampledSince=t;this.now=t;this.target=t;this.day=secDay(t);this.nextDemand=t;this.hire?.start(t);
-   for(const s of this.net.services){if(s.mode==='tram'&&this.physicalTram)continue;if(!s.departures?.length||!s.stops?.length)continue;
+   for(const s of this.net.services){if(s.mode==='tram'&&this.physicalTram&&!this._warmActive)continue;if(!s.departures?.length||!s.stops?.length)continue;
     const dur=s.arrivals?.at(-1)||0;for(let day=secDay(t)-1;day<=secDay(t);day++){const base=day*DAY,ds=s.departures;
       for(let i=lower(ds,t-base-dur-1);i<ds.length&&ds[i]+base<t;i++){const dep=base+ds[i];const ix=lower(s.arrivals,t-dep);if(ix<s.stops.length)this._startService(s,dep,ix,dep+s.arrivals[ix]);}}
     this._nextDeparture(s,t);
@@ -92,7 +92,7 @@ export class CityFlow {
    if(this.demand.dayKind && this.opts.dailyTrips!==0){this.events=new FlowEvents(this.demand);this.events.sample(this.demand,t);
      // 从白天中途进入时，恢复刚开始步行去站台的一批出行。只在首次启动取样一次。
      // 仅使用当天已生成的真实起讫点，不在首站或车厢中直接填充乘客。
-     if(this.demand.catchments && t%DAY>=6*3600 && t%DAY<23.5*3600){
+     if(!this._warmActive && this.demand.catchments && t%DAY>=6*3600 && t%DAY<23.5*3600){
        this.demand.step(t-240,t,o=>this.add({...o,initialWalk:t-o.departSec}));
        this._flush();
      }
@@ -103,7 +103,7 @@ export class CityFlow {
  _fleet(s,departure){const ops=this.busOps;if(!ops||s?.mode!=='bus')return null;const p=ops.byKey.get(+s.line*2+Number(s.dir<0));if(!p)return null;
   for(let j=secDay(departure);j>=secDay(departure)-1;j--){const t=departure-j*DAY,i=lower(p.table,t);if(p.table[i]!==t)continue;
    const b=p.blocks[i],v=ops.overrides?.get(p.key+':'+(j*p.table.length+i))||b?.plan?.assignment?.[b.index];const spec=v&&ops.factory?.BUS_TYPES?.[v.typeKey];if(spec)return{maxPassengers:spec.maxPassengers,seats:spec.seats,fleetId:v.fleetId};}return null;}
- _startService(s,dep,ix,t){if((s.mode==='metro'&&this.physicalMetro)||(s.mode==='tram'&&this.physicalTram))return;const id=s.id+'@'+dep;
+ _startService(s,dep,ix,t){if(!this._warmActive&&((s.mode==='metro'&&this.physicalMetro)||(s.mode==='tram'&&this.physicalTram)))return;const id=s.id+'@'+dep;
   if(this.runs.has(id))return;const v=this._fleet(s,dep);const r=this._run(id,s,{capacity:v?.maxPassengers,seats:v?.seats});r.fleetId=v?.fleetId;r.departure=dep;r.index=ix-1;this._schedule(t,'remote',{r,ix,gen:r.gen});}
  _run(id,s,o){let r=this.runs.get(id);if(!r){r={id,service:s.id,line:s.line,name:s.name,mode:s.mode,dir:s.dir,cap:o.capacity||s.capacity||(s.mode==='metro'?1000:72),seats:o.seats??s.seats??(s.mode==='metro'?250:25),load:0,loads:new Map(),index:-1,gen:0,seen:new Map(),physical:false};this.runs.set(id,r);}return r;}
  _byNow(t){let a=Number(t);if(!Number.isFinite(a))return this.now??0;if(this.now!=null&&a>=0&&a<DAY){let b=Math.floor(this.now/DAY)*DAY+a;if(b<this.now-DAY/2)b+=DAY;else if(b>this.now+DAY/2)b-=DAY;a=b;}return a;}
@@ -134,7 +134,7 @@ export class CityFlow {
    }
   }
  }
- _remote({r,ix,gen}){if(r.gen!==gen||r.physical||!this.runs.has(r.id))return;const s=this.net.serviceById.get(r.service);if(!s)return;
+ _remote({r,ix,gen}){if(r.gen!==gen||r.physical||!this.runs.has(r.id))return;const s=this.net.serviceById.get(r.service);if(!s||!this._warmActive&&s.mode==='tram'&&this.physicalTram)return;
    if(!this.q.has(this._queueKey(s.stops[ix],s.id))&&!r.load){r.index=ix;const b=this._opsBucket(s);b.calls++;b.capSum+=r.cap;this.live.visits++;
   const k=this._queueKey(s.stops[ix],s.id),prev=this.lastVisits.get(k);if(prev!=null&&this.now>prev){b.headSec+=this.now-prev;b.headSamples++;}this.lastVisits.set(k,this.now);}
    else {this._exchange(r,s,{stop:s.stops[ix],stopIndex:ix,now:this.now,terminal:ix===s.stops.length-1},false);}
@@ -285,7 +285,64 @@ export class CityFlow {
   else {this.withdraw(call.vehicle,call.stop,this.now);result=this._view();}
   done?.(result);
  }
- setPhysicalMetro(on){if(this.physicalMetro===!!on)return;this.physicalMetro=!!on;if(on){for(const r of [...this.runs.values()])if(r.mode==='metro'&&!r.physical)this.withdraw(r.id,null,this.now);}}
+ setPhysicalMetro(on){if(this.physicalMetro===!!on)return;this.physicalMetro=!!on;if(on&&!this._metroWarmOpen){for(const r of [...this.runs.values()])if(r.mode==='metro'&&!r.physical)this.withdraw(r.id,null,this.now);}}
+ // Before scene simulation, replay the same historical OD/door/timetable/taxi
+ // ledger, not a separate set of queue counts. All history tasks yield to UI.
+ async warmHistory(target,seconds,onProgress=()=>{}) {
+  if(this.now!=null)throw Error('history only for a fresh operating session');
+  this._warmActive=true;
+  const start=target-seconds,stamp=performance.now();
+  try{
+   this._start(start);this.target=target;
+   let deferred=null;
+   while(!this._warmCancelled){
+    // A cold launch has a bounded extra wait. Complete the currently issued
+    // batch, then advance only already-known riders and actual schedules.
+    // The not-yet-issued OD interval stays whole and is planned age-aware at
+    // the opening clock (the same existing fallback as a cold start).
+    if(this._warmCutoff&&!deferred&&!this.pending.size){
+      const from=this.lastDemand??start;
+      if(from<target){deferred={from,to:target};this.nextDemand=target+15;this.lastDemand=target;}
+    }
+    this.pump(4);
+    if(this.now>=target&&!this.pending.size&&this.nextDemand>target&&!(this.heap.a[0]?.t<=target))break;
+    onProgress({start,now:this.now,target});
+    await new Promise(resolve=>setTimeout(resolve,0));
+   }
+   if(this._warmCancelled)return false;
+   this._warmDeferred=deferred;
+   this.warm={start,target,seconds,replayedDemandSeconds:deferred?deferred.from-start:seconds,
+     deferredSeconds:deferred?target-deferred.from:0,routes:this.planPerf.routes,cpuWallMs:performance.now()-stamp};
+   this._metroWarmOpen=true;this._tramWarmOpen=true;
+   return true;
+  }finally{this._warmActive=false;}
+ }
+ // Issue the untouched historical demand interval exactly once, after
+ // cloning the completed checkpoint. Never graft a second passenger ledger.
+ activateDeferredWarm(){const range=this._warmDeferred;this._warmDeferred=null;
+   if(!range)return;this.demand.step(range.from,range.to,o=>this.add({...o,initialWalk:range.to-o.departSec}));this._flush();}
+ cancelWarmHistory(){this._warmCancelled=true;this.worker?.terminate();this.worker=null;this.pending.clear();this.fallback.length=this.batch.length=0;this.target=this.now;}
+ // Match a physical, newly seeded train to the same line/direction and
+ // compatible last-served platform. Consume the old run once; unmatched
+ // historical trains reroute from their real last platform, never copy load.
+ adoptWarmMetro(o,lastIndex,currentStationIndex=-100){
+  if(!this._metroWarmOpen)return null;
+  let chosen=null,score=Infinity;
+  for(const r of this.runs.values()){
+   if(r.mode!=='metro'||r.physical||r.service!==o.service||!r.load||r.load>o.capacity)continue;
+   const distance=Math.abs(r.index-lastIndex);
+   if(distance!==0&&r.index!==currentStationIndex)continue;
+   if(distance<score){chosen=r;score=distance;}
+  }
+  if(!chosen)return null;
+  this.runs.delete(chosen.id);chosen.gen++;chosen.id=String(o.vehicle);
+  chosen.physical=true;chosen.departure=null;chosen.cap=o.capacity;chosen.seats=o.seats;
+  this.runs.set(chosen.id,chosen);
+  return this._view(chosen);
+ }
+ closeWarmMetro(){if(!this._metroWarmOpen)return;this._metroWarmOpen=false;for(const r of [...this.runs.values()])if(r.mode==='metro'&&!r.physical)this.withdraw(r.id,null,this.now);}
+ closeWarmTram(runs){if(!this._tramWarmOpen)return;this._tramWarmOpen=false;for(const r of [...this.runs.values()])if(r.mode==='tram'&&!r.physical&&!['active','pending'].includes(runs.get(r.id)?.state))this.withdraw(r.id,null,this.now);}
+
  snapshot(){const d=this.daily,l=this.live,stops=this.net?.stops||[],modeNames=this.busLines||new Map();const vehicles=[],lines=new Map();let n=0,cap=0;
   for(const [k,name] of modeNames)lines.set(k,{id:k,name,boardings:d.board.get(k)||0,onboard:0,capacity:0});
   for(const r of this.runs.values()){const k=r.mode+':'+r.line,v={id:r.id,fleetId:r.fleetId||null,mode:r.mode,line:k,onboard:r.load,capacity:r.cap,seats:r.seats};vehicles.push(v);n+=r.load;cap+=r.cap;const ln=lines.get(k);if(ln){ln.onboard+=r.load;ln.capacity+=r.cap;}}
@@ -295,6 +352,7 @@ export class CityFlow {
    vehicles,live:{...l},abandonReasons:{...this.abandonReasons},transfers:Object.fromEntries(d.transfers),completedTransfers:Object.fromEntries(d.completedTransfers),planner:{...this.planPerf,backlog:this.pending.size},day:this.day,behind:Math.max(0,(this.target??0)-(this.now??0))};
  }
 }
+export function installCityFlowSession(city,flow){if(flow.city!==city)throw Error('wrong flow city');instances.set(city,flow);return flow;}
 export function getCityFlow(city,t,opts={}){if(!city||typeof city!=='object')throw Error('客流缺少城市');let f=instances.get(city);if(!f){f=new CityFlow(city,opts);instances.set(city,f);}if(Number.isFinite(t))f.advanceTo(t);return f;}
 // A deliberate new menu game is a new operating day/scenario (possibly at an
 // earlier clock). Camera, station/spawn moves and view distance do NOT call this.

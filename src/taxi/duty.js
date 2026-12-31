@@ -1,5 +1,6 @@
 import {createPlayerAvatar,disposeObject3D} from '../vehicles.js';
 import {dist,side} from './roads.js';
+import {driverDestinationSteps,driverOutlet} from './demand.js';
 import {validFoot,doorFree,trackMovement,inBay,travelGuide} from './physical.js';
 import {Passage} from './ride.js';
 import {esc} from '../explore/util.js';
@@ -11,21 +12,26 @@ const usable=(s,q)=>s.m.roads.legal(s.G.city.edges[q.edge],q.dir,q.s)&&s.availab
 export class Duty {
   constructor(s,kind){
     this.s=s;this.G=s.G;this.m=s.m;this.kind=kind;this.last=0;this.due=0;this.id=0;
-    this.onlineTime=0;this.extra=0;this.natural=0;this.lastDue=0;this.steady=0;
+    this.onlineTime=0;this.extra=0;this.natural=0;this.lastDue=0;this.steady=0;this.orderAttempt=0;
   }
-  start(){
+  startSpot(){
     const G=this.G,m=this.m,r=m.roads;
     const options=r.near(G.location(),620,100,q=>this.s.available(q));
     // Start a new shift at a kerb with a clear approach and enough length
     // to practice the first pick-up. No relocation once the session starts.
-    let best=Infinity,spot=null;
+    let best=Infinity,spot=null,backup=null,backupScore=Infinity;
     for(const q of options){
       const e=G.city.edges[q.edge],len=G.city.usableLength(e);
       const p=r.pos(e,q.dir,Math.max(24,q.s-110));
       const use=usable(this.s,p)&&validFoot(G.wq,p.foot)?p:q;
       const score=dist(G.player,use)+Math.max(0,255-(len-use.s))*2+(e.cls==='arterial'?32:0);
-      if(score<best){spot=use;best=score;}
+      if(score<backupScore){backup=use;backupScore=score;}
+      if(score<best&&driverOutlet(r,use)){spot=use;best=score;}
     }
+    return spot||backup;
+  }
+  start(){
+    const G=this.G,m=this.m;const spot=this.startSpot();
     if(!spot){G.hud.toast('附近没有安全的出车点');return false;}
     const d=this.d=m.register(spot,this.kind,{player:true,online:false});
     try{
@@ -51,31 +57,64 @@ export class Duty {
     }
     return null;
   }
-  nextKerb(p,min,max){
-    const r=this.m.roads,first=this.startPoint(p,min);if(first)return first;
-    const center=side(p,0,min+90),near=r.near(center,Math.min(450,max),22,q=>this.s.available(q));
-    let best=Infinity,b=null;
-    for(const q of near){
-      const direct=dist(p,q);if(direct<min*.72||direct>max)continue;
-      const path=r.path(p,q,this.m.time);
-      if(path&&path.meters>=min&&path.meters<=max&&path.seconds<best){b=q;best=path.seconds;}
+  // Pickup is always nearby; the old same-road shortcut is intentionally
+  // retained only here. A legal berth at the wrong end of a dead-end street
+  // cannot guarantee a viable outbound passenger trip.
+  *pickupOptions(p,d){
+    const book=this.m.roads,city=book.city,min=d.current?32:40,radius=Math.min(850,d.prefs.radius||850);
+    const first=this.startPoint(p,min),used=new Set();
+    if(first){used.add(first.edge+':'+first.dir);if(driverOutlet(book,first)){
+      const q=book.path(p,first,this.m.time);
+      yield null;
+      if(q&&q.meters<=radius)yield {a:first,pickup:q};
+    }}
+    const center=side(p,0,min+90);
+    const near=book.near(center,Math.min(450,radius),16,q=>this.s.available(q));
+    let paths=0;
+    for(const a of near){
+      const id=a.edge+':'+a.dir;if(used.has(id)||dist(p,a)<min*.72||dist(p,a)>radius||!driverOutlet(book,a))continue;
+      used.add(id);if(++paths>6)break;
+      const q=book.path(p,a,this.m.time);
+      yield null;
+      if(q&&q.meters>=min&&q.meters<=radius)yield {a,pickup:q};
     }
-    return b;
   }
-  extraOrder(){
-    const d=this.d,m=this.m,p=m.source(d);if(!p||d.offer||d.next)return;
-    const a=this.nextKerb(p,d.current?32:40,850);if(!a)return;
-    const b=this.nextKerb(a,105,1750);if(!b)return;
-    const pickup=m.roads.path(p,a,m.time),route=m.roads.path(a,b,m.time);
-    if(!pickup||!route||pickup.meters>(d.prefs.radius||Infinity))return;
+  *extraOrderSteps(){
+    const d=this.d,m=this.m,p=m.source(d),active=d.current;
+    if(!p||d.offer||d.next||!driverOutlet(m.roads,p))return;
+    let chosen=null,tries=0;
+    for(const entry of this.pickupOptions(p,d)){
+      if(!entry){yield;continue;}
+      const {a,pickup}=entry;
+      const destination=yield* driverDestinationSteps(m,d,p,a,q=>usable(this.s,q),++this.orderAttempt);
+      if(destination){chosen={a,pickup,...destination};break;}
+      if(++tries>=2)break;
+    }
+    if(!chosen||d.current!==active||!m.source(d))return;
+    const {a,b,pickup,route}=chosen;
+    if(!m.free(a)||!m.free(b))return;
     const o=m.request({a,b,route,kind:d.kind,only:d,source:'driver',channel:d.kind==='cab'&&pickup.meters<115&&!d.current?'hail':'app',rider:'exclusive-'+d.id+'-'+(++this.id)});
     if(!o)return;
     if(!m.assign(m.quote(d,o)))m.cancel(o,'暂无合适司机');
     else this.extra++;
   }
+  // Synchronous entry for deterministic offline tests. Live play uses the
+  // iterator below and leaves other traffic frames between path searches.
+  extraOrder(){const job=this.extraOrderSteps();while(!job.next().done){}}
+  workOrder(){
+    const d=this.d,m=this.m,G=this.G;
+    if(this.pendingOrder&&(this.orderOwner!==d.current||!m.source(d)))this.pendingOrder=null;
+    if(!this.pendingOrder&&m.source(d)&&G.time>=this.due){
+      this.due=G.time+14;this.pendingOrder=this.extraOrderSteps();this.orderOwner=d.current;this.workAt=0;
+    }
+    if(!this.pendingOrder||performance.now()<(this.workAt||0))return;
+    this.workAt=performance.now()+40;
+    if(this.pendingOrder.next().done)this.pendingOrder=null;
+  }
   control(k,v){
     const d=this.d,m=this.m,G=this.G;
     if(!d)return;
+    this.pendingOrder=null;
     switch(k){
       case 'resume':
         if(G.mode!=='driving'){G.hud.toast('请先进入营运车辆');break;}
@@ -141,7 +180,7 @@ export class Duty {
     const d=this.d,o=d.current,q=d.offer;
     if(q)return '<button data-hire="open">'+(o?'预派':'新单')+' · '+esc(q.a.road)+' → '+esc(q.b.road)+' ¥'+q.quote.toFixed(1)+'</button><button data-hire="accept">接单</button><button data-hire="decline">拒绝</button>';
     const state=!o?d.online?'听单中':d.prefs.closeAfter?'已收车':'暂停听单':o.state==='pickup'?
-      '接客 '+Math.ceil(dist(this.G.location(),o.a))+' m':o.state==='riding'?'送客 ¥'+o.charge.toFixed(2):o.state==='waiting'?'乘客上车':'乘客下车';
+      '距接客点 '+Math.ceil(dist(this.G.location(),o.a))+' m':o.state==='riding'?'送客 ¥'+o.charge.toFixed(2):o.state==='waiting'?'乘客上车':'乘客下车';
     const suffix=d.next?'下单 '+esc(d.next.a.road):o?(o.source==='driver'?'专属单':o.n+' 人'):'净收 ¥'+d.stats.net.toFixed(2);
     return '<button data-hire="open"><strong>'+state+'</strong>　'+suffix+' ›</button>';
   }
@@ -155,9 +194,7 @@ export class Duty {
     if(!o&&G.time>=this.last){
       this.last=G.time+.8;d.pos=m.roads.locate(P)||d.pos;m.index(d);
     }
-    if(m.source(d)&&G.time>=this.due){
-      this.due=G.time+14;this.extraOrder();
-    }
+    this.workOrder();
     const mesh=G.car.mesh;
     mesh.userData.meter(o?.state==='riding'?'¥ '+o.charge.toFixed(1):o?'已约':d.online?'空车':'收车',!o&&d.online);
     if(!o)return;

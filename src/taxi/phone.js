@@ -17,7 +17,7 @@ const badge=(k,v)=>btn(k,v,'hc-go');
 const percent=(n,d)=>d?(100*n/d).toFixed(1)+'%':'—';
 const title={book:'叫车',duty:'司机端',order:'行程',history:'记录',receipt:'结算',live:'运营'};
 const responses={fast:'快速',balanced:'均衡',real:'真实'};
-const req=(o)=>`<b>${esc(o.a.name)} → ${esc(o.b.name)}</b><p>${formatDist(o.route.meters)} · ${o.n} 人 · 预估 ${yuan(o.quote)} · ${o.source==='driver'?'专属单':o.channel==='rank'?'枢纽候车':o.channel==='hail'?'路边扬招':'城市通'}</p>`;
+const req=(o)=>`<b>${esc(o.a.name)} → ${esc(o.b.name)}</b><p>载客约 ${formatDist(o.route.meters)} · ${o.n} 人 · 预估 ${yuan(o.quote)} · ${o.source==='driver'?'专属单':o.channel==='rank'?'枢纽候车':o.channel==='hail'?'路边扬招':'城市通'}</p>`;
 export function driverMenu(ui){
   const el=document.createElement('div');el.className='hire-modal';
   el.innerHTML=`<section class="hc-start"><header><strong>临江出行</strong><span>司机工作台</span>${btn('close','返回')}</header>
@@ -134,6 +134,7 @@ export class CabPanel {
     let text=`<h3>${d.prefab.label} · ${d.plate}</h3>`;
     if(d.offer)text+=`<div class="hc-box">${req(d.offer)}${row(badge('accept','接单'),btn('decline','拒绝'))}</div>`;
     if(o)text+=`<div class="hc-box">${req(o)}${line(o.state==='riding'?'计价器':'接驾预计',o.state==='riding'?yuan(o.charge):duration(o.eta))}
+      ${o.state==='pickup'?line('接驾规划里程',formatDist(o.pickup.meters)):o.state==='riding'?line('已载客行驶',formatDist(o.meters)):''}
       ${row(btn('guide','重新导航'),o.state==='pickup'?btn('giveback','退回此单'):'')}</div>`;
     if(n)text+=`<h4>已预派 · 约 ${duration(n.eta)} 接客</h4>${req(n)}${btn('release','退回下一单')}`;
     const areas=Array.from(new Set([...s.m.drivers.values()].map(d=>d.pos?.zone).filter(Boolean)));

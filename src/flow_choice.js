@@ -10,7 +10,14 @@ function choose(net,g,now,crowding,avoid) {
  // 在有限搜索次数内，先比较原首选、可直达组合和两端轨道站。
  const direct=pairs.find(q=>net.direct?.(q.a.id,q.b.id));
  const rail=pairs.find(q=>String(q.a.id).startsWith('metro:')&&String(q.b.id).startsWith('metro:'));
- const shortlist=[...new Set([pairs[0],direct,rail,...pairs].filter(Boolean))];
+ // Each pair is a distinct object. Promote by identity, retaining the
+ // same stable order, without copying every pair into a Set and back.
+ const shortlist=[pairs[0]];
+ if(direct&&direct!==pairs[0])shortlist.push(direct);
+ if(rail&&rail!==pairs[0]&&rail!==direct)shortlist.push(rail);
+ for(let i=1;i<pairs.length&&shortlist.length<6;i++){
+   const q=pairs[i];if(q!==direct&&q!==rail)shortlist.push(q);
+ }
  let best=null,bestCost=Infinity,count=0;
  for(const {a,b,m} of shortlist){if(++count>6)break;
    const common={from:a.id,to:b.id,access:a.m||0,egress:b.m||0};

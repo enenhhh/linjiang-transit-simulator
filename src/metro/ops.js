@@ -116,6 +116,7 @@ export class MetroOps {
     this.flow.setPhysicalMetro(true);
     this._open = inService(this.hour);
     if (this._open && opts.trains !== false) this._initTrains();
+    this.flow.closeWarmMetro?.();
   }
   // 有效发车间隔：总列车数受 maxTrains 限制时按比例放大间隔。算法在 headway.js，设置页用的是同一个函数
   headway(lineId, hour = this.hour) {
@@ -254,8 +255,13 @@ export class MetroOps {
       ? preset : metroEfficiency(slot, this._atoSeed);
     t.atoStyle = metroStyle(slot); t.ato = new ServiceATO(t.atoStyle, t.atoEfficiency);
     // 空车也是运力。不要等到首次开门才把它显示在车辆满载率分母里。
-    this.flow.claimVehicle({vehicle:'train:'+t.id,mode:'metro',line:t.lineId,dir:t.dir,service:metroServiceId(t.lineId,t.dir,t.express),
-      capacity:t.dyn.spec.capAW3,seats:t.dyn.spec.seats,now:this.flowNow});
+    const vehicle={vehicle:'train:'+t.id,mode:'metro',line:t.lineId,dir:t.dir,service:metroServiceId(t.lineId,t.dir,t.express),
+      capacity:t.dyn.spec.capAW3,seats:t.dyn.spec.seats,now:this.flowNow};
+    const next=t.path.stops[t.stopIdx],service=this.flow.net?.serviceById.get(vehicle.service);
+    const index=next?service?.stops.indexOf(metroStopId(next.stationId)):-1;
+    const historical=index>=0 && !(next.origin&&t.state!=='run') && this.flow.adoptWarmMetro?.(vehicle,index-1,t.state==='run'?-100:index);
+    const manifest=historical||this.flow.claimVehicle(vehicle);
+    if(historical){t.dyn.pax=manifest.onboard;this._carLoads(t);if(t.state!=='run'&&next.terminal)t.alightLeft=t.load;}
     this.trains.push(t); t.ln.trains.push(t); t.prof = speedProfile(t.path, t.ln.LL);
     t.occ = t.path.occupancy(t.d - TL, t.d); return t;
   }
