@@ -1,0 +1,36 @@
+{
+  "defaultInfo": {
+    "synthetic": true,
+    "loops": [
+      "idle",
+      "road",
+      "roll",
+      "trim",
+      "wind",
+      "gear",
+      "drive",
+      "sweep",
+      "fast",
+      "overtone"
+    ],
+    "sources": 15,
+    "status": "V4原创实时合成",
+    "oldDoor": true
+  },
+  "nearInfo": {
+    "max": 3,
+    "graphs": 3,
+    "allSynthetic": true
+  },
+  "reset": true,
+  "imported": {
+    "active": true,
+    "bank": 27,
+    "oldVoiceReleased": true,
+    "status": "本地V4音色 · 已导入"
+  },
+  "preserved": true,
+  "switched": true,
+  "released": true
+}
+PASS default V4 synthesized graph, 3-voice nearest pool, 27 original test WAV local override, corrupt-bank preservation and voice release.

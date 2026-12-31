@@ -84,8 +84,8 @@ export class StreetSound {
       target(v.tone.frequency,p.base*doppler,now);
       // Full cabin DSP is reserved for the occupied vehicle. Nearby short
       // buses reuse V4 traction bands in the same bounded three-voice pool.
+      if(!this.a._v4Bank)this.a.ensureCompactV4Bank?.();
       const bank=this.a._v4Bank;
-      if(!bank)this.a.ensureCompactV4Bank?.();
       if(bank&&C.bank!==bank){
         C.v4?.stop(now);C.v4=new CompactV4NearVoice(this.a.ctx,bank,v.level);C.bank=bank;
         C.door.reset(b.doorT||0,now);
@@ -94,12 +94,14 @@ export class StreetSound {
       p.warningHz*=doppler; C.warning.update(p,now,.88);
       if(C.v4){
         C.v4.update(speed*3.6,load,now,dt,doppler,b.doorT||0,same);
-      }else if(!same){C.door.reset(b.doorT||0,now);v.armed=speed>.65;}
+      }
+      if(!C.v4||C.v4.synthetic){
+      if(!same){C.door.reset(b.doorT||0,now);v.armed=speed>.65;}
       else {
         C.door.update(b.doorT||0,now,dt,false,.72);
         if(speed>.65)v.armed=true;
         if(v.armed&&speed<.08){v.armed=false;this.a._burst(now,.11,.032,'lowpass',390,.8,v.level);}
-      }
+      }}
     }else{
       if(v.compact&&v.bus?.typeKey==='city_electric_6m'){
         v.compact.warning.reset(now);v.compact.door.reset(null,now);v.compact.v4?.reset(null,now);

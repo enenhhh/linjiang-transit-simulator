@@ -1,0 +1,17 @@
+npm warn Unknown env config "http-proxy". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+
+> bussim@2026.1231.8 build:single
+> vite build -c vite.config.single.js
+
+vite v5.4.21 building for production...
+transforming...
+网页冷启动 · 同版选址数据 204.4 KiB
+✓ 347 modules transformed.
+rendering chunks...
+[plugin vite:singlefile] 
+
+[plugin vite:singlefile] Inlining: index-CfJuuca1.js
+[plugin vite:singlefile] Inlining: style-BUkSYcqB.css
+computing gzip size...
+dist_single/index.html  5,977.74 kB │ gzip: 2,275.62 kB
+✓ built in 34.53s

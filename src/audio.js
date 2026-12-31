@@ -1,7 +1,6 @@
 import { TramWayside } from './tram/audio.js';
 import { StreetSound } from './street_sound.js';
-import {PACKED_V4_BANK} from './compact_v4_bank.js';
-import {loadCompactV4Bank,CompactV4Voice,V4DoorProgress} from './compact_v4_engine.js';
+import {loadCompactV4Bank,CompactV4Voice,V4DoorProgress,V4_SYNTH_PROFILE,prepareV4} from './compact_v4_engine.js';
 import { COMPACT_SOUND_KEY, COMPACT_SOUND_KIT, COMPACT_HARM, COMPACT_RECUP_HARM, compactDriveParams, CompactWarning, CompactDoorVoice } from './compact_bus_sound.js';
 import { decodeBusSafetyRecordings } from './bus_safety_recordings.js';
 // src/audio.js — Web Audio 车辆设备音效与内嵌车外语音
@@ -256,19 +255,16 @@ export class BusAudio {
     }
   }
   compactV4Status(){
-    return this._v4Imported?'本地V4音色 · 已导入':PACKED_V4_BANK?'内置V4音色':'原创实时音色';
+    return this._v4Imported?'本地V4音色 · 已导入':'V4原创实时合成';
   }
   ensureCompactV4Bank(){
     if(this._v4Bank)return Promise.resolve(this._v4Bank);
-    if(!this.ctx||!PACKED_V4_BANK)return Promise.resolve(null);
-    if(!this._v4BankPromise){
-      const ctx=this.ctx,epoch=this._v4Epoch||0;
-      this._v4BankPromise=loadCompactV4Bank(ctx,PACKED_V4_BANK).then(bank=>{
-        if(this.ctx===ctx&&(this._v4Epoch||0)===epoch)this._v4Bank=bank;
-        return bank;
-      }).catch(e=>{console.warn('6米音色未能加载，使用原创实时音色',e);return null});
-    }
-    return this._v4BankPromise;
+    if(!this.ctx)return Promise.resolve(null);
+    // Immediate, asset-free profile. The original five-noise worklet is
+    // optional; offline file:// can use the same dual generated-noise beds.
+    this._v4Bank=V4_SYNTH_PROFILE;
+    prepareV4(this.ctx).catch(()=>false);
+    return Promise.resolve(this._v4Bank);
   }
   async installCompactV4Bank(files){
     if(!this.ctx)throw Error('声音系统未启动');
@@ -285,8 +281,8 @@ export class BusAudio {
       const c=this.ctx;
       try{this._v4Voice=new CompactV4Voice(c,this._v4Bank,null,Math.floor(Math.random()*4294967295)||1,{engine:this.bed,ambient:this.bed,fx:this.gFx})}
       catch(e){this._v4BuildFailed=true;console.warn('V4声场初始化失败',e);return null}
-      this._v4Door=new V4DoorProgress(c,this._v4Bank,this._v4Voice.channels.door);
-      this._v4Door.reset(this._v4Progress??progress,c.currentTime);
+      this._v4Door=this._v4Voice.synthetic?null:new V4DoorProgress(c,this._v4Bank,this._v4Voice.channels.door);
+      this._v4Door?.reset(this._v4Progress??progress,c.currentTime);
       this._v4Blink=null;this._v4BlinkSignal=null;this._v4Tick=0;
     }
     return this._v4Voice;
@@ -294,7 +290,7 @@ export class BusAudio {
   _releaseV4Voice(t){
     if(this._v4Door){this._v4Door.reset(null,t);this._v4Door=null;}
     if(this._v4Voice){this._v4Voice.stop();this._v4Voice=null;}
-    this._v4MixState=null;this._v4Blink=null;this._v4Progress=null;
+    this._v4LastAir=null;this._v4MixState=null;this._v4Blink=null;this._v4Progress=null;
   }
   _setV4Mix(state,t){
     if(!state||!this._v4Voice?.category)return;
@@ -315,7 +311,7 @@ export class BusAudio {
     voice.environment({surface:s.rough?.77:s.raining?.58:.43,wind:clamp(.46+(s.wind||0)*.25,0,1),fan:.5});
     const on=s.indicator===true||['left','right','hazard'].includes(s.indicator),synced=typeof s.indicatorBlink==='boolean';
     voice.update(kmh,effort,on&&!synced,t);
-    if(synced){
+    if(synced&&!voice.synthetic){
       if(!on){this._v4Blink=null;this._v4BlinkSignal=null}
       else {
         const fresh=this._v4BlinkSignal!==s.indicator,lit=s.indicatorBlink;
@@ -323,7 +319,15 @@ export class BusAudio {
         else if(lit!==this._v4Blink){this._v4Blink=lit;const j=++this._v4Tick%6;voice.play('tick'+j,j%2?.158:.18,t,'signal')}
       }
     }
-    this._v4Door.update(s.doorProgress,t,s.doorDt,1);
+    if(voice.synthetic){
+      // The original sampled air event has no public sound source.
+      // Retain V4's load/jerk gate; use a short, independently generated
+      // mechanical brake transient instead of a pneumatic recording.
+      if(voice.lastAir!==this._v4LastAir){
+        if(Number.isFinite(voice.lastAir))this._burst(t+.06,.11,.045,'lowpass',390,.8,this.gAmbient);
+        this._v4LastAir=voice.lastAir;
+      }
+    }else this._v4Door.update(s.doorProgress,t,s.doorDt,1);
     const state=this._v4MixState||={};state.inside=inside;state.bus=!!s.bus;state.ready=s.ready!==false;
     this._setV4Mix(state,t);this._v4Effort=effort;
   }
@@ -429,8 +433,11 @@ export class BusAudio {
       this.pwmF.frequency.setTargetAtTime(p.carrier,t,T);
       this.pwmG.gain.setTargetAtTime(v4?0:p.carrierLevel,t,T);
       this._compactWarning.update(p,t,v4&&inside?.18:1);
-      if(v4){this._compactDoor.reset(s.doorProgress,t);this._updateV4(s,v,t,inside)}
-      else this._compactDoor.update(s.doorProgress,t,s.doorDt,inside);
+      if(v4){
+        if(v4.synthetic)this._compactDoor.update(s.doorProgress,t,s.doorDt,inside);
+        else this._compactDoor.reset(s.doorProgress,t);
+        this._updateV4(s,v,t,inside)
+      }else this._compactDoor.update(s.doorProgress,t,s.doorDt,inside);
     } else {
       // 两挡变速箱（机场大巴）：超过换挡车速后电机转速掉到 0.62 倍；升降挡错开 4 km/h 避免来回跳
       if (D.shift) { const k = v * 3.6; if (!this._hiGear && k > D.shift) this._hiGear = true; else if (this._hiGear && k < D.shift - 4) this._hiGear = false; } else this._hiGear = false;
@@ -509,7 +516,7 @@ export class BusAudio {
     this.roughLfo.frequency.setTargetAtTime(4 + v * 1.2, t, 0.2);
     // 雨
     if (s.raining != null && !!s.raining !== this._rainOn) this.playRain(!!s.raining);
-    if(!v4)this._updateIndicator(s, t, inside);
+    if(!v4||v4.synthetic)this._updateIndicator(s, t, inside);
     // 空调风机：车内明显，车外几乎听不到
     const bus = s.bus === true;                          // 只有“人在公交车上”才有空调和气路声
     this.hvacG.gain.setTargetAtTime(v4||!bus ? 0 : compact ? (inside ? .069 : .012) : (inside ? 0.11 : 0.02), t, 0.4);
@@ -801,7 +808,7 @@ export class BusAudio {
   }
   playHorn(on) {
     const was=this._hornOn;this._hornOn = !!on; if (!this._ok()) return; const t = this.ctx.currentTime;
-    if(this._soundKey===COMPACT_SOUND_KEY&&this._v4Voice){
+    if(this._soundKey===COMPACT_SOUND_KEY&&this._v4Voice&&!this._v4Voice.synthetic){
       this.hornG.gain.setTargetAtTime(0,t,.025);if(on&&!was)this._v4Voice.event('horn',t,.32);return;
     }
     this.hornG.gain.setTargetAtTime(on ? (this._kit || BUS_SOUND.ev).horn.vol : 0, t, on ? 0.01 : 0.03);
@@ -819,7 +826,7 @@ export class BusAudio {
       p.pan.value = clamp((-dx * Math.cos(h) + dz * Math.sin(h)) / (d + 1), -1, 1) * .75;
       g.connect(p); p.connect(bp);
     } else g.connect(bp);
-    if(typeKey==='city_electric_6m'&&this._v4Bank){
+    if(typeKey==='city_electric_6m'&&this._v4Bank?.horn){
       const src=c.createBufferSource();src.buffer=this._v4Bank.horn;
       g.gain.value=.55*att;src.connect(g);src.onended=()=>{src.disconnect();g.disconnect();bp.disconnect()};src.start(t);return;
     }

@@ -67,7 +67,7 @@ try{
     const s={bus:true,drive:T.drive,soundProfile:profile,speed:P.speed,motorLoad:P.motorLoad,motorRpm:P.motorRpm,regen:P.regen,
       ready:true,inside,doorProgress:door,doorDt:dt,doorsMoving:door>.01&&door<.99,indicator,indicatorBlink:Math.floor(t/.38)%2===1};
     a.update(s);
-    if(i%25===0)trace.push({t,speed:P.speed*3.6,rpm:P.motorRpm,load:P.motorLoad,regen:P.regen,door,inside,...(isNew?{params:{...a._compactParams}}:{})});
+    if(i%25===0)trace.push({t,speed:P.speed*3.6,rpm:P.motorRpm,load:P.motorLoad,regen:P.regen,door,inside,...(isNew?{params:{...a._compactParams},v4:!!a._v4Voice?.synthetic,effort:a._v4Effort,sources:a._v4Voice?.sources.size}:{})});
    }
    delete c.currentTime;delete c.state;
    const buf=await c.startRendering(),samples=new Int16Array(buf.length*buf.numberOfChannels);
@@ -93,6 +93,7 @@ try{
   if(style==='street') assert(r.bounded<=3);
   if(style==='new'||style==='ride'){
     assert.equal(r.profile,'compact_ev_6m');
+    assert(r.trace.every(q=>q.v4&&q.sources<=15));assert(r.trace.some(q=>q.effort>.2));assert(r.trace.some(q=>q.effort<-.15));
     assert(r.trace.some(q=>q.speed>15&&q.load>.15));
     assert(r.trace.some(q=>q.regen>.15));
     for(const q of r.trace.filter(q=>q.speed<.01)){assert.equal(q.params.level,0);assert.equal(q.params.warningLevel,0);}

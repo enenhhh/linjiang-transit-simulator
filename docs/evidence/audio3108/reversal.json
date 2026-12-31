@@ -1,0 +1,434 @@
+{
+  "n": 220500,
+  "rate": 44100,
+  "channels": 1,
+  "stats": {
+    "peak": 0.07543652504682541,
+    "over": 0,
+    "clip": 0,
+    "rms": 0.012906487871811109,
+    "windows": [
+      {
+        "s": 0,
+        "rms": 0.014199059253360898,
+        "peak": 0.05131661891937256
+      },
+      {
+        "s": 1,
+        "rms": 0.0137224173212647,
+        "peak": 0.05917956307530403
+      },
+      {
+        "s": 2,
+        "rms": 0.011649798753384987,
+        "peak": 0.05549003556370735
+      },
+      {
+        "s": 3,
+        "rms": 0.014789548081805255,
+        "peak": 0.07543652504682541
+      },
+      {
+        "s": 4,
+        "rms": 0.00940853769978163,
+        "peak": 0.037340160459280014
+      }
+    ],
+    "channels": 1
+  },
+  "trace": [
+    {
+      "t": 0,
+      "speed": 0,
+      "rpm": 0,
+      "load": 0,
+      "regen": 0,
+      "door": 0,
+      "inside": true,
+      "params": {
+        "rpm": 0,
+        "regen": 0,
+        "base": 18,
+        "level": 0,
+        "wooHz": 17,
+        "wooLevel": 0,
+        "wooCut": 224.4,
+        "carrier": 2850,
+        "carrierLevel": 0,
+        "warningHz": 310,
+        "warningLevel": 0
+      },
+      "v4": true,
+      "effort": 0,
+      "sources": 15
+    },
+    {
+      "t": 0.5,
+      "speed": 0,
+      "rpm": 0,
+      "load": 0,
+      "regen": 0,
+      "door": 0.7142857142857143,
+      "inside": true,
+      "params": {
+        "rpm": 0,
+        "regen": 0,
+        "base": 18,
+        "level": 0,
+        "wooHz": 17,
+        "wooLevel": 0,
+        "wooCut": 224.4,
+        "carrier": 2850,
+        "carrierLevel": 0,
+        "warningHz": 310,
+        "warningLevel": 0
+      },
+      "v4": true,
+      "effort": 0,
+      "sources": 15
+    },
+    {
+      "t": 1,
+      "speed": 0,
+      "rpm": 0,
+      "load": 0,
+      "regen": 0,
+      "door": 1,
+      "inside": true,
+      "params": {
+        "rpm": 0,
+        "regen": 0,
+        "base": 18,
+        "level": 0,
+        "wooHz": 17,
+        "wooLevel": 0,
+        "wooCut": 224.4,
+        "carrier": 2850,
+        "carrierLevel": 0,
+        "warningHz": 310,
+        "warningLevel": 0
+      },
+      "v4": true,
+      "effort": 0,
+      "sources": 15
+    },
+    {
+      "t": 1.5,
+      "speed": 0,
+      "rpm": 0,
+      "load": 0,
+      "regen": 0,
+      "door": 0.625,
+      "inside": true,
+      "params": {
+        "rpm": 0,
+        "regen": 0,
+        "base": 18,
+        "level": 0,
+        "wooHz": 17,
+        "wooLevel": 0,
+        "wooCut": 224.4,
+        "carrier": 2850,
+        "carrierLevel": 0,
+        "warningHz": 310,
+        "warningLevel": 0
+      },
+      "v4": true,
+      "effort": 0,
+      "sources": 15
+    },
+    {
+      "t": 2,
+      "speed": 0,
+      "rpm": 0,
+      "load": 0,
+      "regen": 0,
+      "door": 0.8625,
+      "inside": true,
+      "params": {
+        "rpm": 0,
+        "regen": 0,
+        "base": 18,
+        "level": 0,
+        "wooHz": 17,
+        "wooLevel": 0,
+        "wooCut": 224.4,
+        "carrier": 2850,
+        "carrierLevel": 0,
+        "warningHz": 310,
+        "warningLevel": 0
+      },
+      "v4": true,
+      "effort": 0,
+      "sources": 15
+    },
+    {
+      "t": 2.5,
+      "speed": 0,
+      "rpm": 0,
+      "load": 0,
+      "regen": 0,
+      "door": 1,
+      "inside": true,
+      "params": {
+        "rpm": 0,
+        "regen": 0,
+        "base": 18,
+        "level": 0,
+        "wooHz": 17,
+        "wooLevel": 0,
+        "wooCut": 224.4,
+        "carrier": 2850,
+        "carrierLevel": 0,
+        "warningHz": 310,
+        "warningLevel": 0
+      },
+      "v4": true,
+      "effort": 0,
+      "sources": 15
+    },
+    {
+      "t": 3,
+      "speed": 0,
+      "rpm": 0,
+      "load": 0,
+      "regen": 0,
+      "door": 0.722222222222222,
+      "inside": true,
+      "params": {
+        "rpm": 0,
+        "regen": 0,
+        "base": 18,
+        "level": 0,
+        "wooHz": 17,
+        "wooLevel": 0,
+        "wooCut": 224.4,
+        "carrier": 2850,
+        "carrierLevel": 0,
+        "warningHz": 310,
+        "warningLevel": 0
+      },
+      "v4": true,
+      "effort": 0,
+      "sources": 15
+    },
+    {
+      "t": 3.5,
+      "speed": 0,
+      "rpm": 0,
+      "load": 0,
+      "regen": 0,
+      "door": 0.027777777777777457,
+      "inside": true,
+      "params": {
+        "rpm": 0,
+        "regen": 0,
+        "base": 18,
+        "level": 0,
+        "wooHz": 17,
+        "wooLevel": 0,
+        "wooCut": 224.4,
+        "carrier": 2850,
+        "carrierLevel": 0,
+        "warningHz": 310,
+        "warningLevel": 0
+      },
+      "v4": true,
+      "effort": 0,
+      "sources": 15
+    },
+    {
+      "t": 4,
+      "speed": 0,
+      "rpm": 0,
+      "load": 0,
+      "regen": 0,
+      "door": 0,
+      "inside": true,
+      "params": {
+        "rpm": 0,
+        "regen": 0,
+        "base": 18,
+        "level": 0,
+        "wooHz": 17,
+        "wooLevel": 0,
+        "wooCut": 224.4,
+        "carrier": 2850,
+        "carrierLevel": 0,
+        "warningHz": 310,
+        "warningLevel": 0
+      },
+      "v4": true,
+      "effort": 0,
+      "sources": 15
+    },
+    {
+      "t": 4.5,
+      "speed": 0,
+      "rpm": 0,
+      "load": 0,
+      "regen": 0,
+      "door": 0,
+      "inside": true,
+      "params": {
+        "rpm": 0,
+        "regen": 0,
+        "base": 18,
+        "level": 0,
+        "wooHz": 17,
+        "wooLevel": 0,
+        "wooCut": 224.4,
+        "carrier": 2850,
+        "carrierLevel": 0,
+        "warningHz": 310,
+        "warningLevel": 0
+      },
+      "v4": true,
+      "effort": 0,
+      "sources": 15
+    }
+  ],
+  "events": [
+    {
+      "event": "_burst",
+      "time": 0.02,
+      "f": 1050,
+      "dur": 0.058,
+      "vol": 0.075
+    },
+    {
+      "event": "_beep",
+      "time": 0.02,
+      "f": 925,
+      "dur": 0.066,
+      "vol": 0.028
+    },
+    {
+      "event": "_burst",
+      "time": 0.7000000000000001,
+      "f": 425,
+      "dur": 0.11,
+      "vol": 0.07
+    },
+    {
+      "event": "_burst",
+      "time": 0.7120000000000001,
+      "f": 1450,
+      "dur": 0.052,
+      "vol": 0.029
+    },
+    {
+      "event": "_burst",
+      "time": 1.22,
+      "f": 1050,
+      "dur": 0.058,
+      "vol": 0.075
+    },
+    {
+      "event": "_beep",
+      "time": 1.22,
+      "f": 1050,
+      "dur": 0.105,
+      "vol": 0.052
+    },
+    {
+      "event": "_beep",
+      "time": 1.22,
+      "f": 2100,
+      "dur": 0.073,
+      "vol": 0.005719999999999999
+    },
+    {
+      "event": "_beep",
+      "time": 1.56,
+      "f": 1050,
+      "dur": 0.105,
+      "vol": 0.043
+    },
+    {
+      "event": "_beep",
+      "time": 1.56,
+      "f": 2100,
+      "dur": 0.073,
+      "vol": 0.00473
+    },
+    {
+      "event": "_burst",
+      "time": 1.76,
+      "f": 1050,
+      "dur": 0.058,
+      "vol": 0.075
+    },
+    {
+      "event": "_beep",
+      "time": 1.76,
+      "f": 925,
+      "dur": 0.066,
+      "vol": 0.028
+    },
+    {
+      "event": "_burst",
+      "time": 2.12,
+      "f": 425,
+      "dur": 0.11,
+      "vol": 0.07
+    },
+    {
+      "event": "_burst",
+      "time": 2.132,
+      "f": 1450,
+      "dur": 0.052,
+      "vol": 0.029
+    },
+    {
+      "event": "_burst",
+      "time": 2.82,
+      "f": 1050,
+      "dur": 0.058,
+      "vol": 0.075
+    },
+    {
+      "event": "_beep",
+      "time": 2.82,
+      "f": 1050,
+      "dur": 0.105,
+      "vol": 0.052
+    },
+    {
+      "event": "_beep",
+      "time": 2.82,
+      "f": 2100,
+      "dur": 0.073,
+      "vol": 0.005719999999999999
+    },
+    {
+      "event": "_beep",
+      "time": 3.14,
+      "f": 1050,
+      "dur": 0.105,
+      "vol": 0.043
+    },
+    {
+      "event": "_beep",
+      "time": 3.14,
+      "f": 2100,
+      "dur": 0.073,
+      "vol": 0.00473
+    },
+    {
+      "event": "_burst",
+      "time": 3.52,
+      "f": 500,
+      "dur": 0.11,
+      "vol": 0.135
+    },
+    {
+      "event": "_burst",
+      "time": 3.532,
+      "f": 1450,
+      "dur": 0.052,
+      "vol": 0.066
+    }
+  ],
+  "profile": "compact_ev_6m"
+}

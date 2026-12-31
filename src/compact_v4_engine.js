@@ -31,29 +31,62 @@ class EnvironmentNoise extends AudioWorkletProcessor {
  }
 }
 registerProcessor('ev6-noise-v3',EnvironmentNoise)`
-const beds=['idle','road','roll','trim','wind']
+// Default profile contains no audio files or measured impulse responses.
+export const V4_SYNTH_PROFILE=Object.freeze({synthetic:true});
+const beds=['idle','road','roll','trim','wind'];
+// Analytic filters: ventilation, tyre contact, low-frequency road/body,
+// interior panel and turbulent airflow. Independent game tuning, not
+// measured spectra or impulse-response fitting.
+const syntheticBeds=[
+ ['bandpass',160,.65,.22],['bandpass',760,.8,.18],
+ ['lowpass',270,.7,.17],['bandpass',3100,1.1,.12],
+ ['bandpass',1300,.55,.16],
+];
+const motorKeys=['gear','drive','sweep','fast','overtone'];
+// Oscillators run live at the original V4 pitch and load laws. Each band
+// has its own oscillator, never a clip, extracted waveform or sampled loop.
+const syntheticMotor={
+ gear:{base:1504,wave:'triangle',ratio:.5,level:.70},
+ drive:{base:1504,wave:'sine',ratio:1,level:.64},
+ sweep:{base:1750,wave:'triangle',ratio:1.004,level:.37},
+ fast:{base:2295,wave:'sine',ratio:.998,level:.65},
+ overtone:{base:4290,wave:'sine',ratio:1,level:.44},
+};
+function synthMotor(c,key,dest,sources){
+ const {base,wave,ratio,level}=syntheticMotor[key],s=c.createOscillator(),g=c.createGain(),trim=c.createGain();
+ s.type=wave;s.frequency.value=base*ratio*.12;g.gain.value=0;trim.gain.value=level;
+ s.connect(trim).connect(g).connect(dest);s.start();sources?.add(s);
+ s.onended=()=>{sources?.delete(s);s.disconnect();trim.disconnect();g.disconnect()};
+ const p={setTargetAtTime:(v,t,tau)=>s.frequency.setTargetAtTime(Math.min(c.sampleRate*.45,base*ratio*v),t,tau)};
+ return {s,g,p};
+}
 function installBeds(bus,seed){
- const c=bus.c
- bus.filters={}
+ const c=bus.c,synth=bus.bank===V4_SYNTH_PROFILE;
+ bus.filters={};bus.bedNodes=[];
  if(active.has(c))bus.noise=new AudioWorkletNode(c,'ev6-noise-v3',{
   numberOfInputs:0,numberOfOutputs:5,outputChannelCount:[1,1,1,1,1],processorOptions:{seed}})
  for(const [j,k] of beds.entries()){
-  const ir=c.createConvolver(),eq=c.createBiquadFilter(),g=c.createGain()
-  ir.normalize=false;ir.buffer=bus.bank['ir-'+k]
+  const ir=synth?c.createBiquadFilter():c.createConvolver(),eq=c.createBiquadFilter(),g=c.createGain()
+  if(synth){
+   const [type,f,q,level]=syntheticBeds[j];
+   ir.type=type;ir.frequency.value=f;ir.Q.value=q;
+   const trim=c.createGain();trim.gain.value=level;ir.connect(trim);trim.connect(eq);bus.bedNodes.push(trim);
+  }else{ir.normalize=false;ir.buffer=bus.bank['ir-'+k];ir.connect(eq)}
   eq.type='highshelf';eq.frequency.value=[350,250,220,4900,1600][j]
   bus.filters[k]=eq.gain;g.gain.value=0
-  ir.connect(eq).connect(g).connect(bus.channels[k])
+  eq.connect(g).connect(bus.channels[k]);bus.bedNodes.push(ir,eq,g)
   bus.loops[k]=[null,g.gain]
   if(bus.noise)bus.noise.connect(ir,j)
   else{
-   // Two independent coprime lengths per layer on legacy WebViews.
+   // Exact V4 dual-noise fallback algorithm, using fresh mathematical noise.
    for(const size of [96001+j*4800,192003+j*9600]){
     const s=c.createBufferSource(),buf=c.createBuffer(1,size,c.sampleRate),a=buf.getChannelData(0)
     for(let i=0;i<size;i++){
      seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5
      a[i]=seed*5.70316e-10
     }
-    s.buffer=buf;s.loop=true;s.connect(ir);s.start();bus.sources.add(s)
+    s.buffer=buf;s.loop=true;s.connect(ir);s.start();bus.sources.add(s);
+    s.onended=()=>{bus.sources.delete(s);s.disconnect()};
    }
   }
  }
@@ -96,7 +129,11 @@ export class CompactV4Voice{
   }
   installBeds(this,seed)
   this.seed=seed;this.variation={}
-  for(const k of V4_NAMES.slice(5,10))this.loops[k]=this.play(k,0,ctx.currentTime,'motor',1,true)
+  this.synthetic=bank===V4_SYNTH_PROFILE;
+  for(const k of motorKeys){
+   if(this.synthetic){const l=synthMotor(ctx,k,this.channels.motor,this.sources);this.loops[k]=[l.p,l.g.gain]}
+   else this.loops[k]=this.play(k,0,ctx.currentTime,'motor',1,true);
+  }
  }
  // Interpolate independent random targets instead of repeating a modulation curve.
  drift(key,t,period){
@@ -114,6 +151,7 @@ export class CompactV4Voice{
   return row.a+(row.b-row.a)*x*x*(3-2*x)
  }
  play(k,level,t=this.c.currentTime,group='body',rate=1,loop=false){
+  if(this.synthetic)return null;
   const s=this.c.createBufferSource(),g=this.c.createGain()
   s.buffer=this.bank[k];s.loop=loop;s.playbackRate.value=rate;g.gain.value=level
   s.connect(g).connect(this.channels[group]);this.sources.add(s);s.onended=()=>{this.sources.delete(s);s.disconnect();g.disconnect()};s.start(t)
@@ -183,6 +221,7 @@ export class CompactV4Voice{
   layer('sweep',h/1750,.044*load*(1-.74*fast))
   layer('fast',h/2295,.066*fast*load)
   layer('overtone',2*h/4290,.012*sat(r)*load)
+  if(this.synthetic)return;
   if(indicator&&!this.turn){this.next=t;this.seq=0}
   this.turn=indicator
   if(indicator&&t+.027>=this.next){
@@ -193,6 +232,7 @@ export class CompactV4Voice{
  }
  // One command per target change. If reversed, fade the old action and cancel its pending latch.
  door(open,{at=this.c.currentTime,duration=open?1.8:2.85,id='main',level=1}={}){
+  if(this.synthetic)return false;
   const old=this.doors.get(id)
   if(old?.open===open)return false
   const t=Math.max(at,this.c.currentTime),d=Math.max(.45,Math.min(8,duration))
@@ -232,6 +272,7 @@ export class CompactV4Voice{
   return true
  }
  event(k,t=this.c.currentTime,scale=1){
+  if(this.synthetic)return false;
   const levels={horn:.86,air:.13,clack:.066,squeak:.054}
   if(!Object.hasOwn(levels,k))return false
   this.play(k,levels[k]*scale,t,k==='horn'?'signal':'body')
@@ -241,7 +282,7 @@ export class CompactV4Voice{
   g.cancelScheduledValues(t);g.setTargetAtTime(0,t,.008)
   for(const g of Object.values(this.category||{})){g.gain.cancelScheduledValues(t);g.gain.setTargetAtTime(0,t,.008)}
   for(const s of this.sources){try{s.stop(t+.05)}catch{}}
-  setTimeout(()=>{this.noise?.port.postMessage('stop');this.noise?.disconnect();this.output.disconnect();for(const c of Object.values(this.channels))c.disconnect();for(const c of Object.values(this.category||{}))c.disconnect();this.sources.clear();this.doors.clear()},100)
+  setTimeout(()=>{this.noise?.port.postMessage('stop');this.noise?.disconnect();for(const n of this.bedNodes)n.disconnect();this.output.disconnect();for(const c of Object.values(this.channels))c.disconnect();for(const c of Object.values(this.category||{}))c.disconnect();this.sources.clear();this.doors.clear()},100)
  }
 }
 
@@ -317,29 +358,30 @@ export class V4DoorProgress {
 export class CompactV4NearVoice{
  constructor(ctx,bank,dest){
   this.c=ctx;this.bank=bank;this.dest=dest;this.out=ctx.createGain();this.out.gain.value=0;this.out.connect(dest);
-  this.loops={};
-  for(const key of ['gear','drive','sweep','fast','overtone']){
-   const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=bank[key];s.loop=true;g.gain.value=0;s.connect(g).connect(this.out);s.start();this.loops[key]={s,g};
+  this.loops={};this.synthetic=bank===V4_SYNTH_PROFILE;
+  for(const key of motorKeys){
+   if(this.synthetic){this.loops[key]=synthMotor(ctx,key,this.out);continue}
+   const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=bank[key];s.loop=true;g.gain.value=0;s.connect(g).connect(this.out);s.start();this.loops[key]={s,g,p:s.playbackRate};
   }
-  this.door=new V4DoorProgress(ctx,bank,this.out);this.prev=null;this.pull=this.regen=0;
+  this.door=this.synthetic?null:new V4DoorProgress(ctx,bank,this.out);this.prev=null;this.pull=this.regen=0;
  }
- reset(p,t){this.prev=null;this.pull=this.regen=0;param(this.out.gain,0,t,.04);this.door.reset(p,t)}
+ reset(p,t){this.prev=null;this.pull=this.regen=0;param(this.out.gain,0,t,.04);this.door?.reset(p,t)}
  update(speed,effort,t,dt,doppler,door,tracked){
   const v=Math.max(0,Math.min(70,speed)),a=sat(effort),b=sat(-effort),fast=sat((v-34)/14),r=v/50;
   const follow=(old,target)=>old+(target-old)*(1-Math.exp(-dt/(target>old?.045:.27)));
   this.pull=follow(this.pull,sat((a-.72)/.28));this.regen=follow(this.regen,sat((b-.7)/.3));
   const P=this.pull*a,B=this.regen*b,h=46*v,load=(.23+.8*a+.48*b)*sat(v/7);
   param(this.out.gain,1.65,t,.05);
-  const layer=(k,rate,gain)=>{const l=this.loops[k];param(l.s.playbackRate,Math.max(.12,rate*doppler),t,.075);param(l.g.gain,gain,t,.06)};
+  const layer=(k,rate,gain)=>{const l=this.loops[k];param(l.p,Math.max(.12,rate*doppler),t,.075);param(l.g.gain,gain,t,.06)};
   layer('gear',h/1504,.074*load*sat(v/15)*(1+.27*P+.09*B));
   layer('drive',h/1504,.057*load*(1-.88*fast)*(1+.17*P+.28*B));
   layer('sweep',h/1750,.044*load*(1-.74*fast)*(1+.24*P+.14*B));
   layer('fast',h/2295,.066*fast*load*(1+.17*P+.28*B));
   layer('overtone',2*h/4290,.012*sat(r)*load*(1+.38*P+.55*B));
-  if(!tracked)this.door.reset(door,t);else this.door.update(door,t,dt,.72);
+  if(!tracked)this.door?.reset(door,t);else this.door?.update(door,t,dt,.72);
  }
  stop(t=this.c.currentTime){
-  this.reset(null,t);for(const {s,g} of Object.values(this.loops)){try{s.stop(t+.08)}catch{};s.onended=()=>{s.disconnect();g.disconnect()}}
+  this.reset(null,t);for(const {s,g} of Object.values(this.loops)){try{s.stop(t+.08)}catch{};if(!this.synthetic)s.onended=()=>{s.disconnect();g.disconnect()}}
   setTimeout(()=>this.out.disconnect(),120);
  }
 }

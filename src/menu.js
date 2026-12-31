@@ -557,7 +557,7 @@ export function installMenu(UI, K) {
             files.hidden = true;
             files.tabIndex = -1;
             const r = row('6米社区公交音色', [pickBank,files],
-              '可选：一次选中自备音色库解压后的27个WAV文件。仅当前网页会话、本机读取。');
+              '默认V4原创实时合成，无需导入。可选导入自备合法音色库解压后的27个WAV（仅本机本次会话）。');
             const status = h('div', 'set-label');
             status.setAttribute('role','status');
             status.style.cssText='margin:4px 0 10px;color:var(--muted,#a8b9ce);font-size:.85em';

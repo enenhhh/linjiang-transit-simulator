@@ -1,0 +1,141 @@
+▲ [WARNING] Duplicate key "公" in object literal [duplicate-object-key]
+
+    src/metro/render_util.js:369:62:
+      369 │ ...iao', 金: 'jin', 悦: 'yue', 公: 'gong', 馆: 'guan', 李: '...
+          ╵                              ~
+
+  The original key "公" is here:
+
+    src/metro/render_util.js:364:857:
+      364 │ ...', 象: 'xiang', 央: 'yang', 公: 'gong', 园: 'yuan', 奥: '...
+          ╵                              ~
+
+▲ [WARNING] Duplicate key "公" in object literal [duplicate-object-key]
+
+    src/metro/render_util.js:369:62:
+      369 │ ...iao', 金: 'jin', 悦: 'yue', 公: 'gong', 馆: 'guan', 李: '...
+          ╵                              ~
+
+  The original key "公" is here:
+
+    src/metro/render_util.js:364:857:
+      364 │ ...', 象: 'xiang', 央: 'yang', 公: 'gong', 园: 'yuan', 奥: '...
+          ╵                              ~
+
+{
+  "b8_drive": [
+    {
+      "drive": "evS",
+      "hash": "4a9abae",
+      "rms": 0.030723040477197018,
+      "peak": 0.10418980568647385
+    },
+    {
+      "drive": "evS",
+      "hash": "7a238c38",
+      "rms": 0.030723040472283893,
+      "peak": 0.10418980568647385
+    },
+    {
+      "n": 110250,
+      "maxDelta": 4.0978193283081055e-8,
+      "rmsDelta": 4.1848989224797514e-9
+    }
+  ],
+  "b8_close": [
+    {
+      "drive": "evS",
+      "hash": "357e17db",
+      "rms": 0.011835611364280072,
+      "peak": 0.0825611799955368
+    },
+    {
+      "drive": "evS",
+      "hash": "10c6bfa2",
+      "rms": 0.011835611363455342,
+      "peak": 0.0825611799955368
+    },
+    {
+      "n": 110250,
+      "maxDelta": 7.450580596923828e-9,
+      "rmsDelta": 3.034951852572042e-10
+    }
+  ],
+  "b8_horn": [
+    {
+      "drive": "evS",
+      "hash": "4ef5eeb6",
+      "rms": 0.0937236050274624,
+      "peak": 0.2998119592666626
+    },
+    {
+      "drive": "evS",
+      "hash": "4ef5eeb6",
+      "rms": 0.0937236050274624,
+      "peak": 0.2998119592666626
+    },
+    {
+      "n": 110250,
+      "maxDelta": 0,
+      "rmsDelta": 0
+    }
+  ],
+  "e10_drive": [
+    {
+      "drive": "evM",
+      "hash": "ffbe853d",
+      "rms": 0.026384697774077183,
+      "peak": 0.08988939970731735
+    },
+    {
+      "drive": "evM",
+      "hash": "9c5d6dd5",
+      "rms": 0.02638469768860041,
+      "peak": 0.08988939970731735
+    },
+    {
+      "n": 110250,
+      "maxDelta": 4.470348358154297e-8,
+      "rmsDelta": 3.6679440891374507e-9
+    }
+  ],
+  "e10_close": [
+    {
+      "drive": "evM",
+      "hash": "c6a9d8c6",
+      "rms": 0.0143511782474108,
+      "peak": 0.1124681755900383
+    },
+    {
+      "drive": "evM",
+      "hash": "7d3b2ba5",
+      "rms": 0.01435117824958097,
+      "peak": 0.1124681755900383
+    },
+    {
+      "n": 110250,
+      "maxDelta": 7.450580596923828e-9,
+      "rmsDelta": 3.0413052262054474e-10
+    }
+  ],
+  "e10_horn": [
+    {
+      "drive": "evM",
+      "hash": "6c9294d9",
+      "rms": 0.11578912165652155,
+      "peak": 0.3416365385055542
+    },
+    {
+      "drive": "evM",
+      "hash": "6c9294d9",
+      "rms": 0.11578912165652155,
+      "peak": 0.3416365385055542
+    },
+    {
+      "n": 110250,
+      "maxDelta": 0,
+      "rmsDelta": 0
+    }
+  ]
+}
+PASS: 8m and 10.5m traction, door and horn default samples unchanged within 1e-6 pointwise.

@@ -1,0 +1,232 @@
+{
+  "frames": 2400,
+  "compared": 48000,
+  "independent3107Baseline": true,
+  "summary": {
+    "launch": [
+      {
+        "time": 4,
+        "kmh": 12.6,
+        "effort": 0.94,
+        "gearRate": 0.3853723404255319,
+        "gearGain": 0.07321359134399999,
+        "driveGain": 0.0630019355142857,
+        "roadGain": 0.13161034441448513
+      },
+      {
+        "time": 6,
+        "kmh": 25.2,
+        "effort": 0.94,
+        "gearRate": 0.7707446808510638,
+        "gearGain": 0.0871590373142857,
+        "driveGain": 0.0630019355142857,
+        "roadGain": 0.20213066415299477
+      },
+      {
+        "time": 8,
+        "kmh": 37.8,
+        "effort": 0.94,
+        "gearRate": 1.1561170212765957,
+        "gearGain": 0.0871590373142857,
+        "driveGain": 0.04795347320287347,
+        "roadGain": 0.1941709302251863
+      },
+      {
+        "time": 10,
+        "kmh": 50.4,
+        "effort": 0.94,
+        "gearRate": 1.5414893617021277,
+        "gearGain": 0.0871590373142857,
+        "driveGain": 0.007560232261714284,
+        "roadGain": 0.08696786444613354
+      },
+      {
+        "time": 28,
+        "kmh": 12.6,
+        "effort": 0.94,
+        "gearRate": 0.3853723404255319,
+        "gearGain": 0.07321359134399999,
+        "driveGain": 0.0630019355142857,
+        "roadGain": 0.12154711214274662
+      },
+      {
+        "time": 30,
+        "kmh": 25.2,
+        "effort": 0.94,
+        "gearRate": 0.7707446808510638,
+        "gearGain": 0.0871590373142857,
+        "driveGain": 0.0630019355142857,
+        "roadGain": 0.23387832174980439
+      },
+      {
+        "time": 32,
+        "kmh": 37.8,
+        "effort": 0.94,
+        "gearRate": 1.1561170212765957,
+        "gearGain": 0.0871590373142857,
+        "driveGain": 0.04795347320287347,
+        "roadGain": 0.17965315083043462
+      },
+      {
+        "time": 34,
+        "kmh": 50.4,
+        "effort": 0.94,
+        "gearRate": 1.5414893617021277,
+        "gearGain": 0.0871590373142857,
+        "driveGain": 0.007560232261714284,
+        "roadGain": 0.08852873996436152
+      }
+    ],
+    "coast": [],
+    "regen": [
+      {
+        "time": 18,
+        "kmh": 52.5,
+        "effort": -0.93,
+        "gearRate": 1.605718085106383,
+        "gearGain": 0.05326553951154,
+        "driveGain": 0.005550225632507719,
+        "roadGain": 0.07592920345615686
+      },
+      {
+        "time": 20,
+        "kmh": 31.5,
+        "effort": -0.93,
+        "gearRate": 0.9634308510638298,
+        "gearGain": 0.053265539512,
+        "driveGain": 0.046251880272,
+        "roadGain": 0.15926125839837016
+      },
+      {
+        "time": 22,
+        "kmh": 10.5,
+        "effort": -0.93,
+        "gearRate": 0.3211436170212766,
+        "gearGain": 0.037285877658399996,
+        "driveGain": 0.046251880272,
+        "roadGain": 0.0935320634449944
+      },
+      {
+        "time": 42,
+        "kmh": 52.5,
+        "effort": -0.93,
+        "gearRate": 1.605718085106383,
+        "gearGain": 0.05326553951154,
+        "driveGain": 0.005550225632507719,
+        "roadGain": 0.06963446307661363
+      },
+      {
+        "time": 44,
+        "kmh": 31.5,
+        "effort": -0.93,
+        "gearRate": 0.9634308510638298,
+        "gearGain": 0.053265539512,
+        "driveGain": 0.046251880272,
+        "roadGain": 0.14113882988104895
+      },
+      {
+        "time": 46,
+        "kmh": 10.5,
+        "effort": -0.93,
+        "gearRate": 0.3211436170212766,
+        "gearGain": 0.037285877658399996,
+        "driveGain": 0.046251880272,
+        "roadGain": 0.07986937776194068
+      }
+    ],
+    "fast": [
+      {
+        "time": 12,
+        "kmh": 63,
+        "effort": 0,
+        "gearRate": 1.9268617021276595,
+        "gearGain": 0.01702,
+        "driveGain": 0.0015732,
+        "roadGain": 0.07364437419491587
+      },
+      {
+        "time": 14,
+        "kmh": 63,
+        "effort": 0,
+        "gearRate": 1.9268617021276595,
+        "gearGain": 0.01702,
+        "driveGain": 0.0015732,
+        "roadGain": 0.07986487595106678
+      },
+      {
+        "time": 16,
+        "kmh": 63,
+        "effort": 0,
+        "gearRate": 1.9268617021276595,
+        "gearGain": 0.01702,
+        "driveGain": 0.0015732,
+        "roadGain": 0.06427640217275724
+      },
+      {
+        "time": 36,
+        "kmh": 63,
+        "effort": 0,
+        "gearRate": 1.9268617021276595,
+        "gearGain": 0.01702,
+        "driveGain": 0.0015732,
+        "roadGain": 0.07960372116836721
+      },
+      {
+        "time": 38,
+        "kmh": 63,
+        "effort": 0,
+        "gearRate": 1.9268617021276595,
+        "gearGain": 0.01702,
+        "driveGain": 0.0015732,
+        "roadGain": 0.08140884876659368
+      },
+      {
+        "time": 40,
+        "kmh": 63,
+        "effort": 0,
+        "gearRate": 1.9268617021276595,
+        "gearGain": 0.01702,
+        "driveGain": 0.0015732,
+        "roadGain": 0.07106117025975546
+      }
+    ],
+    "idle": [
+      {
+        "time": 0,
+        "kmh": 0,
+        "effort": 0,
+        "gearRate": 0.12,
+        "gearGain": 0,
+        "driveGain": 0,
+        "roadGain": 0
+      },
+      {
+        "time": 2,
+        "kmh": 0,
+        "effort": 0.94,
+        "gearRate": 0.12,
+        "gearGain": 0,
+        "driveGain": 0,
+        "roadGain": 0
+      },
+      {
+        "time": 24,
+        "kmh": 0,
+        "effort": 0,
+        "gearRate": 0.12,
+        "gearGain": 0,
+        "driveGain": 0,
+        "roadGain": 0
+      },
+      {
+        "time": 26,
+        "kmh": 0,
+        "effort": 0.94,
+        "gearRate": 0.12,
+        "gearGain": 0,
+        "driveGain": 0,
+        "roadGain": 0
+      }
+    ]
+  }
+}
