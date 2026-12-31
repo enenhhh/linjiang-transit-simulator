@@ -41,7 +41,7 @@ sky.beginVisualFrame();sky.update(1/60,{hour:1});sky.update(1/60,{hour:2});
 sky.update=(...a)=>track.push(a);sky.finishVisualFrame();sky.finishVisualFrame();
 assert.deepEqual(track,[[1/30,{hour:2}]]);
 const {Game}=await import('../src/game.js');
-const cam=new THREE.PerspectiveCamera(65,2,.1,120);const mm=new THREE.Object3D();
+const cam=new THREE.PerspectiveCamera(65,2,.1,120);const mm=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.MeshBasicMaterial());
 let renders=0;
 const game=Object.assign(Object.create(Game.prototype),{
   mesh:{userData:{mirror:mm}},camera:cam,rig:{inside:true},gfx:{mobileBoost:true},
@@ -53,4 +53,8 @@ mm.position.set(12,0,-1);game.updateMirror(.04);
 assert.equal(renders,0);
 mm.position.set(0,0,-1);game.updateMirror(.04);game.updateMirror(.04);assert.equal(renders,1);
 mm.position.set(50,0,-1);game.updateMirror(.04);mm.position.x=0;game.updateMirror(.04);assert.equal(renders,2);
-console.log('Mobile shader, combined world update and hidden mirror refresh OK');
+game.gfx.mobileBoost=false;game.mirrorT=0;mm.position.set(50,0,-1);game.updateMirror(.04);assert.equal(renders,2);
+mm.position.x=0;game.updateMirror(.04);assert.equal(renders,3);
+game.mirrorT=0;mm.geometry=new THREE.PlaneGeometry(2,1);mm.position.x=50;game.updateMirror(.04);assert.equal(renders,4);
+game.mirrorT=0;mm.geometry=new THREE.PlaneGeometry(1,1);game.renderer.xr={isPresenting:true};game.updateMirror(.04);assert.equal(renders,5);
+console.log('Mobile shader, combined world update and hidden stock mirror; desktop skip and nonstandard/XR fallback OK');

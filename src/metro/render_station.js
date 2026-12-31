@@ -580,7 +580,7 @@ export function runSteps(gen) { for (;;) { const r = gen.next(); if (r.done) ret
 export function* buildUndergroundStationSteps(LA, st, opt = {}) {
   const M = LA.M, S = M.stations[st.id];
   const B = { floor: new MB(4096), wall: new MB(4096), ceil: new MB(2048), misc: new MB(8192), glass: new MB(2048), sign: new MB(1024), stepsUp: new MB(256), stepsDown: new MB(256), tact: new MB(512), conc: new MB(1024) };
-  const atlas = new SignAtlas();
+  const atlas = opt.atlas ?? new SignAtlas();
   const lineCol = (lid) => M.lines.find(l => l.id === lid).color;
   const py = pinyin(S.name);
   const nameUV = atlas.add(1024, 160, (g, w, h) => drawNamePlate(g, w, h, S.name, py, lineCol(S.lines[0])));
@@ -1113,10 +1113,10 @@ function buildEntrance(B, E, e, concFps, hanging, M, st, shaft) {
 
 // ---------------- 高架站（站台层细节 + 桥下站厅） ----------------
 export function buildElevatedStation(LA, st) { return runSteps(buildElevatedStationSteps(LA, st)); }
-export function* buildElevatedStationSteps(LA, st) {
+export function* buildElevatedStationSteps(LA, st, opt = {}) {
   const M = LA.M, S = M.stations[st.id], lid = st.lines[0], LL = LA.lines.get(lid), q = LL.stations.find(t => t.id === st.id);
   const B = { floor: new MB(2048), wall: new MB(1024), ceil: new MB(1024), misc: new MB(4096), glass: new MB(1024), sign: new MB(512), stepsUp: new MB(256), stepsDown: new MB(256), tact: new MB(256), conc: new MB(256) };
-  const atlas = new SignAtlas(2048, 512);
+  const atlas = opt.atlas ?? new SignAtlas(2048, 512);
   const box = st.boxes[0], F = frameOf(box.cx, box.cz, box.h), rail = q.rail, yP = rail + PLAT.floor, yC = box.levels.concourse;
   const lcHex = M.lines.find(l => l.id === lid).color, lc = col(lcHex);
   const info = { atlas, pis: [], psd: [], gates: [], escalators: [], station: st.id, kind: 'elevated', bounds: [], posters: posterSet(atlas, S), adPanels: [] };

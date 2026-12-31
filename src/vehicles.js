@@ -667,6 +667,7 @@ function wheelGeos(r, w) {
     const rim = new THREE.CylinderGeometry(r * 0.62, r * 0.62, w + 0.02, 14); rim.rotateZ(Math.PI / 2);
     const hub = new THREE.CylinderGeometry(r * 0.2, r * 0.2, w + 0.06, 8); hub.rotateZ(Math.PI / 2);
     const rimAll = mergeGeometries([rim, hub]);
+    tire.userData.shared=rimAll.userData.shared=true;
     return { tire:vehiclePrimitive(tire), rim:vehiclePrimitive(rimAll) };
   });
 }
@@ -1374,9 +1375,12 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
   };
   const setRearStatus = (side, braking = false) => {
     // 只接收信号方向/制动状态，不接收灯泡的闪烁相位，避免文字随转向灯明灭反复切换。
-    rearTurnSide = side === 'left' || side === 'right' ? side : null;
+    const turn = side === 'left' || side === 'right' ? side : null;
+    // 转向优先于制动；关屏期间仍保存最新灯态，重新上电由 setDisplay 完整刷新。
+    const changed = turn !== rearTurnSide || (!turn && !!braking !== rearBrakeOn);
+    rearTurnSide = turn;
     rearBrakeOn = !!braking;
-    renderExteriorDisplay();
+    if (changed && !displayOff) drawLed(ledRear, { mode: 'rear', text: rearDisplayText() });
   };
 
   // ================= 内饰 =================
@@ -1741,8 +1745,11 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
     });
   }
   g.traverse(o => { if (o.isMesh && o.parent && ext === o.parent) o.receiveShadow = false; });
-  const skip = new Set(Object.values(lamps).flat().concat([fm, sm, rm, scr, lim, lim2, mirror]));
-  mergeStatic(ext, skip); mergeStatic(int, skip);
+  const signsAndLights=Object.values(lamps).flat().concat([fm,sm,rm,scr,lim,lim2]);
+  const skip=new Set([...signsAndLights,mirror]);
+  mergeStatic(ext,skip); mergeStatic(int,skip);
+  for(const m of signsAndLights)if(m)fixedLocalMatrix(m);
+  for(const m of int.children)if(m.isInstancedMesh)fixedLocalMatrix(m);
   // 远处保留整车造型，铜线与花徽在该距离已不到一个像素，不烘进每辆 AI 的远景网格。
   if (R) for(const m of ext.children) if (m.material===R.brass || m.material===R.bronze) m.userData.noLOD=true;
   setCabinFill = bindCabinFill(int);
@@ -1770,6 +1777,7 @@ function buildBusUnit(T, typeKey, livery = {}, part = 'full') {
           else if(compact && (o===fm || o===rm))o.position.z=Math.sign(p.z)*2.989;
           else o.position.z+=Math.sign(p.z)*.006;
         }
+        o.updateMatrix();
       }
       mid=active;
     }
@@ -1877,7 +1885,10 @@ function buildArticBus(T, livery = {}) {
       if (o && 'interior' in o) disc.material=o.interior?cabinFillMaterial(M.floorStrip,.35):M.floorStrip;
       return b;
     },
-    updateLights() { ru.updateLights(); return fu.updateLights(); },
+    updateLights(frontFirst=false) {
+      if(!frontFirst){ru.updateLights();return fu.updateLights();}
+      const blink=fu.updateLights();ru.updateLights();return blink;
+    },
     setDisplay(info, sub) { fu.setDisplay(info, sub); ru.setDisplay(info, sub); },
     setRearStatus(side, braking) { fu.setRearStatus(side, braking); ru.setRearStatus(side, braking); },
     updateDisplays(dt) { fu.updateDisplays(dt); ru.updateDisplays(dt); },

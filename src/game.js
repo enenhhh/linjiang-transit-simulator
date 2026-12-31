@@ -7,6 +7,7 @@ import { hasBusReverse, loopDirection } from './bus_directions.js';
 import * as THREE from 'three';
 import { bumperGap } from './player_artic.js';
 import { FrameBuildBudget } from './frame_build_budget.js';
+import { pacedLoop } from './frame_pacing.js';
 import { playerBusWrap } from './bus_liveries.js';
 import { World, renderWorld } from './world.js';
 import { setStaticPrefixMemo } from './visible_geometry.js';
@@ -206,7 +207,7 @@ export class Game {
     if (this._depotStartUnavailable) this.ui.toast('没有可用出场通道，已从线路起点发车', 'warn', 5500);
     else if (this.transfer?.kind==='out') this.ui.toast(this.transfer.depot.name+' · 沿地图空驶至始发站', 'info', 5500);
     this.clock.start();
-    this.renderer.setAnimationLoop(() => this.frame());
+    this.renderer.setAnimationLoop(pacedLoop(this));
   }
 
   // ================= 设置 =================
@@ -417,19 +418,19 @@ export class Game {
     mm.visible = on;
     if (on && this.camera) this.camera.layers.enable(MIRROR_LAYER);   // 地铁视图切换会改写相机层掩码，这里每帧保证镜面层开着
     if (!on) return;
-    if (this.gfx?.mobileBoost) {
-      // Mirror may be above/behind the player's current view. Project the
-      // actual four corners rather than refreshing the entire city when hidden.
-      this.camera.updateMatrixWorld();
-      mm.updateWorldMatrix(true,false);
-      const vp=this._mirrorVP??=new THREE.Matrix4(), corner=this._mirrorPt??=new THREE.Vector4();
+    const plane=mm.geometry?.parameters;
+    if(mm.isObject3D && mm.isMesh && mm.geometry?.type==='PlaneGeometry' && plane?.width===1 && plane.height===1
+      && this.camera?.isPerspectiveCamera && !this.camera.isArrayCamera && !this.renderer.xr?.isPresenting){
+      this.camera.updateWorldMatrix(true,false);mm.updateWorldMatrix(true,false);
+      const vp=this._mirrorVP??=new THREE.Matrix4(),corner=this._mirrorPt??=new THREE.Vector4();
       vp.multiplyMatrices(this.camera.projectionMatrix,this.camera.matrixWorldInverse).multiply(mm.matrixWorld);
-      let outside=31;
+      let outside=127;
       for(let i=0;i<4;i++){
-        const {x,y,w}=corner.set((i&1) ? .5 : -.5,(i&2) ? .5 : -.5,0,1).applyMatrix4(vp);
-        outside &= (x < -w ? 1:0)|(x > w ? 2:0)|(y < -w ? 4:0)|(y > w ? 8:0)|(w<=0 ? 16:0);
+        const {x,y,z,w}=corner.set((i&1)?.5:-.5,(i&2)?.5:-.5,0,1).applyMatrix4(vp);
+        if(!Number.isFinite(x+y+z+w)){outside=0;break;}
+        outside&=(x<-w?1:0)|(x>w?2:0)|(y<-w?4:0)|(y>w?8:0)|(w<=0?16:0)|(z<-w?32:0)|(z>w?64:0);
       }
-      if(outside){ this.mirrorT=0;return false; }
+      if(outside){this.mirrorT=0;return false;}
     }
     this.mirrorT -= dt; if (this.mirrorT > 0) return;
     this.mirrorT = this._mirrorEvery ?? 0.14;
@@ -445,7 +446,7 @@ export class Game {
   }
   updateRadar(obs, gear, dt) {
     const P = this.phys, fx = Math.sin(P.h), fz = Math.cos(P.h), rx = -fz, rz = fx;
-    let front = null, rear = null;
+    let front = null, rear = null, body;
     const parts=P.articulatedBodies();
     for (const o of obs) {
       if(parts){
@@ -456,7 +457,7 @@ export class Game {
         if(rd<Infinity)rear=Math.min(rear??Infinity,rd);
         continue;
       }
-      if (o.kind === 'player' || !heightOverlap(P.getOBB(), o)) continue;
+      if (o.kind === 'player' || !heightOverlap(body ??= P.getOBB(), o)) continue;
       const dx = o.x - P.x, dz = o.z - P.z;
       const along = dx * fx + dz * fz, lat = dx * rx + dz * rz;
       if (Math.abs(lat) > P.width * 0.5 + (o.wid || 1) * 0.5 + 0.55) continue;
@@ -658,10 +659,11 @@ export class Game {
     // FPS：用没有钳制过的帧间隔。以前用钳到 0.1 s 的 dt 算，读数最低只能是 10，自动画质在 10 fps 以下也分不出快慢（B09）
     this.fpsAcc += raw; this.fpsN++;
     if (this.fpsAcc > 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; if (!this.paused) {scaleStep(this,this.fps);this.autoQuality(0.5);} }
-    const buildBudget=new FrameBuildBudget();
+    const buildBudget=new FrameBuildBudget().share(this);
     this.world?.beginVisualFrame?.(buildBudget);
     this.metroView?.beginVisualFrame?.(buildBudget);
-    this.traffic?.beginVisualFrame?.();
+    this.traffic?.beginVisualFrame?.(buildBudget);
+    this.passengers?.beginVisualFrame?.();
     const sim = this.simClock ??= new SimTickClock(), wasActive=!this.paused && !this.ended && !this._serviceChoice;
     if (!this.ended && !this._serviceChoice) this.input.pollPad(dt);   // pad can resume; never replay paused wall time
     const active = !this.paused && !this.ended && !this._serviceChoice;
@@ -673,6 +675,7 @@ export class Game {
     });
     this.world?.finishVisualFrame?.();
     this.traffic?.finishVisualFrame?.();
+    this.passengers?.finishVisualFrame?.();
     sim.display(this,!active || this.paused || this.ended);
     this.rig.update(this.paused ? 0 : dt, this.phys, this.mesh, this.phys.steerAngle);
     try { if (this.metroView && !this.paused && !this.ended) this.metroView.update(dt,this.camera,this.tod); }
@@ -1214,14 +1217,20 @@ export class Game {
     const lightsOn = this.driverPower.lv && (mode === 'on' || (mode === 'auto' && night));
     this.lightsOn = lightsOn;
     if (this.revLight) this.revLight.intensity = ctrl.gear === 'R' ? (night ? 1600 : 800) : 0;
-    // 灯光开关（自动/开/关）；开灯时车内灯同时亮；H 键为远光
-    const blink = this.mesh.userData.setLights({ head: lightsOn, headBeam: !!inp.highBeam && lightsOn,
-      glow: lightsOn ? (night ? 1 : 0.45) : 0,
-      brake: ctrl.brake > 0.1 || ctrl.handbrake, turnL: ind === 'left', turnR: ind === 'right', hazard: ind === 'hazard',
-      interior: lightsOn, reverse: ctrl.gear === 'R' });
+    // 灯态不变时仍按原时钟刷新转向闪烁；昼夜切换会改变手动开灯的光晕。
+    const ud = this.mesh.userData, brake = ctrl.brake > 0.1 || ctrl.handbrake;
+    const turnL = ind === 'left', turnR = ind === 'right', hazard = ind === 'hazard';
+    const headBeam = !!inp.highBeam && lightsOn, reverse = ctrl.gear === 'R';
+    const key = (lightsOn ? (night ? 2 : 1) : 0) | (headBeam ? 4 : 0) | (brake ? 8 : 0) |
+      (turnL ? 16 : 0) | (turnR ? 32 : 0) | (hazard ? 64 : 0) | (reverse ? 128 : 0);
+    let blink;
+    if (this._cabLightKey !== key || this._cabLightUnit !== ud) {
+      blink = ud.setLights({ head: lightsOn, headBeam, glow: lightsOn ? (night ? 1 : 0.45) : 0,
+        brake, turnL, turnR, hazard, interior: lightsOn, reverse });
+      ud.setRearStatus?.(turnL || turnR ? ind : null, brake);
+      this._cabLightKey = key; this._cabLightUnit = ud;
+    } else blink = (turnL || turnR || hazard) && ud.updateLights(true); // 铰接车沿用 setLights 的前节优先顺序
     this.blinkPrev = blink; this.blink = blink;
-    const turnSide = ind === 'left' || ind === 'right' ? ind : null;
-    this.mesh.userData.setRearStatus?.(turnSide, ctrl.brake > 0.1 || ctrl.handbrake);
   }
 
   // ================= HUD / 地图 =================
@@ -1333,6 +1342,7 @@ export class Game {
     this.audio.clearScene?.();
     try { this.audio.setPaused?.(false); this.audio.playHorn(false); this.audio.playRain(false); this.audio.update({ speed: 0, motorLoad: 0 }); } catch (e) { /* ignore */ }
     this.input?.dispose(); this.rig?.dispose();
+    this.mesh?.traverse(o => { if(o.isInstancedMesh) o.dispose(); });
     this._returnParkingOutline?.geometry.dispose();
     this._returnParkingOutline?.material.dispose();
     try { this.ann.dispose(); } catch (e) { /* ignore */ }   // 停掉没念完的报站，摘掉全局监听

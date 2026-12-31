@@ -11,7 +11,9 @@ export function reduceIntervals(ms){
   let run=0,longestRun=0,cum=0;const spikes=[];
   for(const dt of ms){cum+=dt;run=dt>100?run+1:0;longestRun=Math.max(run,longestRun);if(dt>100)spikes.push([round(cum/1000),round(dt)]);}
   spikes.sort((a,b)=>b[1]-a[1]);
-  return{longestRunOver100:longestRun,worstFive:spikes.slice(0,5),intervals:ms.length,seconds:round(sum/1000),observedRafHz:round(1000*ms.length/sum),p50Ms:round(at(.50)),p95Ms:round(at(.95)),p99Ms:round(at(.99)),worstMs:round(at(1)),over100ms:ms.filter(x=>x>100).length};
+  // Reciprocal of the mean interval in the slowest 1%, not 1000 / P99.
+  const tail=sorted.slice(-Math.ceil(ms.length*.01));
+  return{longestRunOver100:longestRun,worstFive:spikes.slice(0,5),intervals:ms.length,seconds:round(sum/1000),observedRafHz:round(1000*ms.length/sum),p50Ms:round(at(.50)),p95Ms:round(at(.95)),p99Ms:round(at(.99)),worstMs:round(at(1)),over100ms:ms.filter(x=>x>100).length,over50ms:ms.filter(x=>x>50).length,low1:round(1000*tail.length/tail.reduce((a,b)=>a+b,0))};
 }
 export function sampleText(a){
   if(!a)return '尚无本机采样。';
@@ -20,8 +22,12 @@ export function sampleText(a){
   const gpu=a.phases?.gpu,fmt=(x,y)=>x===y?(x??'—'):(x??'—')+' → '+(y??'—');
   const drawG=!gpu?'未启用':!gpu.supported?'浏览器不支持':Object.entries(gpu.timings).map(([k,v])=>k+' '+v.p50Ms+'/'+v.p95Ms+' ms (n='+v.n+')').join('；')||'未收到有效样本';
   return [(h.deviceCode||a.version)+' · '+a.finished, h.mode+(h.mode!==s.mode?' → '+s.mode:'')+' · '+h.quality+' · '+h.size+' → '+s.size,
-    f.seconds+' 秒 · '+f.intervals+' 帧间隔 · rAF '+f.observedRafHz+' Hz',
+    f.seconds+' 秒 · '+f.intervals+' 帧间隔 · rAF '+f.observedRafHz+' Hz'+
+      (f.observedFps!=null?' · 实际出画 '+f.observedFps+' FPS（上限 '+fmt(h.limit||'不限',s.limit||'不限')+'）':''),
+    ...(f.low1!=null?['1% low '+f.low1+' FPS · >50 ms '+f.over50ms+' 次']:[]),
     ...sceneTraceLines(a.incidents),
+    ...(a.phases?.worst||[]).map(({at,ms,steps,x,z,phase:p})=>
+      `${at}s · 单帧 JS ${ms} ms · ${x},${z} · ${steps??'—'} 步 · 交通 ${p.traffic??0} / 车模 ${p.trafficView??0} / 乘客显示 ${p.paxView??0} / 站牌 ${p.boards??0} / 街区 ${p.stream??0} / 轨道 ${p.railJobs??0} / 主画面 ${p.mainSubmit} / 后视镜 ${p.mirrorSubmit} / 其他离屏 ${p.offscreenSubmit} ms · 程序/贴图/几何净增 ${p.programs??'—'}/${p.textures??'—'}/${p.geometries??'—'}`),
     'P50 / P95 / P99：'+f.p50Ms+' / '+f.p95Ms+' / '+f.p99Ms+' ms',
     '最长 '+f.worstMs+' ms；>100ms '+f.over100ms+' 次（最长连续 '+(f.longestRunOver100??'—')+' 帧）',
     'DPR '+(h.deviceDpr??'—')+' / 实际渲染倍率 '+(h.renderDpr??'—')+'；WebGL抗锯齿 '+(h.aa==null?'未知':h.aa?'开':'关'),
@@ -39,7 +45,11 @@ export function createFrameSampler({activeHost,version,seconds=30,raf=requestAni
   let watch=false,trace=null,armed=false,includeGpu=false,latest=null,request=0,timeout=0,prev=NaN,host=null,probe=null,values=[],wall=0,start=null,simSum=0,tickSum=0,lastSim=null,lastTicks=null;
   try{latest=JSON.parse(storage?.getItem(KEY)??'null');if(latest&&(!latest.frame||!latest.start||!latest.end))latest=null;}catch{}
   const end=()=>{armed=false;if(request)cancel(request);if(timeout)clear(timeout);request=timeout=0;doc.removeEventListener('visibilitychange',interrupt);probe?.close();probe=null;trace=null;host=null;values=[];watch=false;};
-  const interrupt=()=>{prev=NaN;lastSim=lastTicks=null;probe?.pause();trace?.interrupt();};
+  let lastFrame, callbackTime, callbackCount=0, callbackMs=0;
+  const interrupt=()=>{
+    prev=callbackTime=NaN;lastSim=lastTicks=null;lastFrame=host?._presentedFrames;
+    probe?.pause();trace?.interrupt();
+  };
   const read=g=>{const cv=g.renderer?.domElement,cl=g.simClock;
     // Context attributes & render target metadata only. No pixel/timer query.
     const aa=g.renderer?.getContext?.()?.getContextAttributes?.()?.antialias??null;
@@ -52,11 +62,20 @@ export function createFrameSampler({activeHost,version,seconds=30,raf=requestAni
     const env=g.world?.sky?.envRT,shadow=g.world?.sun?.shadow,tex=shadow?.map;
     return{scene,deviceCode:doc.getElementById?.('lj-stamp')?.textContent??null,shadow:g.renderer?.shadowMap?.enabled?(tex?tex.width+'×'+tex.height:'开（无活动贴图）'):'关',envTexture:env?env.width+'×'+env.height:'无活动贴图',deviceDpr:round(globalThis.devicePixelRatio),renderDpr:round(g.renderer?.getPixelRatio?.()),aa,mirror:g.mirrorRT?[g.mirrorRT.width,g.mirrorRT.height]:null,
       mirrorInterval:round(g._mirrorEvery),reflections:g.settings?.reflections??null,envSize:g.gfx?.envSize??null,envInterval:g.gfx?.envEvery??null,mode:g.mode??(g.train?'驾驶地铁':g.phys?'驾驶公交':'城市漫游'),quality:g.quality??g.settings?.quality??'—',size:cv?cv.width+'×'+cv.height:'—',
-      pending:round(cl?.pendingSeconds),heap:round(globalThis.performance?.memory?.usedJSHeapSize/1048576)};};
+      limit:g.settings?.fpsLimit??0,pending:round(cl?.pendingSeconds),heap:round(globalThis.performance?.memory?.usedJSHeapSize/1048576)};};
   const step=t=>{
     request=0;if(!armed)return;
     const g=activeHost();if(!g||doc.hidden||g.paused||g.ended||g._serviceChoice||g._exited){interrupt();timeout=defer(()=>{timeout=0;request=raf(step);},250);return;}
-    if(g!==host){probe?.close();probe=watch?null:localPhaseProbe(g,undefined,includeGpu);trace=createSceneTrace(g,watch);host=g;values=[];wall=0;simSum=tickSum=0;start=read(g);interrupt();}
+    if(g!==host){probe?.close();probe=watch?null:localPhaseProbe(g,undefined,includeGpu);trace=createSceneTrace(g,watch);host=g;values=[];wall=0;simSum=tickSum=callbackCount=callbackMs=0;start=read(g);interrupt();}
+    if (finite(callbackTime) && t > callbackTime) { ++callbackCount; callbackMs += t - callbackTime; }
+    callbackTime = t;
+    // A capped loop can intentionally skip rAF callbacks. Do not time those as
+    // zero-cost game frames, and never bridge a pause or a host change.
+    const tracked = finite(g._presentedFrames);
+    if (tracked) {
+      if (lastFrame===g._presentedFrames || !finite(g._presentedAt)) { request=raf(step); return; }
+      lastFrame=g._presentedFrames; t=g._presentedAt;
+    }
     const sim=g.simT??g.time??(g.train?g.ops?.time:null), ticks=g.simClock?.ticks;
     if(finite(prev)&&t>prev){
       const dt=t-prev;wall+=dt;values.push(dt);if(probe)probe.commit(trace,dt);else trace.record(dt);
@@ -64,7 +83,12 @@ export function createFrameSampler({activeHost,version,seconds=30,raf=requestAni
     }
     if(!finite(prev))probe?.resume();prev=t;lastSim=sim;lastTicks=ticks;
     if((watch?trace.done:wall>=seconds*1000)&&values.length){
-      latest={version,finished:now(),frame:reduceIntervals(values),phases:probe?.result(),incidents:trace.result(),start,end:read(g),simSeconds:finite(sim)?round(simSum):null,ticks:finite(ticks)?tickSum:null};
+      const frame=reduceIntervals(values);
+      if (tracked) {
+        frame.observedFps=frame.observedRafHz;
+        frame.observedRafHz=callbackMs>0?round(1000*callbackCount/callbackMs):null;
+      }
+      latest={version,finished:now(),frame,phases:probe?.result(),incidents:trace.result(),start,end:read(g),simSeconds:finite(sim)?round(simSum):null,ticks:finite(ticks)?tickSum:null};
       try{storage?.setItem(KEY,JSON.stringify(latest));}catch{}end();
     }else request=raf(step);
   };

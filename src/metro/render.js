@@ -8,11 +8,11 @@ import {CabinRows} from './cabin_rows.js';
 import {updateConcourse} from './concourse.js';
 import * as THREE from 'three';
 import {PlatformRows} from './platform_rows.js';
-import { cullStaticMesh, cullInstances, uploadPrefix } from '../visible_geometry.js';
+import { cullStaticMeshSteps, cullInstances, uploadPrefix } from '../visible_geometry.js';
 import { MetroInterest } from './interest.js';
 import { MB, col, emitMat, texLining, texConcrete, texGranite, texWall, texCeil, texSteps, texTactile, LAYER_UG, toLayers, frameOf, FONT, FONT_NUM, fontReady, clamp, lerp } from './render_util.js';
 import { prepLine, buildSegment, buildSegmentSteps, SEG, K, isUndergroundSection, KM_GLYPHS, metroGroundHoles, HALL } from './render_track.js';
-import { buildUndergroundStationSteps, buildElevatedStationSteps, runSteps, buildEntranceStair, entrancePlug, entranceProfile } from './render_station.js';
+import { SignAtlas, buildUndergroundStationSteps, buildElevatedStationSteps, runSteps, buildEntranceStair, entrancePlug, entranceProfile } from './render_station.js';
 import { trainGeos, sharedTrainGeos, Gangways, drawTrainCanvas, CAN, EMIT, BUTTONS } from './render_train.js';
 import { activeMetroNotice } from './passenger_info.js';
 import { metroGuide } from './destination_pa.js';
@@ -510,39 +510,67 @@ export class MetroView {
     const r = yield* buildSegmentSteps(this.LA, I.P, I.k, { glyphUV: this.mats.glyph.uv });
     yield;
     const g = new THREE.Group(); g.name = 'seg' + I.key;
-    for (const [n, m] of [['lin', this.mats.lin], ['con', this.mats.con], ['rail', this.mats.rail]]) { const me = meshOf(r.G[n], m, { recv: !I.ug }); if (me) g.add(me); }
-    const det = meshOf(r.G.det, this.mats.det); if (det) { det.userData.detail = true; g.add(det); }
-    // 独占的静态区间，按相机视锥保留整段，不按距离抽轨或简化隧道。
-    for (const obj of g.children) cullStaticMesh(obj, 18);
-    if (I.ug) toLayers(g);
-    this.root.add(g);
-    return { g, det, I };
+    let committed = false;
+    try {
+      for (const [n, m] of [['lin', this.mats.lin], ['con', this.mats.con], ['rail', this.mats.rail]]) {
+        const me = meshOf(r.G[n], m, { recv: !I.ug });
+        if (me) { g.add(me); yield n; }
+      }
+      const det = meshOf(r.G.det, this.mats.det);
+      if (det) { det.userData.detail = true; g.add(det); yield 'detail'; }
+      for (const obj of g.children) { yield* cullStaticMeshSteps(obj, 18); yield 'cull'; }
+      if (I.ug) toLayers(g);
+      this.root.add(g); committed = true;
+      return { g, det, I };
+    } finally { if (!committed) this._freeGroup(g); }
   }
   _freeGroup(g) { g.traverse(o => { if (o.geometry && !o.userData.sharedGeo) o.geometry.dispose(); }); g.removeFromParent(); }
   _buildStation(S) { return runSteps(this._buildStationSteps(S)); }
   // 车站分步构建：结构/站台/屏蔽门/吊顶/站厅/楼扶梯/出入口（render_station.js 内的 yield）→ 网格与材质 → 标识图集
   *_buildStationSteps(S) {
     const st = this.LA.stationLayout(S.id);
-    const R = yield* (S.kind === 'elevated' ? buildElevatedStationSteps(this.LA, st) : buildUndergroundStationSteps(this.LA, st));
-    yield;
-    if (this.fontsOK) R.atlas.redraw();
-    yield;
-    // 以下网格/材质创建不再分步（中途取消时不会留下未释放的 GPU 资源）
-    const g = new THREE.Group(); g.name = 'station' + S.id;
-    const signMat = emitMat({ map: R.atlas.tex, roughness: 0.4 }); signMat.userData.uE[1] = 0.9; signMat.userData.uE[2] = 1.4;
-    const miscMat = emitMat({ roughness: 0.55, metalness: 0.2 }); miscMat.userData.uE[6] = 1.8; miscMat.userData.uE[9] = 0.6;
+    // Own the atlas even while the nested structural generator is suspended.
+    const elevated = S.kind === 'elevated', atlas = new SignAtlas(2048, elevated ? 512 : 1024);
+    const rec = { S, st, atlas, buried: [], pis: [], psd: [], _pisT: 0 };
+    let committed = false;
+    try {
+      const build = elevated ? buildElevatedStationSteps : buildUndergroundStationSteps;
+      const R = yield* build(this.LA, st, { atlas });
+      yield;
+      const fonts = this.fontsOK;
+      if (fonts) atlas.redraw();
+      yield;
+      yield* this._stationMeshSteps(rec, R);
+      if (!fonts && this.fontsOK) atlas.redraw(); // fonts may resolve between slices
+      this.root.add(rec.g);
+      committed = true;
+      return rec;
+    } finally {
+      if (!committed) this._freeStation(rec);
+    }
+  }
+  *_stationMeshSteps(rec, R) {
+    const { S, st, atlas, buried, pis, psd } = rec;
+    const g = rec.g = new THREE.Group(); g.name = 'station' + S.id;
+    const signMat = rec.signMat = emitMat({ map: atlas.tex, roughness: 0.4 }); signMat.userData.uE[1] = 0.9; signMat.userData.uE[2] = 1.4;
+    const miscMat = rec.miscMat = emitMat({ roughness: 0.55, metalness: 0.2 }); miscMat.userData.uE[6] = 1.8; miscMat.userData.uE[9] = 0.6;
     const B = R.B;
-    const add = (mb, mat) => { const me = meshOf(mb, mat, { recv: S.kind === 'elevated' }); if (me) g.add(me); return me; };
-    add(B.floor, this.mats.floor); add(B.wall, this.mats.wall); add(B.ceil, this.mats.ceil); add(B.misc, miscMat); add(B.glass, this.mats.glass);
-    add(B.sign, signMat); add(B.stepsUp, this.mats.stepsUp); add(B.stepsDown, this.mats.stepsDown); add(B.tact, this.mats.tact); add(B.conc, this.mats.conc);
+    const add = (mb, mat) => { const me = meshOf(mb, mat, { recv: S.kind === 'elevated' }); if (me) g.add(me); };
+    const pairs = [[B.floor, this.mats.floor], [B.wall, this.mats.wall], [B.ceil, this.mats.ceil], [B.misc, miscMat], [B.glass, this.mats.glass],
+      [B.sign, signMat], [B.stepsUp, this.mats.stepsUp], [B.stepsDown, this.mats.stepsDown], [B.tact, this.mats.tact], [B.conc, this.mats.conc]];
+    for (let i = 0; i < pairs.length; i++) {
+      add(...pairs[i]);
+      if (i % 2) yield 'mesh';
+    }
     // 本站的所有线网灯箱合为一次绘制；首座车站创建底图，多站共用。
     if (B.diagram?.count) {
       this._networkSheet ||= networkTexture(this.LA.M);
       add(B.diagram, this._networkSheet.mat);
     }
-    // 到此只有站体静态独占网格；下面的门、闸机、屏幕、电梯均不参与裁剪。
-    for (const obj of g.children) cullStaticMesh(obj, 12);
-    const buried=[],buriedRecords=[];
+    yield 'diagram';
+    // Only the static meshes are culled. Large per-mesh BVHs can yield internally.
+    for (const obj of g.children) { yield* cullStaticMeshSteps(obj, 12); yield 'cull'; }
+    const buriedRecords=[];
     const registerBuried=(obj,padXZ=0)=>{
       if(S.kind==='elevated'||!this.world?.buriedLeaves||!obj?.isMesh||obj.children.length||obj.castShadow)return;
       // For stationary meshes geometry is in station-root coordinates. For
@@ -556,49 +584,50 @@ export class MetroView {
       }
       localBox.min.x-=padXZ;localBox.max.x+=padXZ;localBox.min.z-=padXZ;localBox.max.z+=padXZ;
       if(localBox.max.y < -1.06) {
-        buried.push(obj);buriedRecords.push([obj,{localBox,box:localBox.clone(),matrix:new THREE.Matrix4(),serial:-1,hidden:false}]);
+        buried.push(obj);buriedRecords.push([obj,{localBox,box:localBox.clone(),matrix:new THREE.Matrix4(),serial:-1,hidden:false,root:g}]);
       }
     };
-    for(const obj of g.children)registerBuried(obj);
-    // 屏蔽门门扇（实例化）
-    const psd = R.info.psd.map(P => {
+    for (const obj of g.children) registerBuried(obj);
+    yield 'bounds';
+    for (const P of R.info.psd) {
       const n = P.leaves.length * 2, geo = psdLeafGeo(P.H), mesh = new THREE.InstancedMesh(geo.frame, miscMat, n), gl = new THREE.InstancedMesh(geo.glass, this.mats.glass, n);
-      mesh.frustumCulled = gl.frustumCulled = false; cullInstances(mesh); g.add(mesh, gl);
+      mesh.frustumCulled = gl.frustumCulled = false; g.add(mesh, gl); cullInstances(mesh);
       const o = { ...P, mesh, gl, k: -1 }; this._setPSD(o, 0);
-      // _setPSD moves each closed leaf along unit-vector t by at most .7 m;
-      // no Y change, no rotation over a cycle. Include rounding headroom.
-      registerBuried(mesh,.72);registerBuried(gl,.72);return o;
-    });
-    // 闸机扇门
-    const gates = R.info.gates;
-    let gateMesh = null;
-    if (gates.length) { gateMesh = new THREE.InstancedMesh(gateFlapGeo(), this.mats.glass, gates.length * 2); gateMesh.frustumCulled = false; g.add(gateMesh); gates.forEach(G => { G.open = 0; G.target = 0; }); }
-    // PIS
-    const pis = R.info.pis.map(P => {
+      registerBuried(mesh, .72); registerBuried(gl, .72);
+      psd.push(o); yield 'psd';
+    }
+    const gates = rec.gates = R.info.gates;
+    if (gates.length) {
+      const gateMesh = rec.gateMesh = new THREE.InstancedMesh(gateFlapGeo(), this.mats.glass, gates.length * 2);
+      gateMesh.frustumCulled = false; g.add(gateMesh);
+      gates.forEach(G => { G.open = 0; G.target = 0; });
+    } else rec.gateMesh = null;
+    yield 'gates';
+    for (const P of R.info.pis) {
       const c = document.createElement('canvas'); c.width = 512; c.height = 160; const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
-      const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }); const me = new THREE.Mesh(P.quads.build(), mat); me.matrixAutoUpdate = false; g.add(me);registerBuried(me);
-      return { ...P, c, tex, mat, text: null };
-    });
-    const lifts = attachLifts(g, st, miscMat, this.mats.glass);
+      const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
+      pis.push({ ...P, c, tex, mat, text: null });
+      const me = new THREE.Mesh(P.quads.build(), mat); me.matrixAutoUpdate = false; g.add(me); registerBuried(me);
+      yield 'pis';
+    }
+    rec.lifts = attachLifts(g, st, miscMat, this.mats.glass);
+    yield 'lifts';
     if (S.kind !== 'elevated') toLayers(g);
-    this.root.add(g);
-    const rec = { S, st, g, lifts, buried, info: R.info, atlas: R.atlas, per: R.per, psd, gates, gateMesh, pis, signMat, miscMat, _pisT: 0 };
-    if (gateMesh) {this._updateGates(rec, 0, true);
-      // _updateGates slides along a rotated local X by exactly .3 m.
-      registerBuried(gateMesh,.32);}
-    // Lifts are deliberately excluded: their range can cross the surface.
-    // Commit only the completed, attached station; an aborted/failed build
-    // leaves no mesh in the world-owned visibility registry.
-    for(const [o,r] of buriedRecords)this.world.buriedLeaves.set(o,r);
-    return rec;
+    rec.info = R.info; rec.per = R.per;
+    if (rec.gateMesh) {
+      this._updateGates(rec, 0, true);
+      registerBuried(rec.gateMesh, .32);
+    }
+    // No yield after publishing the first leaf. A cancelled build is never visible.
+    for (const [o,r] of buriedRecords) this.world.buriedLeaves.set(o,r);
   }
   _freeStation(rec) {
-    for(const o of rec.buried || [])this.world?.buriedLeaves?.delete(o);
-    // 实例矩阵是 Mesh 自己的 GPU 缓冲，不会随 geometry 释放。电梯、屏蔽门、闸机均为本站独占。
-    rec.g.traverse(o => { if (o.isInstancedMesh) o.dispose(); if (o.geometry) o.geometry.dispose(); });
-    rec.signMat.dispose(); rec.miscMat.dispose(); rec.atlas.tex.dispose();
+    for (const o of rec.buried || []) this.world?.buriedLeaves?.delete(o);
+    // Only station-owned resources: the shared materials and network sheet outlive a station.
+    rec.g?.traverse(o => { if (o.isInstancedMesh) o.dispose(); o.geometry?.dispose(); });
+    rec.signMat?.dispose(); rec.miscMat?.dispose(); rec.atlas.tex.dispose();
     for (const p of rec.pis) { p.tex.dispose(); p.mat.dispose(); }
-    rec.g.removeFromParent();
+    rec.g?.removeFromParent();
   }
   // 屏蔽门开度
   _setPSD(o, k) {
@@ -653,13 +682,37 @@ export class MetroView {
   finishVisualFrame(){ this._frameBuildBudget=null; }
   _runJobs(jobs, t0, budgetMs) {
     const J = this._job;
-    if (J && !jobs.some(j => j.key === J.key)) { try { J.gen.return(); } catch (e) { /* ignore */ } this._job = null; this.stats.jobsCancelled = (this.stats.jobsCancelled || 0) + 1; }
+    if (J && !jobs.some(j => j.key === J.key)) {
+      // Hysteresis applies to admitted work only. No camera hint, a teleport or
+      // a hard mode exclusion cancels even when the frame's quota is exhausted.
+      const cp = this._lastCp, S = J.S, I = J.I;
+      let keep = false;
+      if (cp && Number.isFinite(cp.x) && Number.isFinite(cp.z)) {
+        if (S) {
+          const elevated = S.kind === 'elevated';
+          const admit = elevated ? 700 : (this.opts?.stationR || 340);
+          const sx = Number(S.x), sz = Number(S.z);
+          keep = (elevated || !this.surfaceOnly) && Number.isFinite(sx) && Number.isFinite(sz) &&
+            Math.hypot(sx - cp.x, sz - cp.z) < admit + 100;
+        } else if (I?.pts && (I.surf || !I.ug || !this.surfaceOnly)) {
+          const {d} = nearestDisplayPoint(I.pts, cp.x, cp.z, this._nearestDisplay ??= {});
+          const limit = I.surf || !I.ug ? (this.opts?.segR || 650) + 100 :
+            this.isUnderground || this.mode === 'transition' ? 520 : 180;
+          keep = d < limit;
+        }
+      }
+      if (!keep) {
+        try { J.gen.return(); } catch (e) { /* keep the existing cancellation fallback */ }
+        this._job = null;
+        this.stats.jobsCancelled = (this.stats.jobsCancelled || 0) + 1;
+      }
+    }
     jobs.sort((a, b) => a.p - b.p);
     // The original standalone/prime time bound stays unchanged. Within a
     // rendered frame only actual admitted build work counts; traffic, station
     // classification and repeated candidate scans cannot exhaust the quota.
     const budget=Number.isFinite(budgetMs)?this._frameBuildBudget:null;
-    const start=budget?performance.now():t0, allowance=budget?budget.remaining('metro',budgetMs):budgetMs;
+    const start=budget?performance.now():t0, allowance=budget?budget.remaining('metro',budgetMs,!!(this._job || jobs.length)):budgetMs;
     if(allowance>0)try { while (performance.now() - start < allowance) {
       if (!this._job) {
         const j = jobs.find(j => !(j.I ? this.segs.has(j.I.key) : this.stations.has(j.S.id))); if (!j) break;
@@ -669,7 +722,11 @@ export class MetroView {
       const a = performance.now(), r = this._job.gen.next(), dtS = performance.now() - a;
       this.stats.buildMs += dtS; this._job.n = (this._job.n || 0) + 1;
       if (!(dtS < (this.stats.worstStep?.ms || 0))) this.stats.worstStep = { ms: +dtS.toFixed(1), job: this._job.key, step: this._job.n, label: r.done ? 'final' : r.value };
-      if (r.done) { const j = this._job; this._job = null; if (j.I) this.segs.set(j.I.key, r.value); else this.stations.set(j.S.id, r.value); }
+      if (r.done) {
+        const j = this._job; this._job = null;
+        if (j.I) this.segs.set(j.I.key, r.value);
+        else this.stations.set(j.S.id, r.value);
+      }
     } } finally { budget?.charge('metro',performance.now()-start); }
     this.stats.stepMax = Math.max(this.stats.stepMax || 0, performance.now() - t0);
   }

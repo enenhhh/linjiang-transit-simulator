@@ -1,0 +1,9 @@
+{ cases: 640, hits: 296, oldReads: 6256, newReads: 480 }
+{
+  snapshots: 5,
+  queries: 40,
+  oldUnique: 45,
+  newUnique: 45,
+  playerParts: 3,
+  sameIdReplacement: true
+}

@@ -522,7 +522,8 @@ export function installMenu(UI, K) {
           // 修复轮 2（U06）：以前这个滑块只改其他车辆的显示距离（200–1200 m），建筑和道路不受影响，名不副实
           range('viewScale', '视距', 0.5, 1.5, 0.05, pct, '在画质档位的基础上整体缩放：建筑细节范围、雾和最远可见距离、其他车辆的显示距离。调低可明显提高帧率');
           toggle('mobileBoost', '移动端渲染加速', '分级绘制周围车辆，降低阴影和调试面板刷新频率。重新打开网页后生效。');
-          toggle('dynamicResolution', '动态分辨率', '持续低于 34 帧时，中画质及以上最低降至 80%，低画质最低降至 70%。流畅后逐步恢复，自动画质档除外。');
+          toggle('dynamicResolution', '动态分辨率', '持续低于34帧（限30帧时为27帧）时，中画质及以上最低80%，低画质最低70%；流畅后恢复，自动画质档除外。');
+          pick('fpsLimit','帧率上限',[[0,'不限'],[30,'30'],[40,'40'],[60,'60']],'默认不限。可选30/40/60限制出画节奏，不改变物理步长或画质；长时间游玩可减轻设备负担。',true);
           toggle('showFps', '显示帧率');
           if(this.cb.perfSample){
             const arm=h('button','gbtn perf-sample-arm'),view=h('button','gbtn perf-sample-view','上次结果');

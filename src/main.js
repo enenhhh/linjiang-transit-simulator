@@ -10,6 +10,7 @@ import { STARTUP_PLAN } from './startup_plan.js';
 import { startQuality } from './gfx.js';
 import * as THREE from 'three';
 import { skipEmptyDraws } from './empty_draw.js';
+import { warmRoadPrograms } from './render_warmup.js';
 import { buildCitySteps, BUILD_PHASES } from './city.js';
 import { BUS_TYPES } from './vehicles.js';
 import { BusAudio } from './audio.js';
@@ -118,8 +119,15 @@ async function enter(mode, cfg = {}) {
     setProgress(95, '正在绘制首帧…');
     await painted();
     session.resize(); // 分阶段装配期间设备可能发生横竖屏切换。
+    if(isBus) session.world.update(0,{timeOfDay:session.tod,weather:session.weather,signals:session.signals});
     session.frame();
     await painted();
+    if(!isRail&&!session.world.isUnderground){
+      setProgress(97,'正在准备道路与车辆材质…');
+      await painted();
+      try{session.world.stats.warmup=await warmRoadPrograms(session);}
+      catch(error){console.warn('[材质预热] 将在首次绘制时准备',error);}
+    }
     setProgress(100, '准备就绪');
     await painted();
     session.begin();

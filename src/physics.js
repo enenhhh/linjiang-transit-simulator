@@ -259,6 +259,7 @@ export class BusPhysics {
     this.lastCollision = null;
     if (!obbList) return 0;
     const parts = this.articulatedBodies();
+    let body;
     for (const o of obbList) {
       let part=null, res=null;
       if (parts) {
@@ -272,7 +273,7 @@ export class BusPhysics {
           const hit=obbOverlap(candidate,o);
           if (hit && (!res || hit.depth>res.depth)) { res=hit; part=candidate; }
         }
-      } else res=obbOverlap(this.getOBB(),o);
+      } else res=obbOverlap(body??=this.getOBB(),o);
       if (!res) continue;
       const { nx, nz, depth } = res; // 推开方向（指向本车）
       // 质量加权：行人/自行车几乎推不动 12 吨公交，只有车/公交才会造成明显偏移
@@ -281,6 +282,7 @@ export class BusPhysics {
       const shiftX=nx*depth*share,shiftZ=nz*depth*share;
       this.x+=shiftX; this.z+=shiftZ;
       if (parts) for (const box of parts) { box.x+=shiftX;box.z+=shiftZ; }
+      else { body.x=this.x;body.z=this.z; }
       // 本车世界速度
       const sh = Math.sin(this.h), ch = Math.cos(this.h);
       const vwx = sh * this.speed - ch * this.lateralVel;
@@ -302,7 +304,7 @@ export class BusPhysics {
         // Δ偏航角速度 = (r × Δv) / k²，k² = (长² + 宽²) / 12（均质长方体的回转半径平方）。单次上限 0.6 rad/s。
         if (strength > 0.4) {
           const small = (o.len || 0) * (o.wid || 0) < this.length * this.width;
-          const cp = small ? obbSupport(o, nx, nz) : obbSupport(part || this.getOBB(), -nx, -nz);
+          const cp = small ? obbSupport(o, nx, nz) : obbSupport(part || body, -nx, -nz);
           const rx = cp.x - this.x, rz = cp.z - this.z;
           const rf = clamp(rx * sh + rz * ch, -this.length / 2, this.length / 2), rr = clamp(-rx * ch + rz * sh, -this.width / 2, this.width / 2);
           const dvf = j * (nx * sh + nz * ch), dvr = j * (-nx * ch + nz * sh);

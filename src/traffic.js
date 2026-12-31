@@ -1,3 +1,4 @@
+import { pointRuns, outsideRun } from './trajectory_bounds.js';
 import {railOccupied} from './tram/priority.js';
 import {riderEnvelope,busEnvelope,busStop,bikeStop,sideRisk,yieldingBeside} from './bus_conflicts.js';
 import {obbOverlap} from './physics.js';
@@ -1563,6 +1564,7 @@ export class Traffic {
       if (z < z0) z0 = z; if (z > z1) z1 = z;
     }
     c.x0 = x0; c.x1 = x1; c.z0 = z0; c.z1 = z1;
+    c.runs = null; // Every fresh prediction invalidates equal-length old bounds.
     return c;
   }
   /** 本车接下来的行驶轨迹采样 [x, z, d, hx, hz]，d 为距本车车头的里程 */
@@ -1906,13 +1908,23 @@ export class Traffic {
         if (i0 >= 0 && i > i0 + 5) break;
         if (px < x0 || px > x1 || pz < z0 || pz > z1) continue;
         let hit = false;
-        for (let j = 0; j < C.length; j += 3) {
-          const dx = C[j] - px, dz = C[j + 1] - pz;
-          if(yieldingBus && C[j+2]>0)break;
-          if (dx * dx + dz * dz < threshold) {
-            if(meeting && (straight || a._nl?.tt==='straight' || r._nl?.tt==='straight' ||
-               a.roadNode!=null || r.roadNode!=null) && this._parallelSample(a,o,P,i*5,C,j,dx,dz))continue;
-            hit = true; const dj = C[j + 2]; if (dj < jIn) jIn = dj; if (dj > jOut) jOut = dj; }
+        // A yielding bus is a 3101 exception: do not group-skip its
+        // current-body-only path. For other paths keep the exact order and
+        // distance arithmetic, skipping only certainly separate groups.
+        const runs = !yieldingBus && C.length >= 48 && rr >= 0
+          ? (C.runs ??= pointRuns(C,C,C.length/3,true)) : null;
+        scanClaims: for (let j = 0, k = 0; j < C.length;) {
+          const run = runs && runs[k++], end = run ? run.end : C.length;
+          if (run && outsideRun(run,px,pz,rr,rr)) { j=end; continue; }
+          for (; j < end; j += 3) {
+            const dx = C[j] - px, dz = C[j + 1] - pz;
+            if(yieldingBus && C[j+2]>0)break scanClaims;
+            if (dx * dx + dz * dz < threshold) {
+              if(meeting && (straight || a._nl?.tt==='straight' || r._nl?.tt==='straight' ||
+                 a.roadNode!=null || r.roadNode!=null) && this._parallelSample(a,o,P,i*5,C,j,dx,dz))continue;
+              hit = true; const dj = C[j + 2]; if (dj < jIn) jIn = dj; if (dj > jOut) jOut = dj;
+            }
+          }
         }
         if (hit && i0 < 0) { i0 = i; hx = P[i * 5 + 3]; hz = P[i * 5 + 4]; }
         if (hit) iL = i;
@@ -3674,11 +3686,15 @@ export class Traffic {
     return m;
   }
   /** 取一辆完整模型：先从回收池拿并换涂装；池空时 allowBuild 才现建（每 0.6 s 最多建一辆，贴脸的车除外） */
-  _busFull(b, allowBuild = true) {
+  _busFull(b, allowBuild = true, urgent = true) {
     const pool = this.meshPool.get(this._busMeshKey(b)); let m = pool && pool.length ? pool.pop() : null;
     if (!m) {
       if (!allowBuild) return null;
+      const budget = this._frameBuildBudget;
+      if (!urgent && budget && !budget.remaining('vehicle', 5)) return null;
+      const start = budget ? performance.now() : 0;
       m = this.V.createBusMesh(b.typeKey, { color: b.fleetColor || b.line.color, lineName: b.line.name, wrapId: b.wrapId });
+      if(budget)budget.charge('vehicle',performance.now()-start);
       this._busBuildT = this.time; this.stats.busBuilds = (this.stats.busBuilds || 0) + 1;
     } else if (m.userData.setLivery) m.userData.setLivery(b.fleetColor || b.line.color, b.wrapId);
     if (!m.parent) this.scene.add(m);
@@ -6652,16 +6668,17 @@ export class Traffic {
 
   // Vehicle transforms, passenger batches and LED displays need to be
   // synchronized once per presented image, even after six physics steps.
-  beginVisualFrame(){
-    this._collectVisuals=!!this.gfx?.mobileBoost;
+  beginVisualFrame(budget){
+    this._frameBuildBudget=budget;
+    this._collectVisuals=true;
     this._visualDt=0; this._lastVisual=null;
   }
   finishVisualFrame(){
     this._collectVisuals=false;
     const ctx=this._lastVisual;
-    if(!ctx)return;
     this._lastVisual=null;
-    this._render(this.player,this._visualNight,ctx,this._visualDt);
+    try { if(ctx)this._render(this.player,this._visualNight,ctx,this._visualDt); }
+    finally { this._frameBuildBudget=null; }
   }
   _render(pl, night, ctx, displayDt=this._dt) {
     if (!this.scene) return;
@@ -6713,6 +6730,7 @@ export class Traffic {
         if(dist<lodD+5&&dist<priority){first=b;priority=dist;}
       }
     }
+    if(this._frameBuildBudget?.priority==='vehicle' || !first) this._frameBuildBudget?.remaining('vehicle',5,false);
     for (const b of this.buses) {
       const d = Math.hypot(b.x - pl.x, b.z - pl.z);
       const must=b===ridden || b.ride && d<25 || d<9;
@@ -6728,7 +6746,12 @@ export class Traffic {
       // 外壳 ↔ 完整模型：靠近到细节距离才换成完整模型（从回收池取），走远了换回外壳
       if (b.mesh.userData.shell) {
         if (d < lodD + (boost?5:12) || must) {
-          const full = this._busFull(b, boost ? allow : d < 30 || this.time - (this._busBuildT ?? -9) > 0.6);
+          // Never defer a vehicle already in its detailed range, occupied,
+          // near, doors moving, dwelling, or a desktop view. Only speculate
+          // beyond the existing detail distance, using an already-built shell.
+          const urgent = !boost || must || d<=lodD+(b._roadDetail===1?4:0) ||
+            b.doorT>0 || b.state==='dwell' || b.state==='closing';
+          const full = this._busFull(b, boost ? allow : d < 30 || this.time - (this._busBuildT ?? -9) > 0.6, urgent);
           if (full) { this._releaseBusMesh(b); b.mesh = full; if (full.userData.doorLocal) b.doorLocalZ = full.userData.doorLocal.map(v => v.z); b._poleLat = null; }
         }
       } else if (d > lodD + 50) {
@@ -6795,7 +6818,14 @@ export class Traffic {
     }
     // 行人 LOD
     const L = this.pedLOD; L.begin();
-    for (const p of this.peds) L.add({ id: p.id, x: p.x, z: p.z, h: p.h, moving: p.v > 0.05, phase: p.phase, run: p.v > 2, umbrella: rain && p.umb, seed: p.seed });
+    const records=this._pedVisualRecords??=[];
+    for(let i=0;i<this.peds.length;i++){
+      const p=this.peds[i],r=records[i]??(records[i]={});
+      r.id=p.id;r.x=p.x;r.z=p.z;r.h=p.h;r.moving=p.v>.05;
+      r.phase=p.phase;r.run=p.v>2;r.umbrella=rain&&p.umb;r.seed=p.seed;
+      L.add(r);
+    }
+    records.length=this.peds.length;
     L.end(pl.x, pl.z);
   }
   _busDisplay(b) {

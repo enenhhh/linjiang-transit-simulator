@@ -247,7 +247,7 @@ export class World {
           view.world.copy(camera.matrixWorld);view.proj.copy(camera.projectionMatrix);view.vp.copy(vp);view.serial++;
         }
         for(const [o,r] of this.buriedLeaves) {
-          if(!o.visible || o.castShadow || o.children.length || !o.material.depthTest || o.material.polygonOffset || o.material.displacementMap ||
+          if((r.root && !r.root.visible) || !o.visible || o.castShadow || o.children.length || !o.material.depthTest || o.material.polygonOffset || o.material.displacementMap ||
              (o.material.depthFunc!==THREE.LessDepth&&o.material.depthFunc!==THREE.LessEqualDepth)||
              !o.parent?.visible || !camera.layers.test(o.layers))continue;
           const moved=!r.matrix.equals(o.matrixWorld);
@@ -260,7 +260,7 @@ export class World {
       if (!this.root.visible || !camera.layers.test(this.sigLamps.layers)) return;
       const view = localFrustum(camera, this.root);
       this._updateSignals(view);
-      for (const tile of this.skyTiles) tile.stream.select(view);
+      for (const tile of this.skyTiles) tile.stream.select(view, camera);
     };
     this.chunks = new Map();
     this.setQuality(this.q);
@@ -804,7 +804,10 @@ export class World {
     const now = (typeof performance !== 'undefined' ? performance : Date).now(), lt = this._lastT || (this._lastT = { x: t.x, z: t.z, ms: now, vx: 0, vz: 0 });
     { const dts = (now - lt.ms) / 1000; if (dts > 0.001) { const jx = t.x - lt.x, jz = t.z - lt.z, k = Math.min(1, dts * 2); if (Math.hypot(jx, jz) > 300) { lt.vx = lt.vz = 0; } else { lt.vx += (jx / dts - lt.vx) * k; lt.vz += (jz / dts - lt.vz) * k; } lt.x = t.x; lt.z = t.z; lt.ms = now; } }
     const spd = Math.hypot(lt.vx, lt.vz), ahead = maxSpeed < Infinity ? 0 : Math.min(500, spd * 6);      // 在地下只补建身边的区块，不做行进前瞻
-    if (spd > maxSpeed) return 0;
+    if (spd > maxSpeed) {
+      this._frameBuildBudget?.remaining('world', budgetMs, false);
+      return 0;
+    }
     const r = Math.ceil(near / CHUNK) + 2;
     for (let i = -r; i <= r; i++) for (let j = -r; j <= r; j++) {
       const k = chunkKey(t.x + i * CHUNK, t.z + j * CHUNK), [cx, cz] = chunkCenter(k);
@@ -816,14 +819,24 @@ export class World {
     if (maxBuild > 1 && this._treeJobs?.length) this._applyTreeJobs(Infinity);
     if (maxBuild > 1) { if (this._cjob) { for (;;) { if (this._cjob.gen.next().done) break; } this._cjob = null; } for (let i = 0; i < Math.min(maxBuild, want.length); i++) if (!this.chunks.has(want[i][1])) this._buildChunk(want[i][1]); }
     else {
-      if (this._cjob && !want.some(w => w[1] === this._cjob.k)) { this._cjob.gen.return(); this._cjob = null; }
+      if (this._cjob && !want.some(w => w[1] === this._cjob.k)) {
+        // Finish a nearly admitted tile when motion straddles the edge; never keep a stale job on teleport.
+        const k = this._cjob.k, [cx, cz] = chunkCenter(k);
+        if (!this.chunkIdx.has(k) || this.chunks.has(k) || !(Math.hypot(cx-t.x, cz-t.z) < near+CHUNK)) {
+          this._cjob.gen.return(); this._cjob = null;
+        }
+      }
       const T = (typeof performance !== 'undefined' ? performance : Date), t0 = T.now();
-      const budget=this._frameBuildBudget, allowance=budget?budget.remaining('world',budgetMs):budgetMs;
+      const budget=this._frameBuildBudget, allowance=budget?budget.remaining('world',budgetMs,!!(this._cjob || want.length || this._treeJobs?.length)):budgetMs;
       if(allowance>0)try {
       if(this._treeJobs?.length)this._applyTreeJobs(t0+allowance);
       while (T.now() - t0 < allowance) {
         if (!this._cjob) { const w = want.find(w => !this.chunks.has(w[1])); if (!w) break; this._cjob = { k: w[1], gen: this._chunkSteps(w[1]) }; }
-        if (this._cjob.gen.next().done) { want.splice(want.findIndex(w => w[1] === this._cjob.k), 1); this._cjob = null; }
+        if (this._cjob.gen.next().done) {
+          const i = want.findIndex(w => w[1] === this._cjob.k);
+          if (i >= 0) want.splice(i, 1); // a retained edge job may no longer be in want
+          this._cjob = null;
+        }
       }
       } finally { budget?.charge('world', T.now()-t0); }
     }
@@ -893,6 +906,7 @@ export class World {
     try {
     if(staged)yield;
     const arrivals=arrivalBoardAtlas(boards,this.city.lines,this.city.stops,this._arrivalSnapshot);
+    arrivals.stops = stops;
     this.arrivalBoardAtlases.add(arrivals);
     const oldDispose = grp.userData.dispose;
     grp.userData.dispose = () => { this.arrivalBoardAtlases.delete(arrivals); arrivals.dispose(); oldDispose?.(); };
@@ -943,7 +957,39 @@ export class World {
   updateArrivalBoards(snapshot) {
     if (!snapshot) return;
     this._arrivalSnapshot = snapshot;
-    for (const atlas of this.arrivalBoardAtlases) atlas.update(snapshot);
+    if (!this._batchSky || !this.target || this.arrivalBoardAtlases.size <= 1) {
+      this._boardQueue = null;
+      for (const atlas of this.arrivalBoardAtlases) atlas.update(snapshot);
+      return;
+    }
+    // Replace stale work with the newest prediction, not a second queue. The
+    // boards in reading range are current by this frame; distant ones follow.
+    const q = this._boardQueue = [];
+    for (const atlas of this.arrivalBoardAtlases) {
+      let d2 = Infinity;
+      for (const st of atlas.stops || []) d2 = Math.min(d2, (st.x-this.target.x)**2 + (st.z-this.target.z)**2);
+      atlas.distance2 = d2; q.push(atlas);
+    }
+    q.sort((a,b) => b.distance2-a.distance2);
+    this._boardsPerFrame = Math.ceil(q.length/5);
+  }
+  _flushArrivalBoards() {
+    const q = this._boardQueue;
+    if (!q?.length) return;
+    const t = performance.now();
+    for(const atlas of q){
+      let d2=Infinity;
+      for(const st of atlas.stops || [])d2=Math.min(d2,(st.x-this.target.x)**2+(st.z-this.target.z)**2);
+      atlas.distance2=d2;
+    }
+    q.sort((a,b)=>b.distance2-a.distance2);
+    for (let n = 0; q.length && (n < this._boardsPerFrame || q[q.length-1].distance2 <= 100*100);) {
+      const atlas = q.pop();
+      if (!this.arrivalBoardAtlases.has(atlas)) continue; // streamed out since the snapshot
+      atlas.update(this._arrivalSnapshot); ++n;
+    }
+    this._frameBuildBudget?.charge('boards', performance.now() - t);
+    if (!q.length) this._boardQueue = null;
   }
 
   // ---------- 信号灯 ----------
@@ -1130,14 +1176,17 @@ export class World {
   finishBuildFrame(){this._frameBuildBudget=null;}
   beginVisualFrame(budget=new FrameBuildBudget()){
     this.beginBuildFrame(budget);
-    this._batchSky=MOBILE_BOOST; this._skyDt=0; this._skyEnv=null;
+    this._batchSky=true; this._skyDt=0; this._skyEnv=null;
   }
   finishVisualFrame(){
     this._batchSky=false;
-    try { if(this._skyEnv){
-      const env=this._skyEnv; this._skyEnv=null;
-      this.update(this._skyDt,env);
-    } } finally { this.finishBuildFrame(); }
+    try {
+      if (this._boardQueue) this._flushArrivalBoards();
+      if(this._skyEnv){
+        const env=this._skyEnv; this._skyEnv=null;
+        this.update(this._skyDt,env);
+      }
+    } finally { this.finishBuildFrame(); }
   }
   // ---------- 每帧 ----------
   update(dt, env = {}) {
@@ -1184,8 +1233,10 @@ export class World {
     { const G = this.gfx || QUAL[this.q], under = this.isUnderground;
       this.sky.mesh.visible = !under; this.sky.mesh.position.copy(this.target);
       this.sky.set(this.scene.fog.color, dir, day, weather === 'fog' ? 1 : cloud, dusk * (1 - cloud), isMoon, this.time, G.clouds);
-      const key = Math.round(tod * 4) + weather + (this._envDirty ? Math.random() : '');
-      this._envDirty = false;
+      // A forced refresh belongs to the whole setting revision. A one-frame
+      // suffix would change back on the very next tick and request a second PMREM.
+      if (this._envDirty) { this._envRevision = Math.random(); this._envDirty = false; }
+      const key = Math.round(tod * 4) + weather + (this._envRevision ?? '');
       if (!under) this.sky.updateEnv(this.renderer, this.scene, dt, G.envEvery, G.envSize, key);
       if (this.scene.environment) {
         const ug = this.ug ? (this.ug.mode === 'under' ? 1 : clamp01(this.ug.k) * 0.6) : 0;
@@ -1261,6 +1312,7 @@ export class World {
       for (const k in m) if (m[k] && m[k].isTexture && !textures.has(m[k])) { textures.add(m[k]); m[k].dispose(); }
       m.dispose();
     } });
+    this._boardQueue = null;
     this._instancePass?.dispose();this.buriedLeaves?.clear();this.solidGround=null;
     this.scene.onAfterRender = this._afterRender;
     this.scene.onBeforeRender = this._beforeRender;

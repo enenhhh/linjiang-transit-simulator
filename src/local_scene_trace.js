@@ -1,10 +1,10 @@
-// Explicitly armed only. Counts rAF deliveries, not display scan-out. The
+// Explicitly armed only. Counts presented game callbacks, not display scan-out. The
 // long watch uses no method wrappers, GPU queries, scans, DOM reads or timers
 // on the gameplay path. It only reads existing counters once per ~second,
 // plus a snapshot for an unusually long gap. All positions are in-game.
 const finite=Number.isFinite, round=x=>finite(x)?Math.round(x*100)/100:null;
 const limit=200, recovery=100, watchLimit=300000, tail=10000;
-const stages=['traffic','railOps','railView','trafficView','passengers','stream','railJobs','renderSubmit'];
+const stages=['traffic','railOps','railView','trafficView','passengers','paxView','boards','stream','railJobs','renderSubmit','mainSubmit','mirrorSubmit','offscreenSubmit'];
 
 function point(g) {
   const w=g.world,tr=g.traffic,v=g.metroView??g.view,gl=g.renderer?.info,cp=g.camera?.position??g.phys??g.player;
@@ -113,7 +113,8 @@ export function sceneTraceLines(s){
   if(p.peakMs){
     const m=p.peakMs;
     lines.push('相邻时段各阶段峰值（ms，含子项） · 交通 '+m.traffic+' / 车模 '+m.trafficView+' / 客流 '+m.passengers+
-      ' / 街区 '+m.stream+' / 轨道加载 '+m.railJobs+' / 绘制提交 '+m.renderSubmit);
+      ' / 街区 '+m.stream+' / 轨道加载 '+m.railJobs+' / 绘制提交 '+m.renderSubmit+
+      (m.mainSubmit!=null?'（主画面 '+m.mainSubmit+' / 后视镜 '+m.mirrorSubmit+' / 其他离屏 '+m.offscreenSubmit+'） / 乘客显示 '+m.paxView+' / 站牌 '+m.boards:''));
   }
   return lines;
 }

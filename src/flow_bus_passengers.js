@@ -24,6 +24,7 @@ export class FlowBusPassengers extends PassengerSystem {
    this.routed=true;this.flow=flow;this.session=++session;this.nextVisit=0;
    this.localClock=new BusServiceClock();this.now=(settings.timeOfDay??12)*3600;
    this.near=[];this.posStamp=null;this.nextView=0;this.cells=new Map();this.drawPool=[];
+   this._collectPaxVisuals=false;this._lastPaxVisualCtx=null;
    this._activeDrawRiders=new Set();this._doorDrawByStop=new Map();
    for(const st of city.stops){const k=gridKey(st.x,st.z);let list=this.cells.get(k);if(!list)this.cells.set(k,list=[]);list.push(st);}
  }
@@ -537,6 +538,17 @@ export class FlowBusPassengers extends PassengerSystem {
       }
     }
     if (!this.scene) return;
+    if(this._collectPaxVisuals){this._lastPaxVisualCtx=ctx;return;}
+    this._renderPaxVisual(ctx);
+  }
+  beginVisualFrame(){this._collectPaxVisuals=true;this._lastPaxVisualCtx=null;}
+  finishVisualFrame(){
+    this._collectPaxVisuals=false;
+    const ctx=this._lastPaxVisualCtx;this._lastPaxVisualCtx=null;
+    if(ctx&&this.scene)this._renderPaxVisual(ctx);
+  }
+  _renderPaxVisual(ctx){
+    const pos=ctx.player??{x:0,z:0};
     const n = this.lod;
     n.begin();
     const active = this._activeDrawRiders,
@@ -611,5 +623,5 @@ export class FlowBusPassengers extends PassengerSystem {
    for(const st of this.near)if(Math.abs(st.x-x)<r+30&&Math.abs(st.z-z)<r+30)for(const p of this.waiting[st.id])if(Math.hypot(p.x-x,p.z-z)<r)out.push(p);
    for(const w of this.walkers)if(Math.hypot(w.x-x,w.z-z)<r)out.push(w);return out;}
  totalWaiting(){return this.flow?.live.waiting??0;}
- dispose(){for(const s of [...this.buses.values()])if(s.bus)this.unregisterBus(s.bus);this.near.length=0;this.drawPool.length=0;super.dispose();}
+ dispose(){this._collectPaxVisuals=false;this._lastPaxVisualCtx=null;for(const s of [...this.buses.values()])if(s.bus)this.unregisterBus(s.bus);this.near.length=0;this.drawPool.length=0;super.dispose();}
 }

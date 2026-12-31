@@ -22,6 +22,7 @@ export const defaults = {
   clouds: true,
   mobileBoost: isMobile,
   dynamicResolution: false,
+  fpsLimit: 0,  // 仅限制显示提交，默认不限。
   maxBuses: 36,           // 同时在路上的 AI 公交上限（按时刻表在玩家周围生成）
   resolution: 1.0,        // 渲染分辨率倍率 0.5..1.5（乘 devicePixelRatio 上限由 main 控制）
   shadows: true,
@@ -63,7 +64,7 @@ export const settings = freshDefaults();
 
 const ranges={resolution:[.5,1.5],viewScale:[.5,1.5],volMaster:[0,1],volEngine:[0,1],volVoice:[0,1],volAmbient:[0,1],
   trafficDensity:[0,2],passengerRate:[0,3],maxBuses:[12,60],timeScale:[1,60],timeOfDay:[0,24],steerSensitivity:[.3,2]};
-const choices={quality:['auto','low','medium','high','ultra'],shadowQuality:['auto','off','low','medium','high','ultra'],
+const choices={fpsLimit:[0,30,40,60],quality:['auto','low','medium','high','ultra'],shadowQuality:['auto','off','low','medium','high','ultra'],
   reflections:['auto','off','static','live'],weather:['auto','clear','cloudy','rain','fog'],eventDay:['auto','workday','weekend'],timeMode:['auto','fixed'],
   difficulty:['easy','normal','hard'],units:['kmh','mph'],rideEfficiency:['auto','slow','gentle','normal','brisk','extreme']};
 function validateSettings(s) {

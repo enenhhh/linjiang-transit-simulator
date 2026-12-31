@@ -217,50 +217,33 @@ function roadMaskOffsets(geo, mask) {
   return offsets;
 }
 
-// Repeated main / rear / shadow views share the same live index buffer.
-// Keep independently prepared prefixes only when the exact winding and
-// road-mask inputs match. Geometry-disposal releases their CPU copies; a
-// process-wide byte cap prevents large itineraries retaining spare buffers.
+// Bounded per-pass index prefixes, with the same single GPU index resource.
+// The four camera slots below avoid BVH and index reconstruction on alternating
+// passes; eviction discards only CPU caches, never visible geometry.
 const prefixLimit = 12 * 1024 * 1024;
-// An optional synchronous render scope. Moving/external/other modes do
-// not even allocate alternate index storage; preserve their existing path.
-let prefixMemoEnabled = false;
-export function setStaticPrefixMemo(enabled) {
-  const old = prefixMemoEnabled;prefixMemoEnabled=!!enabled;return old;
-}
 const prefixStore = new Map();
 let prefixBytes = 0;
-function dropPrefix(entry) {
-  if (!prefixStore.delete(entry)) return;
-  prefixBytes -= entry.indices.byteLength + entry.selected.byteLength;
-  entry.indices = entry.selected = null;
+// Retain the existing API/scope for callers and fixtures. The memory-limited
+// cache can safely run for moving, exterior and other render modes as well.
+let prefixMemoEnabled = false;
+export function setStaticPrefixMemo(enabled) {
+  const old=prefixMemoEnabled;prefixMemoEnabled=!!enabled;return old;
 }
-function rememberPrefix(entry, indices, selected, n, filter, maskVersion, eye) {
-  const bytes = n * indices.BYTES_PER_ELEMENT + selected.byteLength;
-  if (n < 480 || bytes > prefixLimit / 4) return;
-  // Moving eyes normally cannot reuse a filtered prefix. Only copy it once
-  // the exact same eye comes back; stationary queues still warm rapidly.
-  if (filter && (!entry.probed || !entry.probeEye.equals(eye))) {
-    entry.probeEye.copy(eye);entry.probed=true;return;
+function dropPrefix(slot) {
+  if (!prefixStore.delete(slot)) return;
+  prefixBytes-=slot.packed.byteLength;slot.packed=null;
+}
+function touchPrefix(slot) { if(slot.packed){prefixStore.delete(slot);prefixStore.set(slot,true);} }
+function storePrefix(slot,indices,n) {
+  const bytes=n*indices.BYTES_PER_ELEMENT;
+  if (bytes>prefixLimit/4) {dropPrefix(slot);return;}
+  if (!slot.packed || slot.packed.length<n) {
+    dropPrefix(slot);
+    while(prefixBytes+bytes>prefixLimit)dropPrefix(prefixStore.keys().next().value);
+    slot.packed=new indices.constructor(n);prefixBytes+=bytes;
   }
-  const needNew = !entry.indices || entry.indices.length < n || entry.selected.length < selected.length;
-  if (needNew) {
-    dropPrefix(entry);
-    while (prefixBytes + bytes > prefixLimit) dropPrefix(prefixStore.keys().next().value);
-    entry.indices = new indices.constructor(n);entry.selected = new Uint32Array(selected.length);
-    prefixBytes += bytes;
-  } else prefixStore.delete(entry);
-  entry.indices.set(indices.subarray(0,n));entry.selected.set(selected);entry.n=n;entry.count=selected.length;
-  entry.filter = filter; entry.maskVersion = maskVersion;
-  if (filter) entry.eye.copy(eye);
-  prefixStore.set(entry, true);
+  slot.packed.set(indices.subarray(0,n));touchPrefix(slot);
 }
-function equalOrdinals(a, count, b) {
-  if (count !== b.length) return false;
-  for (let i=0; i<count; i++) if(a[i] !== b[i]) return false;
-  return true;
-}
-
 const cameraPoint = new THREE.Vector3(), local = new THREE.Matrix4();
 // 仅用于 GeoBuilder 生成的静态、独占、非索引 Mesh。单次提交，变化时只上传可见索引。
 // Three r170 在 onBeforeRender / onBeforeShadow 后绑定并更新 index buffer。
@@ -277,87 +260,103 @@ export function* cullStaticMeshSteps(mesh,size=220,fine=false,staged=true,farMas
   // the large global geometry on the coarse path to bound CPU / memory.
   const spans=yield* spansOfSteps(position,fine?Math.min(size,28):size,fine?48:160,staged);
   if (spans.length <= 8) return;
-  const visible=yield* spanSelectorSteps(spans,192,staged),previous=new Uint32Array(spans.length/8);
-  let previousN=0;
-  // 地铁 MB 的发光网格在列车运行中流式生成，仅裁剪整段，不复制大块属性。
+  const visible=yield* spanSelectorSteps(spans,192,staged);
+  // Slot 0 belongs exclusively to shadow passes (screen=false); slots 1..3 are bound
+  // to screen cameras via WeakMap so main, mirror and shadow never overwrite each
+  // other's previous / lastView / eye cache state. Keep original `previous` diff check.
+  const slots = Array.from({ length: 4 }, (_, k) => ({
+    cached: false, previous: null, previousN: 0,
+    lastMaskVersion: -1, lastView: new THREE.Matrix4(), eye: new THREE.Vector3(),
+    packed: null, n: 0, filter: k !== 0,
+  }));
+  const screenSlotMap = new WeakMap();
+  let nextScreenSlot = 1, activeSlot = null;
+  // Streaming can reveal or replace roads even with a stationary camera.
   const maskOffsets = farMask && roadMaskOffsets(geo, farMask);
-  let lastMaskVersion = -1;
   const count=position.count,order=geo.attributes.emit?null:yield* compactCornersSteps(geo,false,staged);
   const Index = position.count > 65535 ? Uint32Array : Uint16Array;
-  const indices = new Index(count);
-  const eye = new THREE.Vector3();
-  let filtered = false;
-  const lastView=new THREE.Matrix4();
-  let cached=false;
-  // 3 slots cover the shadow camera, forward eye and rear mirror. Only
-  // material-filter / exact local eye / selected span order / mask version
-  // equal to the original full reconstruction may hit. Regular camera
-  // movement retains the original <=3 m cached-eye policy below.
-  let prefixes = null;
-  geo.setIndex(new THREE.BufferAttribute(indices, 1).setUsage(THREE.DynamicDrawUsage));
+  geo.setIndex(new THREE.BufferAttribute(new Index(count), 1).setUsage(THREE.DynamicDrawUsage));
   geo.setDrawRange(0, 0);
+  geo.addEventListener('dispose',()=>{for(const slot of slots)dropPrefix(slot)});
+  const applySlot = s => {
+    if (activeSlot === s) return;
+    geo.index.array.set(s.packed.subarray(0, s.n));
+    touchPrefix(s);
+    geo.setDrawRange(0, s.n);
+    uploadPrefix(geo.index, s.n);
+    activeSlot = s;
+  };
   const select = (camera, screen) => {
     projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld);
     // 阴影通常剔除的是正面，正交、双面、顶点变形材质也必须回到原有保守路径。
-    const filter = !!(screen && camera.isPerspectiveCamera && mesh.material.side === THREE.FrontSide &&
+    let filter = !!(screen && camera.isPerspectiveCamera && mesh.material.side === THREE.FrontSide &&
       mesh.material.isMeshStandardMaterial && !mesh.material.transparent &&
       (mesh.material.onBeforeCompile === THREE.Material.prototype.onBeforeCompile || mesh.material.onBeforeCompile === guardedLights));
-    // Streaming can reveal or replace roads even with a stationary camera.
+    let slot;
+    if (screen) {
+      // An evicted camera can return. Match the binding, not just its recycled slot.
+      const binding = screenSlotMap.get(camera);
+      if (binding && slots[binding.idx].binding === binding) slot = slots[binding.idx];
+      else {
+        const idx = nextScreenSlot; nextScreenSlot = nextScreenSlot >= 3 ? 1 : nextScreenSlot + 1;
+        slot = slots[idx];
+        slot.binding = {idx}; screenSlotMap.set(camera, slot.binding);
+        if(activeSlot === slot)activeSlot=null;dropPrefix(slot);
+        slot.cached = false; slot.previousN = 0; slot.lastMaskVersion = -1; slot.n = 0;
+      }
+    } else slot = slots[0];
     const mask = screen && maskOffsets ? farMask.image.data : null;
     const maskVersion = mask ? farMask.version : -1;
-    let dirty = filter !== filtered || maskVersion !== lastMaskVersion;
-    if(cached && !dirty && lastView.equals(projection))return;
-    lastView.copy(projection);cached=true;lastMaskVersion=maskVersion;
-    const planes=frustum.setFromProjectionMatrix(projection).planes;
-    if (filter) {
-      cameraPoint.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(local.copy(mesh.matrixWorld).invert());
-      if (cameraPoint.distanceToSquared(eye) > 9) dirty = true;
+    // Only a finite local camera point qualifies for face filtering. A
+    // singular world matrix cannot provide one: conservatively retain faces.
+    const viewFinite=projection.elements.every(Number.isFinite);
+    let eyeFinite=true;
+    if(filter){
+      local.copy(mesh.matrixWorld);
+      const det=local.determinant();
+      cameraPoint.setFromMatrixPosition(camera.matrixWorld).applyMatrix4(local.invert());
+      eyeFinite=Number.isFinite(det)&&det!==0&&Number.isFinite(cameraPoint.x)&&Number.isFinite(cameraPoint.y)&&Number.isFinite(cameraPoint.z);
+      if(!eyeFinite)filter=false;
     }
-    const selected=visible(planes);
-    if(selected.length!==previousN)dirty=true;
-    else if(!dirty)for(let j=0;j<selected.length;j++)if(selected[j]!==previous[j]){dirty=true;break}
-    if (!dirty) return;
-    previous.set(selected);previousN=selected.length;
-    filtered = filter;
-    if (filter) eye.copy(cameraPoint);
-    if (prefixMemoEnabled && !prefixes) {
-      prefixes=Array.from({length:3},()=>({eye:new THREE.Vector3(), probeEye:new THREE.Vector3(), indices:null,selected:null}));
-      geo.addEventListener('dispose',()=>{for(const entry of prefixes)dropPrefix(entry);});
-    }
-    const hit=prefixMemoEnabled && prefixes.find(entry=>entry.indices && entry.filter===filter && entry.maskVersion===maskVersion &&
-      (!filter || entry.eye.equals(eye)) && equalOrdinals(entry.selected,entry.count,selected));
-    if(hit){
-      // Keep the single GPU resource, upload only the live prefix. This
-      // avoids stale VAOs / un-disposed alternate WebGL index buffers.
-      prefixStore.delete(hit);prefixStore.set(hit,true);
-      indices.set(hit.indices.subarray(0,hit.n));geo.setDrawRange(0,hit.n);
-      uploadPrefix(geo.index,hit.n);return;
-    }
+    let dirty = !viewFinite || !eyeFinite || !slot.cached || maskVersion !== slot.lastMaskVersion || filter !== slot.filter;
+    slot.filter = filter;
+    // backFacing excludes only faces whose signed distance at the cached eye
+    // is < -4m. For any local movement <=3m the signed-distance change is
+    // <=3m (Cauchy-Schwarz), so every omitted face stays strictly behind
+    // its plane by >1m and GPU FrontSide would cull it. This proof is in
+    // mesh-local coordinates and holds even with non-uniform transforms.
+    if(filter && (!Number.isFinite(slot.eye.x)||!Number.isFinite(slot.eye.y)||!Number.isFinite(slot.eye.z)||cameraPoint.distanceToSquared(slot.eye)>9))dirty=true;
+    if (slot.cached && !dirty && slot.lastView.equals(projection) && (slot.packed || activeSlot===slot)) { applySlot(slot); return; }
+    slot.lastView.copy(projection); slot.cached = true; slot.lastMaskVersion = maskVersion;
+    const planes = frustum.setFromProjectionMatrix(projection).planes;
+    const selected = visible(planes); // shared spanSelector view: copy/compare immediately, never retain reference
+    if (selected.length !== slot.previousN) dirty = true;
+    else if (!dirty) for (let j = 0; j < selected.length; j++) if (selected[j] !== slot.previous[j]) { dirty = true; break; }
+    if (!dirty && (slot.packed || activeSlot===slot)) { applySlot(slot); return; }
+    if(!slot.previous || slot.previous.length < selected.length)slot.previous=new Uint32Array(selected.length);
+    slot.previous.set(selected); slot.previousN = selected.length;
+    if (filter && dirty) slot.eye.copy(cameraPoint);
+    const indices = geo.index.array;
     let n = 0;
     for (let j = 0; j < selected.length; j++) {
-      const i=selected[j]*8;
+      const i = selected[j]*8;
       // The shadow pass uses the original winding. Copy each contiguous
       // range without re-reading every corner through a JavaScript loop.
-      if(!filter && order && !mask){
-        const begin=spans[i],end=spans[i+1];
-        indices.set(order.subarray(begin,end),n);n+=end-begin;
+      if (!filter && order && !mask) {
+        const begin = spans[i], end = spans[i+1];
+        indices.set(order.subarray(begin,end), n); n += end-begin;
         continue;
       }
       for (let v = spans[i], last = spans[i + 1]; v < last; v += 3) {
         if (mask && mask[maskOffsets[v / 3]] > 127) continue;
         const a = order ? order[v] : v, b = order ? order[v + 1] : v + 1, c = order ? order[v + 2] : v + 2;
-        if (filter && backFacing(position.array, a, b, c, eye)) continue;
+        if (filter && backFacing(position.array, a, b, c, slot.eye)) continue;
         indices[n++] = a; indices[n++] = b; indices[n++] = c;
       }
     }
-    geo.setDrawRange(0, n);
-    uploadPrefix(geo.index, n);
-    // Avoid copying huge prefixes (or copying every frame as a vehicle
-    // travels): one slot per pass role, overwrite its previous reconstruction.
-    if (prefixMemoEnabled) {
-      const slot=screen?(camera.far<=150?2:1):0;
-      rememberPrefix(prefixes[slot],indices,selected,n,filter,maskVersion,eye);
-    }
+    slot.n = n;
+    geo.setDrawRange(0,n);uploadPrefix(geo.index,n);activeSlot=slot;
+    storePrefix(slot,indices,n);
   };
   mesh.onBeforeRender = (renderer, scene, camera) => select(camera, true);
   mesh.onBeforeShadow = (renderer, object, camera, shadowCamera) => select(shadowCamera, false);
@@ -419,6 +418,23 @@ export function exactStaticSelector(spans) {
   };
 }
 
+const skyCornerCache = {
+  vp: new THREE.Matrix4(), inv: new THREE.Matrix4(),
+  corners: Array.from({ length: 8 }, () => new THREE.Vector3()), ready: false,
+};
+function skyCornersForVp(vp) {
+  if (skyCornerCache.ready && skyCornerCache.vp.equals(vp)) return skyCornerCache.corners;
+  skyCornerCache.vp.copy(vp);
+  skyCornerCache.inv.copy(vp).invert();
+  let k = 0;
+  for (const z of [-1, 1]) for (const y of [-1, 1]) for (const x of [-1, 1]) {
+    skyCornerCache.corners[k++].set(x, y, z).applyMatrix4(skyCornerCache.inv);
+  }
+  skyCornerCache.ready = true;
+  return skyCornerCache.corners;
+}
+const SKY_STREAM_MARGIN = 4, SKY_STREAM_CACHE_MAX = 8;
+
 export function skyStream(mesh) {
   const count = mesh.count, matrix = mesh.instanceMatrix.array;
   const bounds = new Float32Array(count * 8);
@@ -432,13 +448,63 @@ export function skyStream(mesh) {
   }
   const stream = instanceStream(mesh, 1, true);
   const enabled = new Uint8Array(count).fill(1);
-  const visible=exactStaticSelector(bounds);
+  const visible = exactStaticSelector(bounds);
+  const vpMat = new THREE.Matrix4();
+  // Per-camera cache entries; bounded Map so replaced cameras never leak.
+  const camCache = new Map();
   return {
     enabled,
-    select(view) {
+    select(view, camera) {
       if (!mesh.visible || !view.intersectsSphere(mesh.boundingSphere)) return;
+      // Legacy / test path: exact single-call behavior, byte-for-byte original logic.
+      if (!camera) {
+        let n = 0;
+        for (const i of visible(view.planes)) if (enabled[i]) stream.put(i, n++);
+        stream.finish(n);
+        return;
+      }
+      // Compute vp in the exact same space as view.planes (localFrustum(camera, mesh.parent || root)).
+      vpMat.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      if (mesh.parent) vpMat.multiply(mesh.parent.matrixWorld);
+      let entry = camCache.get(camera);
+      if (!entry) {
+        if (camCache.size >= SKY_STREAM_CACHE_MAX) camCache.delete(camCache.keys().next().value);
+        entry = {
+          padded: Array.from({ length: 6 }, () => new THREE.Plane()),
+          active: null, n: 0, valid: false,
+        };
+        camCache.set(camera, entry);
+      }
+      const corners = skyCornersForVp(vpMat);
+      let reuse = entry.valid;
+      if (reuse) {
+        outer: for (let c = 0; c < 8; c++) {
+          const pt = corners[c];
+          for (let p = 0; p < 6; p++) {
+            if (!(entry.padded[p].distanceToPoint(pt) >= 0)) { reuse = false; break outer; }
+          }
+        }
+      }
+      if (!reuse) {
+        for (let p = 0; p < 6; p++) {
+          entry.padded[p].copy(view.planes[p]);
+          entry.padded[p].constant += SKY_STREAM_MARGIN; // outward shift: inward normals => +constant enlarges interior
+        }
+        const ordinals = visible(entry.padded); // shared selector view: copy out immediately
+        // A block can unload while the camera stays still. Cache geometry, not the enabled mask.
+        if(!entry.active || entry.active.length<ordinals.length)entry.active=new Uint32Array(ordinals.length);
+        entry.active.set(ordinals);
+        entry.n = ordinals.length;
+        entry.valid = true;
+      }
+      // Re-emit through instanceStream's slot dedup so main/mirror interleaving restores exact GPU prefix.
       let n = 0;
-      for (const i of visible(view.planes)) if (enabled[i]) stream.put(i, n++);
+      for (let k = 0; k < entry.n; k++) {
+        const i = entry.active[k];
+        // Padded BVH candidates accelerate discovery only: never submit an
+        // extra edge building. Test the actual frame's six planes here.
+        if (enabled[i] && intersects(view.planes,bounds,i*8)) stream.put(i, n++);
+      }
       stream.finish(n);
     },
   };

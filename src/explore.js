@@ -2,7 +2,8 @@ import {TaxiSession} from './taxi/session.js';
 import {TaxiPassenger} from './taxi/ride.js';
 import {TramState} from './tram/state.js';
 import { stationWalk } from './metro/walk.js';
-import { SimTickClock } from './sim_tick_clock.js';
+import { SimTickClock, SIM_DT } from './sim_tick_clock.js';
+import { pacedLoop } from './frame_pacing.js';
 // 城市游览（重做）：开放世界式的步行 / 骑共享单车 / 召唤并驾驶小汽车 / 乘公交 / （预留）乘地铁
 // 对 main.js 的接口保持不变：new ExploreGame({renderer, container, ui, settings, city, audio, ride, onExit})
 //   frame() / resize() / applyRenderSettings() / dispose() / exit()
@@ -177,7 +178,7 @@ export class ExploreGame {
   begin() {
     this.audio.playRain(this.weather === 'rain');
     this.clock.start();
-    this.renderer.setAnimationLoop(() => this.frame());
+    this.renderer.setAnimationLoop(pacedLoop(this));
     setTimeout(() => {
       if (this._exited || this.mode==="tram") return;
       this.hud.banner(this._arrivalTip || (this.touch ? '左摇杆走动 · 右侧按钮互动 · 城市通里可召唤车辆、找共享单车' : 'WASD 走动 · Shift 跑 · E 互动 · G 召唤车辆 · M 城市通 · H 按键说明'), 6);
@@ -637,25 +638,36 @@ export class ExploreGame {
   // ================= 每帧 =================
   frame() {
     const raw = this.clock.getDelta(), dt = Math.min(raw, 0.1);
-    const buildBudget=new FrameBuildBudget();
+    const buildBudget=new FrameBuildBudget().share(this);
     this.world?.beginVisualFrame?.(buildBudget);
     this.metroView?.beginVisualFrame?.(buildBudget);
-    this.traffic?.beginVisualFrame?.();
+    this.traffic?.beginVisualFrame?.(buildBudget);
+    this.passengers?.beginVisualFrame?.();
     const sim = this.simClock ??= new SimTickClock();
+    this._collectMetroVisual=true;
     try { if (!this.paused) {
       if(!this.taxi?.panel.el)this.aq.tick(raw);                      // auto quality uses actual render intervals
       this.input.poll(dt);                    // sample edges even on frames with no simulation tick
+      const simTicksBefore=sim.ticks;
       if (!this.paused && !this._exited) sim.advance(raw*(this._inspectRate??1), tick => {
         if (this.paused || this._exited) return false;
         this.update(tick,true);
       });
+      if (!this.paused && !this._exited && this.metroView) {
+        const dtVisual=(sim.ticks-simTicksBefore)*SIM_DT;
+        this._syncMetroVisual(dtVisual);
+      }
     } else {
       this.input.pollPause();
       this.state?.updateCamera(0);
-    } } finally { this.metroView?.finishVisualFrame?.(); }
-    if (this._exited) return;
+    } } finally {
+      this._collectMetroVisual=false;
+      this.metroView?.finishVisualFrame?.();
+    }
+    if(this._exited){this.passengers?.finishVisualFrame?.();return;}
     this.world?.finishVisualFrame?.();
     this.traffic?.finishVisualFrame?.();
+    this.passengers?.finishVisualFrame?.();
     sim.display(this,this.paused);
     this.world?.updateMobileShadows?.(dt);
     // The ride map is fully opaque. Keep every simulation step and visual
@@ -713,15 +725,19 @@ export class ExploreGame {
     });
     if (this._metroDbg) { this.camera.position.copy(this._metroDbg.pos); this.camera.lookAt(this._metroDbg.look); }
     else this.state.updateCamera(dt);
-    if (this.metroView) {
-      this.metroView.walker=this._metroDbg?.walk||(station?this.metroHook.sw:null);
-      this.metroView.walkFocus=this._metroDbg?.pos||this.player;
-      this.metroView.update(dt, this.camera, this.tod);
-    }
+    // Direct update callers still synchronize normally. In the live frame
+    // the final camera/player state is submitted once, not once per tick.
+    if (!this._collectMetroVisual && this.metroView) this._syncMetroVisual(dt);
     this._hudT -= dt;
     if (this._hudT <= 0) { this._hudT = 0.12; this._updateHud(0.12); }
     this.hud._mapT -= dt;
     if (this.mode!=="tram" && this.hud._mapT <= 0 && !(this.state.frontView && this.state.phase==='ride')) { this.hud._mapT = 0; this.hud.drawMap(0, this._mapOpt(pos)); }
+  }
+  _syncMetroVisual(dt) {
+    const station=this.mode==='metroPassenger'&&this.state.hook?.space!=='train';
+    this.metroView.walker=this._metroDbg?.walk||(station?this.metroHook.sw:null);
+    this.metroView.walkFocus=this._metroDbg?.pos||this.player;
+    this.metroView.update(dt,this.camera,this.tod);
   }
   _mapOpt(pos) {
     const yaw = this.state.mapHeading ? this.state.mapHeading() : this.xcam.yaw;

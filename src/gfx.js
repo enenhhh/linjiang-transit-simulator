@@ -120,8 +120,10 @@ export function scaleStep(host, fps) {
      !(host._nativeRatio>0) || !(fps>0) || host.paused)return;
   const state=host._resolutionState??={step:10,slow:0,fast:0,hold:3};
   if(state.hold>0){state.hold--;return;}
-  state.slow=fps<34?state.slow+1:0;
-  state.fast=fps>49?state.fast+1:0;
+  // Deliberate presentation caps must not act as a slow renderer signal.
+  const limit = host.settings.fpsLimit;
+  state.slow=fps<(limit===30?27:34)?state.slow+1:0;
+  state.fast=fps>(limit===30?29:limit===40?39:49)?state.fast+1:0;
   const next=state.slow>=3?Math.max(host.quality==='low'?7:8,state.step-1):state.fast>=10?Math.min(10,state.step+1):state.step;
   if(next===state.step)return;
   state.step=next;state.fast=state.slow=0;state.hold=4;

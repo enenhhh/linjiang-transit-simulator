@@ -2,6 +2,7 @@ import { trackSound, doorSound } from './metro/sound.js';
 // 地铁驾驶模式：玩家驾驶 B 型 6 辆编组列车（CM 人工驾驶 + ATP 防护，可切 ATO / RM），AI 列车按移动闭塞正常运营。
 // 结构与 Game / ExploreGame 一致：constructor(opts) 自建 scene/camera/World；frame()（setAnimationLoop）；resize()；applyRenderSettings()；dispose()。
 import * as THREE from 'three';
+import { pacedLoop } from './frame_pacing.js';
 import { FrameBuildBudget } from './frame_build_budget.js';
 import { World, renderWorld } from './world.js';
 import { SignalSystem } from './signals.js';
@@ -107,7 +108,7 @@ export class MetroDriveGame {
     this.hud.toast(`${this.line.name} · 开往 ${this.train.dmi?.dest || this._destName()} · ${MODE_LABEL[cfg.mode] || cfg.mode}${atoTier}`, 'info', 3500);
     setTimeout(() => !this.ended && !this.session.prep.done && this.hud.toast(this.hud.o.touch ? '出车前检查：点“方向”把手柄置向前 → 点“确认”确认模式（右上角“帮助”看全部操作）' : `出车前检查：${driveKey('R')} 方向手柄向前 → ${driveKey('F')} 确认模式（${driveKey('F1')} 查看全部按键）`, 'info', 5000), 1500);
     this.clock.start();
-    this.renderer.setAnimationLoop(() => this.frame());
+    this.renderer.setAnimationLoop(pacedLoop(this));
   }
   _destName() { const ps = this.train.path.stops; return this.city.metro.stations[ps[ps.length - 1].stationId].name; }
 
@@ -377,7 +378,7 @@ export class MetroDriveGame {
     this.fpsAcc += raw; this.fpsN++;
     if (this.fpsAcc > 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; if (!this.paused) this.autoQuality(0.5); }
     const t0 = performance.now();
-    const buildBudget=new FrameBuildBudget();
+    const buildBudget=new FrameBuildBudget().share(this);
     // _streamAhead() can request surface geometry before World.update() asks
     // again. Share their frame quota without changing sky/update ordering.
     this.world?.beginBuildFrame?.(buildBudget);
