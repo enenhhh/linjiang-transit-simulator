@@ -1,13 +1,9 @@
 import { DEFAULT_KEYS, keysFor } from './keymap.js';
-import {InputHistory,inputEventTime} from './input_history.js';
 // 输入：键盘 + 触屏（方向盘/踏板由 UI 创建 DOM，再通过 bindWheel/bindPedal 绑定）+ 手柄
 // 动作事件名：frontDoor, rearDoor, indicatorL, indicatorR, hazard, horn(payload:boolean),
 // highBeam, lights, camera, rearCam, zoom(payload:+1|-1), gear(payload:'D'|'N'|'R'), gearDenied(payload:原因),
 // handbrake(payload:boolean), map, help, pause
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const immediateActions=new Set(['pause','camera','rearCam','zoom','map','help','horn']);
-const analogPad=p=>p?{lx:p.lx||0,rt:p.rt||0,lt:p.lt||0}:null;
-const equalPad=(a,b)=>a===b||!!a&&!!b&&a.lx===b.lx&&a.rt===b.rt&&a.lt===b.lt;
 
 /**
  * 修复轮 2（D05）：键盘踏板分两级。
@@ -97,64 +93,17 @@ export class Input {
     this._emit(action, payload);
   }
 
-  /** Live renderer path only: preserve raw input history separately from filtered controls. */
-  startHistory() { this.history?.dispose();this.history=new InputHistory(this.keys,this.touch,analogPad(this.pad));this._historyActive=true; }
-  admitHistory(raw,now,scale,front,completed) { this.history?.admit(raw,now,scale,front,completed); }
-  _record(kind,data,event,force=false) {
-    if(this.history && this._historyActive && (force||!this.blocked?.()))this.history.record(kind,data,inputEventTime(event));
-  }
-  triggerAt(action,payload,event) {
-    if(!this.history||immediateActions.has(action)||this._processingHistory)return this.trigger(action,payload);
-    if(this.blocked?.()) { if(action==='horn'&&!payload)this.trigger(action,payload);return; }
-    this._record('action',{action,payload},event);
-  }
-  _resetFiltered() {
-    this._kbT=this._kbB=this._steerRaw=0;
-    this.state.throttle=this.state.brake=this.state.steer=0;
-    if(this.state.horn)this.trigger('horn',false);
-  }
-  _applyHistory(e,raw) {
-    const d=e.data,T=raw.touch;
-    switch(e.kind){
-      case 'key':if(d.down)raw.keys.add(d.code);else raw.keys.delete(d.code);break;
-      case 'pedal':T[d.which]=d.value;break;
-      case 'wheel':if(d.type==='down')T.wheel=true;else if(d.type==='up')T.wheel=null;
-        else T.wheelAngle=clamp(T.wheelAngle+d.delta,-this.maxWheelDeg,this.maxWheelDeg);break;
-      case 'pad':raw.pad=d;break;
-      case 'action':this.trigger(d.action,d.payload);break;
-      case 'release':raw.keys.clear();Object.assign(T,{throttle:0,brake:0,wheel:null,wheelAngle:0});raw.pad=null;this._resetFiltered();break;
-    }
-  }
-  beginHistoryStep(time) {
-    if(!this.history)return;
-    this._processingHistory=true;
-    this.history.consume(time,(e,r)=>this._applyHistory(e,r));
-  }
-  endHistoryStep(){this._processingHistory=false;}
-  pauseHistory() {
-    if(!this.history)return;
-    this.history.atFrontier('release',null);this._historyActive=false;
-    this._padRequireNeutral=true;this._lastHistoryPad=null;
-  }
-  resumeHistory(){if(this.history)this._historyActive=true;}
   /** 转向灯自动回位（由 game 在转弯完成后调用） */
   cancelIndicator() { if (this.state.indicator === 'left' || this.state.indicator === 'right') { this.state.indicator = 'off'; for (const cb of this.handlers.indicatorCancel || []) cb(); } }
 
-  releaseControls({pause=false,event}={}) {
+  releaseControls() {
     this.keys.clear();
     this._hornKeys = 0;
+    this._kbT = this._kbB = this._steerRaw = 0;
     for (const release of this._releaseTouch) release();
     this.touch.throttle = this.touch.brake = this.touch.wheelAngle = 0;
-    this.touch.wheel=null;this.padLook.x=this.padLook.y=0;
-    if(this.history){
-      if(this.state.horn)this.trigger('horn',false);
-      if(!pause)this._record('release',null,event,true);
-      this._padRequireNeutral=true;this._lastHistoryPad=null;
-      // Cosmetic feedback may reset immediately; retain filtered simulation
-      // inputs until the actual release boundary is consumed.
-      this.pedalEls.throttle?.style.setProperty('--v','0');
-      this.pedalEls.brake?.style.setProperty('--v','0');
-    }else this._resetFiltered();
+    this.state.throttle = this.state.brake = this.state.steer = 0;
+    if (this.state.horn) this.trigger('horn', false);
   }
 
   _key(e, down) {
@@ -168,17 +117,15 @@ export class Input {
     if (down) {
       if (this.keys.has(k)) return; // 忽略自动重复
       this.keys.add(k);
-      this._record('key',{code:k,down:true},e);
       this.state.source = 'keyboard';
       const a = keysFor('bus', this.settings && this.settings.keyBinds)[k];   // 修复轮 3（S33 / U15）：查共用键位表（含玩家改键）
-      if (a === 'horn') { this._hornKeys = (this._hornKeys || 0) + 1; this.triggerAt('horn', true,e); }
-      else if (k === 'Equal' || k === 'NumpadAdd') this.triggerAt('zoom',1,e);
-      else if (k === 'Minus' || k === 'NumpadSubtract') this.triggerAt('zoom',-1,e);
-      else if (a) this.triggerAt(a,undefined,e);
+      if (a === 'horn') { this._hornKeys = (this._hornKeys || 0) + 1; this.trigger('horn', true); }
+      else if (k === 'Equal' || k === 'NumpadAdd') this.trigger('zoom', 1);
+      else if (k === 'Minus' || k === 'NumpadSubtract') this.trigger('zoom', -1);
+      else if (a) this.trigger(a);
     } else {
       const had = this.keys.delete(k);
-      if(had)this._record('key',{code:k,down:false},e);
-      if (had && keysFor('bus', this.settings && this.settings.keyBinds)[k] === 'horn') { this._hornKeys = Math.max(0, (this._hornKeys || 0) - 1); if (!this._hornKeys) this.triggerAt('horn',false,e); }
+      if (had && keysFor('bus', this.settings && this.settings.keyBinds)[k] === 'horn') { this._hornKeys = Math.max(0, (this._hornKeys || 0) - 1); if (!this._hornKeys) this.trigger('horn', false); }
     }
   }
 
@@ -187,7 +134,7 @@ export class Input {
   _listen(el, type, fn, opt) { el.addEventListener(type, fn, opt); (this._domL || (this._domL = [])).push([el, type, fn, opt]); }
   /** 方向盘：拖动绕中心旋转 */
   bindWheel(el) {
-    this._releaseTouch.push(connectSteering(el,this.touch,this.maxWheelDeg,()=>{this.state.source='touch'},this._listen.bind(this),(d,e)=>this._record('wheel',d,e),()=>!this.blocked?.()));
+    this._releaseTouch.push(connectSteering(el,this.touch,this.maxWheelDeg,()=>{this.state.source='touch'},this._listen.bind(this)));
     this._wheelEl = el;
   }
 
@@ -198,15 +145,15 @@ export class Input {
       const r = el.getBoundingClientRect();
       return clamp((r.bottom - e.clientY) / Math.max(1, r.height - 6), 0, 1);
     };
-    const set = (v,e) => { this.touch[which] = v; this.state.source = 'touch';this._record('pedal',{which,value:v},e); };
+    const set = (v) => { this.touch[which] = v; this.state.source = 'touch'; };
     this._listen(el, 'pointerdown', (e) => {
-      if (id !== null || this.blocked?.()) return;
+      if (id !== null) return;
       id = e.pointerId; try { el.setPointerCapture(id); } catch (err) { /* ignore */ }
-      set(depth(e),e); el.classList.add('pressed');
+      set(depth(e)); el.classList.add('pressed');
       e.preventDefault(); e.stopPropagation();
     });
-    this._listen(el, 'pointermove', (e) => { if (e.pointerId === id && !this.blocked?.()) { set(depth(e),e); e.preventDefault(); } });
-    const up = (e) => { if (e.pointerId !== id) return; id = null; set(0,e); el.classList.remove('pressed'); };
+    this._listen(el, 'pointermove', (e) => { if (e.pointerId === id) { set(depth(e)); e.preventDefault(); } });
+    const up = (e) => { if (e.pointerId !== id) return; id = null; set(0); el.classList.remove('pressed'); };
     this._listen(el, 'pointerup', up); this._listen(el, 'pointercancel', up);
     this._listen(el, 'lostpointercapture', up);
     this._releaseTouch.push(() => { id = null; el.classList.remove('pressed'); });
@@ -217,11 +164,11 @@ export class Input {
   /** 普通按钮：data-action；horn 为按住型 */
   bindButton(el, action, payload) {
     if (action === 'horn') {
-      this._listen(el, 'pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } this.triggerAt('horn',true,e); });
-      const off = e => this.triggerAt('horn',false,e);
+      this._listen(el, 'pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); try { el.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ } this.trigger('horn', true); });
+      const off = () => this.trigger('horn', false);
       this._listen(el, 'pointerup', off); this._listen(el, 'pointercancel', off); this._listen(el, 'lostpointercapture', off);
     } else {
-      this._listen(el, 'pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.state.source = 'touch'; this.triggerAt(action,payload,e); });
+      this._listen(el, 'pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); this.state.source = 'touch'; this.trigger(action, payload); });
     }
   }
 
@@ -233,27 +180,21 @@ export class Input {
   pollPad(dt = 0) {
     const p = readGamepad();
     this.pad = p;
-    const sampled=analogPad(p);
-    if(this._padRequireNeutral&&(!sampled||Math.abs(sampled.lx)+sampled.rt+sampled.lt<=.0001))this._padRequireNeutral=false;
-    const motion=this._padRequireNeutral?null:sampled;
-    if(this.history&&this._historyActive&&!this.blocked?.()&&!equalPad(motion,this._lastHistoryPad)){
-      this._record('pad',motion,performance.now());this._lastHistoryPad=motion;
-    }
-    if (!p) { if (this._padPrev.b) this.triggerAt('horn',false,performance.now()); this._padPrev={};this._padCombo=false;return null; }
+    if (!p) { if (this._padPrev.b) this.trigger('horn', false); this._padPrev={};this._padCombo=false;return null; }
     const prev = this._padPrev;
-    const edge = (k, a, payload) => { if (p[k] && !prev[k]) { this.state.source = 'gamepad'; this.triggerAt(a,payload,performance.now()); } };
+    const edge = (k, a, payload) => { if (p[k] && !prev[k]) { this.state.source = 'gamepad'; this.trigger(a, payload); } };
     edge('start', 'pause');
     // Back 单按在松开时打开地图，组合键消费本次 Back，避免同时换挡或切视角。
     if (p.back && (p.up || p.down || p.left)) this._padCombo=true;
     if (prev.back && !p.back) {
-      if(!this._padCombo) this.triggerAt('map',undefined,performance.now());
+      if(!this._padCombo) this.trigger('map');
       this._padCombo=false;
     }
     edge('a', 'handbrake'); edge('x', 'frontDoor'); edge('y', 'rearDoor');
     edge('lb', 'indicatorL'); edge('rb', 'indicatorR');
     edge('up', p.back?'cabPower':'camera'); edge('down', p.back?'cabStart':'hazard'); edge('left', p.back?'trolleyPoles':'gearToggle'); edge('right', 'gearN');
     edge('l3', 'lights'); edge('r3', 'highBeam');
-    if (!!p.b !== !!prev.b) this.triggerAt('horn',!!p.b,performance.now());
+    if (!!p.b !== !!prev.b) this.trigger('horn', !!p.b);
     if (Math.abs(p.lx) + p.rt + p.lt > 0.1) this.state.source = 'gamepad';
     this.padLook.x += p.rx * dt; this.padLook.y += p.ry * dt;
     this._padPrev = { start: p.start, back: p.back, a: p.a, b: p.b, x: p.x, y: p.y, lb: p.lb, rb: p.rb, up: p.up, down: p.down, left: p.left, right: p.right, l3: p.l3, r3: p.r3 };
@@ -263,9 +204,7 @@ export class Input {
   consumePadLook() { const l = this.padLook, o = { x: l.x, y: l.y }; l.x = l.y = 0; return o; }
 
   update(dt) {
-    if(this.history&&!this._processingHistory)this.history.drainDirect((e,r)=>this._applyHistory(e,r),this.keys,this.touch,analogPad(this.pad));
-    const raw=this._processingHistory?this.history?.raw:null;
-    const s = this.state, k = raw?.keys??this.keys;
+    const s = this.state, k = this.keys;
     const sens = this.settings?.steerSensitivity ?? 1;
     const full = k.has('ShiftLeft') || k.has('ShiftRight');
     const thrHeld = k.has('KeyW') || k.has('ArrowUp'), brkHeld = k.has('KeyS') || k.has('ArrowDown');
@@ -283,7 +222,7 @@ export class Input {
     else { const d = ret * dt; this._steerRaw = Math.abs(this._steerRaw) <= d ? 0 : this._steerRaw - Math.sign(this._steerRaw) * d; }
 
     // 触屏方向盘：松手自动回中
-    const T = raw?.touch??this.touch;
+    const T = this.touch;
     if (!T.wheel && T.wheelAngle !== 0) {
       const d = 540 * dt; T.wheelAngle = Math.abs(T.wheelAngle) <= d ? 0 : T.wheelAngle - Math.sign(T.wheelAngle) * d;
     }
@@ -291,7 +230,7 @@ export class Input {
     if (this._wheelEl) this._wheelEl.style.setProperty('--rot', T.wheelAngle + 'deg');
 
     // 手柄：左摇杆是位置量（带一点指数曲线，中间更细腻），扳机是模拟量
-    const P = raw?raw.pad:this.pad;
+    const P = this.pad;
     const padSteer = P ? clamp(Math.sign(P.lx) * Math.pow(Math.abs(P.lx), 1.6) * sens, -1, 1) : 0;
     let target = Math.abs(touchSteer) > Math.abs(this._steerRaw) ? touchSteer : this._steerRaw;
     if (Math.abs(padSteer) > Math.abs(target)) target = padSteer;
@@ -305,7 +244,6 @@ export class Input {
     if (tT === 0 && s.throttle < 0.01) s.throttle = 0;
     if (tB === 0 && s.brake < 0.01) s.brake = 0;
     s.wheelDeg = T.wheelAngle || s.steer * this.maxWheelDeg;
-    if(raw && !this.touch.wheel && !T.wheel && !this.history.waiting.length && !this.history.events.length)this.touch.wheelAngle=T.wheelAngle;
     this.pedalEls.throttle?.style.setProperty('--v', s.throttle.toFixed(3));
     this.pedalEls.brake?.style.setProperty('--v', s.brake.toFixed(3));
     return s;
@@ -317,7 +255,7 @@ export class Input {
     window.removeEventListener('blur', this._onBlur);
     for (const [el, type, fn, opt] of this._domL || []) { try { el.removeEventListener(type, fn, opt); } catch (e) { /* ignore */ } }
     this._domL = []; this._wheelEl = null; this.pedalEls = {};
-    this.history?.dispose();this.history=null;this.handlers = {}; this.canShift = null;   // canShift 是 Game 给的闭包，不清掉的话 Input 活着 Game 就活着
+    this.handlers = {}; this.canShift = null;   // canShift 是 Game 给的闭包，不清掉的话 Input 活着 Game 就活着
   }
 }
 
@@ -342,21 +280,21 @@ export function readGamepad(dead = 0.15) {
   };
 }
 
-export function connectSteering(el,touch,limit,onTouch,listen=(node,name,fn)=>node.addEventListener(name,fn),history=null,allow=()=>true) {
+export function connectSteering(el,touch,limit,onTouch,listen=(node,name,fn)=>node.addEventListener(name,fn)) {
     let id = null, lastAng = 0;
     const ang = (e) => { const r = el.getBoundingClientRect(); return Math.atan2(e.clientY - (r.top + r.height / 2), e.clientX - (r.left + r.width / 2)); };
     listen(el, 'pointerdown', (e) => {
-      if (id !== null || !allow()) return; id = e.pointerId; try { el.setPointerCapture(id); } catch (err) { /* ignore */ } lastAng = ang(e);
-      touch.wheel = true; onTouch(); history?.({type:'down'},e); e.preventDefault();
+      if (id !== null) return; id = e.pointerId; try { el.setPointerCapture(id); } catch (err) { /* ignore */ } lastAng = ang(e);
+      touch.wheel = true; onTouch(); e.preventDefault();
     });
     listen(el, 'pointermove', (e) => {
-      if (e.pointerId !== id || !allow()) return;
+      if (e.pointerId !== id) return;
       const a = ang(e); let d = a - lastAng;
       if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI;
       lastAng = a;
-      const delta=d*180/Math.PI;touch.wheelAngle = clamp(touch.wheelAngle + delta, -limit, limit);history?.({type:'move',delta},e);
+      touch.wheelAngle = clamp(touch.wheelAngle + d * 180 / Math.PI, -limit, limit);
     });
-    const up = (e) => { if (e.pointerId !== id) return; id = null; touch.wheel = null; history?.({type:'up'},e); };
+    const up = (e) => { if (e.pointerId !== id) return; id = null; touch.wheel = null; };
     listen(el, 'pointerup', up); listen(el, 'pointercancel', up);
     listen(el, 'lostpointercapture', up);
     return (() => { id = null; touch.wheel = null; });

@@ -1,5 +1,5 @@
 import { doorPoint } from './door_geometry.js';
-import { SimTickClock, SIM_DT } from './sim_tick_clock.js';
+import { SimTickClock } from './sim_tick_clock.js';
 import { depotDisplay } from './depot_boarding.js';
 import { continuation, driveAnchor, firstBusPlatform, playerYardRoute, reachedDriveTarget } from './player_bus_duty.js';
 import { hasBusReverse, loopDirection } from './bus_directions.js';
@@ -207,7 +207,6 @@ export class Game {
     if (this._depotStartUnavailable) this.ui.toast('没有可用出场通道，已从线路起点发车', 'warn', 5500);
     else if (this.transfer?.kind==='out') this.ui.toast(this.transfer.depot.name+' · 沿地图空驶至始发站', 'info', 5500);
     this.clock.start();
-    this.input.startHistory?.();
     this.renderer.setAnimationLoop(pacedLoop(this));
   }
 
@@ -641,23 +640,9 @@ export class Game {
   /** 只改暂停状态（声音、时钟），不动界面。界面上的“继续”按钮走这里 */
   setPaused(v) {
     if (this.ended || this._serviceChoice && !v) return;
-    const wasPaused=!!this.paused, next=!!v;
-    // An input-triggered pause between presented frames owns all active
-    // wall time up to that point. Keep it as ordinary fixed-step debt, and
-    // put the control release at that frontier, not at the start of debt.
-    if(next&&!wasPaused&&this.input?.history&&!this._inputFrameScope){
-      const raw=this.clock.getDelta(),now=performance.now(),sim=this.simClock??=new SimTickClock();
-      const scale=this._inspectRate??1,front=sim.ticks*SIM_DT+sim.pendingSeconds;
-      this.input.admitHistory(raw,now,scale,front,sim.ticks*SIM_DT);
-      sim.advance(raw*scale,()=>false);
-    }
-    this.paused = next;
-    if (this.paused) {
-      if(!wasPaused)this.input.pauseHistory?.();
-      this.input.releaseControls({pause:true}); this._turnGuide?.cancel();
-    }
-    if (this.paused) this.audio.playHorn(false);
-    else { this.clock.getDelta();if(wasPaused)this.input.resumeHistory?.(); }
+    this.paused = !!v;
+    if (this.paused) { this.input.releaseControls(); this._turnGuide?.cancel(); }
+    if (this.paused) this.audio.playHorn(false); else this.clock.getDelta();
     this.ann.setPaused?.(this.paused);
     if (this.paused) this.safetyWarnings.stop();
     this.audio.setPaused?.(this.paused);   // 暂停时挂起音频（U16）：以前只关喇叭，电机声、雨声、报站都还在响
@@ -670,7 +655,7 @@ export class Game {
 
   // ================= 每帧 =================
   frame() {
-    const raw = this.clock.getDelta(), inputNow=performance.now(), dt = Math.min(raw, 0.1);
+    const raw = this.clock.getDelta(), dt = Math.min(raw, 0.1);
     // FPS：用没有钳制过的帧间隔。以前用钳到 0.1 s 的 dt 算，读数最低只能是 10，自动画质在 10 fps 以下也分不出快慢（B09）
     this.fpsAcc += raw; this.fpsN++;
     if (this.fpsAcc > 0.5) { this.fps = this.fpsN / this.fpsAcc; this.fpsAcc = 0; this.fpsN = 0; if (!this.paused) {scaleStep(this,this.fps);this.autoQuality(0.5);} }
@@ -680,29 +665,14 @@ export class Game {
     this.traffic?.beginVisualFrame?.(buildBudget);
     this.passengers?.beginVisualFrame?.();
     const sim = this.simClock ??= new SimTickClock(), wasActive=!this.paused && !this.ended && !this._serviceChoice;
-    const rate=this._inspectRate??1;
-    // Map queued input to the real active timeline, before any historical
-    // physics tick is repaid. The pad sample taken below is at the current
-    // frontier, never the oldest pending frame.
-    if(wasActive&&this.input?.history)this.input.admitHistory(raw,inputNow,rate,sim.ticks*SIM_DT+sim.pendingSeconds,sim.ticks*SIM_DT);
-    this._inputFrameScope=true;let active=wasActive;
-    try{
-      if (!this.ended && !this._serviceChoice) this.input.pollPad(dt);   // pad can resume; never replay paused wall time
-      active = !this.paused && !this.ended && !this._serviceChoice;
-      this.input.history?.mapWaiting();
-      if (wasActive && active) sim.advance(raw*rate, tick => {
-        if (this.paused || this.ended || this._serviceChoice) return false;
-        try{
-          this.input.beginHistoryStep?.(sim.ticks*SIM_DT);
-          this.update(tick);
-        }finally{this.input.endHistoryStep?.();}
-        if (this.metroView && !this.paused && !this.ended)
-          this.metroOps.update(tick, { clockOwner:false, timeOfDay:this.tod, focus:{x:this.phys.x,z:this.phys.z}, wet:this.weather==='rain' });
-      });
-      // A pad Start press can pause inside this presentation before the
-      // callback runs. The admitted active interval is still real debt.
-      else if(wasActive&&this.input?.history)sim.advance(raw*rate,()=>false);
-    }finally{this._inputFrameScope=false;}
+    if (!this.ended && !this._serviceChoice) this.input.pollPad(dt);   // pad can resume; never replay paused wall time
+    const active = !this.paused && !this.ended && !this._serviceChoice;
+    if (wasActive && active) sim.advance(raw*(this._inspectRate??1), tick => {
+      if (this.paused || this.ended || this._serviceChoice) return false;
+      this.update(tick);
+      if (this.metroView && !this.paused && !this.ended)
+        this.metroOps.update(tick, { clockOwner:false, timeOfDay:this.tod, focus:{x:this.phys.x,z:this.phys.z}, wet:this.weather==='rain' });
+    });
     this.world?.finishVisualFrame?.();
     this.traffic?.finishVisualFrame?.();
     this.passengers?.finishVisualFrame?.();
@@ -1083,7 +1053,11 @@ export class Game {
     if (yard) choices.push({ key:'return', label:'继续回厂', detail:yard.depot.name+' · 停进指定车位后结算' });
     choices.push({ key:'finish', label:'立即结束', detail:'在终点站结算本次运营' });
     this._serviceChoice=true;
-    // setPaused places the release on the active input timeline.
+    this.input.keys.clear();
+    this.input._hornKeys=0; this.input.trigger('horn',false);
+    Object.assign(this.input.state, { throttle:0, brake:0, steer:0 });
+    Object.assign(this.input.touch, { throttle:0, brake:0, wheel:null, wheelAngle:0 });
+    this.input._kbT=this.input._kbB=this.input._steerRaw=0;
     if (this.ui.mapBig) this.ui.toggleMap(false);
     this.setPaused(true);
     this.ui.showBusServiceChoice(this.stopName(stopId), choices, key => {
