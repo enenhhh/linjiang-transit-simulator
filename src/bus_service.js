@@ -14,6 +14,7 @@ const extraFor = (line, rev) => {
 
 /** 游戏秒，未乘高峰 0.8 / 夜间 2.0 系数，非加班方向保持原值。 */
 export function peakBaseHeadway(line, tod = 12, rev = false) {
+  if (line.extensionPeakBase && isPeak(tod)) return Math.min(line.headway || 600, line.extensionPeakBase);
   // 119 早进工业园、晚回北岗；社区34 早入大学城、下午放学优先向西疏散。
   // 放学跨过17点时，全局开始乘0.8，换算回基准后仍保持4分钟。
   if (line.name === '119路' && isPeak(tod) && !!rev === (tod >= 17)) return 450;
@@ -37,6 +38,7 @@ export function formatBusFrequency(line, rev = false) {
   const peak = minutes(busHeadway(line, 8, 4, rev) * 4);
   if (line.pilotExpress) return '试点大站车 · 仅高峰 ' + peak + '一班';
   const base = minutes(line.headway || 600);
+  if (line.extensionPeakBase) return '高峰 '+peak+'一班 · 平峰 '+base;
   if (line.name === '119路') return (rev ? '晚高峰 ' : '早高峰 ') + '6 分 · 平峰 ' + base;
   if (line.name === '社区34') return (rev ? '早高峰 ' : '16:00–17:15 ') + '4 分 · 平峰 ' + base;
   if (extraFor(line, rev)) return '试点高峰 ' + peak + ' · 平峰 ' + base;

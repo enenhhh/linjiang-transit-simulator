@@ -97,6 +97,11 @@ export function installTerminalHubs(city, roadStats) {
       extend(city, named.get(name), rev, old, links, ids, roadStats);
     coordinateBerths(named);
   }
+  refreshTerminalHubs(city);
+}
+
+export function refreshTerminalHubs(city) {
+  for (const s of city.stops) if (s.terminalHub != null) delete s.terminalHub;
   const bySite = new Map();
   for (const line of city.lines) {
     for (const seq of [line.stops, line.stopsBack]) {

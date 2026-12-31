@@ -1,3 +1,4 @@
+import { SHORT_EXTENSION_DEPOTS } from './baked/short_extension_depots.js';
 import {EXTRA_DUTIES} from './baked/duty_supplement.js';
 // A depot belongs to a complete duty, not to the first stop alone. For a
 // direct pair, "last" is the return platform of the *second* public trip.
@@ -38,6 +39,7 @@ export function depotOptions(city,depots) {
   const supplemental=!city.recordDutyRoad && depots.length===EXTRA_DUTIES.sites.length && depots.every((d,i)=>d.gate && siteStamp(d)===EXTRA_DUTIES.sites[i]);
   const rows=new Map(), active=depots.length===DEPOT_ROADS.sites.length &&
     depots.every((d,i)=>d.gate && siteStamp(d)===DEPOT_ROADS.sites[i]);
+  const extensions=depots.length===SHORT_EXTENSION_DEPOTS.sites.length && depots.every((d,i)=>d.gate && siteStamp(d)===SHORT_EXTENSION_DEPOTS.sites[i]);
   const road=(a,b)=>{
     const g=busDeadheadGeometry(city,a,b);
     return g && {seconds:Math.max(20,Math.ceil(g.length/7.1+30))};
@@ -46,6 +48,7 @@ export function depotOptions(city,depots) {
     const {a,b,key:k}=dutyEnds(city,p,last), key=k+(exhaustive?":all":"");
     if (rows.has(key)) return rows.get(key);
     let data=active ? DEPOT_ROADS.courses[key] : supplemental && EXTRA_DUTIES.courses[key];
+    if(!data && extensions && !exhaustive)data=SHORT_EXTENSION_DEPOTS.courses[k];
     // A custom city, changed stop position or new yard must not reuse stale
     // arclengths. Never turn a missing connection into a straight-line run.
     if (!data) {

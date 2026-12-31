@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { TERMINAL_LINKS } from '../src/bus_terminal_hubs.js';
 
 export function withoutTerminalLinks(line) {
-  let l = line;
+  let l = line.shortExtensionOriginal ? {...line,...line.shortExtensionOriginal} : line;
   for (const [name, reverse, anchor, links, extra] of TERMINAL_LINKS) {
     if (name !== l.name) continue;
     const f = reverse?'legsBack':'legs', b = reverse?'legs':'legsBack';

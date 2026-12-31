@@ -57,6 +57,9 @@ export function installCompactDuties(ops,pathLength,circulation,rest,policy=COMP
  const find8=d=>ops.fleetByDepot.get(d.id).spare.find(q=>q.typeKey==='b8'&&q.reserve&&!q.compactSecondary&&
   !q.blocks.length&&(reserveCounts.get(q.lineId)||0)>1);
  for(const p of ops.plans){
+  // New stop sequences and longer runs invalidate the old hourly peak prior.
+  // Keep their regular fleet until post-extension demand has been measured.
+  if(p.line.shortExtension)continue;
   const six=p.line.type==='community'||policy.sixOnOrdinary;
   const model=six?spec:b8;
   if(!compactRoadEligible(p.line,model))continue;

@@ -1,3 +1,4 @@
+import { installShortBusExtensions } from './bus_short_extensions.js';
 import { completeLocalStops } from './bus_infill.js';
 import { improveBrtService } from './brt_service_plan.js';
 import { installSkyline } from './skyline.js';
@@ -47,8 +48,8 @@ export const SIDEWALK = 6;
 
 // 各阶段耗时权重（node 实测 ms，用于加载进度条）
 export const BUILD_PHASES = [['raster', '地形与水系', 5], ['network', '道路网', 2], ['style', '街区风貌', 3], ['metro', '地铁线网', 25], ['motorways', '高架与匝道', 24], ['roundabouts', '环岛', 1], ['bus', '公交线路与站点', 50], ['metroEnt', '地铁出入口', 26], ['lots', '建筑地块', 120], ['index', '空间索引', 7]];
-export function buildCity(seed = 20261029) {
-  const g = buildCitySteps(seed); let r;
+export function buildCity(seed = 20261029, options={}) {
+  const g = buildCitySteps(seed,false,options); let r;
   while (!(r = g.next()).done);
   return r.value;
 }
@@ -185,16 +186,16 @@ export function* buildCitySteps(seed = 20261029, detailed = false, options = {})
   const { plan, record } = options;
   if (record) record.seed = seed;
   if (plan?.seed === seed && !(typeof process !== 'undefined' && process.env?.BUSSIM_NO_BAKE)) {
-    try { return yield* generateCity(seed, detailed, plan, null); }
+    try { return yield* generateCity(seed, detailed, plan, null, options.skipShortBusExtensions); }
     catch (error) {
       if (!(error instanceof CityPlanMismatch)) throw error;
       console.warn('选址数据校验不符，使用完整建城流程：' + error.message);
     }
   }
-  return yield* generateCity(seed, detailed, null, record);
+  return yield* generateCity(seed, detailed, null, record, options.skipShortBusExtensions);
 }
 
-function* generateCity(seed, detailed, plan, record) {
+function* generateCity(seed, detailed, plan, record, skipShortBusExtensions=false) {
   // 默认仍只返回十个整阶段名称。网页入口另取大工序中的实际批次进度。
   function* substeps(key, iterator) {
     for (const [part, title] of iterator) if (detailed) yield { key, part, title };
@@ -370,6 +371,7 @@ function* generateCity(seed, detailed, plan, record) {
   city.routeGeometry = (line, reverse = false) => routeGeometry(city, typeof line === 'number' ? city.lines[line] : line, reverse);
   city.localStopChanges = completeLocalStops(city);
   city.brtServiceChanges = improveBrtService(city);
+  city.shortBusExtensions = skipShortBusExtensions ? [] : installShortBusExtensions(city);
   buildCrosswalks(city);
   if (detailed) yield { key: 'lots', part: 0, title: '公交场站与车位' };
   city.busDepots = getBusDepots(city, plan?.depots);

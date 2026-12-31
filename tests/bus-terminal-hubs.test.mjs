@@ -13,7 +13,7 @@ import { busTimetable } from '../src/bus_service.js';
 import { stopDirection, stopZones, zoneBerth } from '../src/stop_zones.js';
 import { applyBusDrivingProfile } from '../src/bus_driving.js';
 
-const c = buildCity(), { lines, stops, edges } = c;
+const c = buildCity(20261029,{skipShortBusExtensions:true}), { lines, stops, edges } = c;
 const digest = v => createHash('sha256').update(JSON.stringify(v)).digest('hex');
 const old = lines.map(withoutTerminalLinks);
 const tuple = l => [l.id,l.name,l.legs,l.legsBack,l.stops,l.stopsBack,l.headway];

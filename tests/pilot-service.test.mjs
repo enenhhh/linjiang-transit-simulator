@@ -26,7 +26,7 @@ assert.equal(lines.length, serviceCount);
 // 三条旧线在共用总站接入原后续批次站台，旧站留作沿途站；不得混入其他线路。
 const laterPairs = new Map([['37路', [2117, 2118]], ['40路', [1769, 1770]], ['91路', [2380]]]);
 assert(stops.length > 1726 && stops.slice(1726, oldStopCount).every(s => s.lines.length && s.lines.every(i =>
-  i >= 122 || (lines[i].loop && lines[i].stopsBack.includes(s.id)) || laterPairs.get(lines[i].name)?.includes(s.id))));
+  i >= 122 || (lines[i].loop && lines[i].stopsBack.includes(s.id)) || laterPairs.get(lines[i].name)?.includes(s.id) || city.shortBusExtensions.some(q=>q.line===i&&q.added.includes(s.id)))));
 assert.deepEqual(city.metro.lines.slice(0, 7).map(l => l.id), [1, 2, 3, 4, 5, 6, 7]);
 assert.equal(find('15路').stops.length, 26);
 assert.equal(t._busPlan.filter(p => p.line.id < 122).length, 234 + 8);
@@ -52,6 +52,7 @@ for (const {line, rev} of t._busPlan) for (const tod of [0, 6.99, 7, 8.99, 9, 12
   const peak = (tod >= 7 && tod < 9) || (tod >= 17 && tod < 19);
   const factor = peak ? 0.8 : (tod < 5.5 || tod >= 22.5) && line.type !== 'night' ? 2 : 1;
   let base = peak && line === c7 && !rev ? 300 : peak && ((line === d61 && !rev) || (line === d63 && rev)) ? 480 : line.headway;
+  if (line.extensionPeakBase && peak) base=Math.min(line.headway,line.extensionPeakBase);
   if (line.name === '119路' && peak && (rev ? tod >= 17 : tod < 9)) base = 450;
   if (line.name === '社区34' && (rev ? tod >= 7 && tod < 9 : tod >= 16 && tod < 17.25)) base = peak ? 300 : 240;
   for (const scale of [1, 2, 4, 8]) assert.equal(busHeadway(line, tod, scale, rev), Math.max(40, base * factor / Math.min(4, scale)));

@@ -1,0 +1,184 @@
+extensions [
+  {
+    line: 100,
+    name: '99路',
+    added: [
+      1169, 1171, 1173, 2192,
+       299,  467,  510,  511,
+       466,  298, 2191, 1174,
+      1172, 1170
+    ],
+    terminal: 510,
+    terminalBack: 511,
+    turnLength: 82.89147850411884,
+    oldStops: [ 7, 7 ],
+    newStops: [ 14, 14 ]
+  },
+  {
+    line: 131,
+    name: '122路',
+    added: [
+       397,  395,  490, 1417,
+      2331, 1679, 2256, 2257,
+      1678, 2330, 1418,  491,
+       394,  396
+    ],
+    terminal: 2256,
+    terminalBack: 2257,
+    turnLength: 283.31352107593534,
+    oldStops: [ 8, 8 ],
+    newStops: [ 15, 15 ]
+  },
+  {
+    line: 169,
+    name: '138路',
+    added: [ 1182, 1180, 1179, 1181 ],
+    terminal: 1180,
+    terminalBack: 1179,
+    turnLength: 82.89147850411689,
+    oldStops: [ 7, 7 ],
+    newStops: [ 9, 9 ],
+    berthOffset: 60,
+    shifted: 9
+  },
+  {
+    line: 30,
+    name: '40路',
+    added: [
+        46, 1082, 1080,
+      2099, 2100, 1079,
+      1081,   47
+    ],
+    terminal: 47,
+    terminalBack: 46,
+    turnLength: 82.89147850411877,
+    oldStops: [ 8, 8 ],
+    newStops: [ 12, 12 ],
+    berthOffset: 30,
+    shifted: 25
+  }
+]
+allocation detail 99路 [
+  {
+    n: 102,
+    table: 105,
+    assigned: 56,
+    turn: 70.89147850411884,
+    end: '玉泉家园'
+  },
+  {
+    n: 101,
+    table: 105,
+    assigned: 49,
+    turn: 718.514414816555,
+    end: '西岭公交总站'
+  }
+]
+99路 {
+  types: [ 'e12', 'b12' ],
+  trips: [ 105, 105 ],
+  directions: [
+    { start: '西岭公交总站', end: '玉泉家园', turn: 70.89147850411884 },
+    { start: '玉泉家园', end: '西岭公交总站', turn: 718.514414816555 }
+  ],
+  peak: 480,
+  base: 600,
+  roster: 17,
+  parking: [ '西岭停车场', '学府西停车场', '大学城西停车场' ]
+}
+allocation detail 122路 [
+  {
+    n: 124,
+    table: 124,
+    assigned: 53,
+    turn: 283.31352107593534,
+    end: '东环北路市府南路口'
+  },
+  {
+    n: 124,
+    table: 124,
+    assigned: 73,
+    turn: 68.87149979840272,
+    end: '漱石路中段'
+  }
+]
+122路 {
+  types: [ 'e12', 'h12' ],
+  trips: [ 124, 124 ],
+  directions: [
+    { start: '漱石路中段', end: '东环北路市府南路口', turn: 283.31352107593534 },
+    { start: '东环北路市府南路口', end: '漱石路中段', turn: 68.87149979840272 }
+  ],
+  peak: 432,
+  base: 540,
+  roster: 17,
+  parking: [ '漱石路停车场', '站前公交场站', '东湖停车场', '滨江停车场' ]
+}
+allocation detail 138路 [
+  {
+    n: 139,
+    table: 140,
+    assigned: 74,
+    turn: 82.89147850411689,
+    end: '西部科教园'
+  },
+  {
+    n: 139,
+    table: 140,
+    assigned: 66,
+    turn: 67.68336600978463,
+    end: '景苑新村西'
+  }
+]
+138路 {
+  types: [ 'e10', 'b10' ],
+  trips: [ 140, 140 ],
+  directions: [
+    { start: '景苑新村西', end: '西部科教园', turn: 82.89147850411689 },
+    { start: '西部科教园', end: '景苑新村西', turn: 67.68336600978463 }
+  ],
+  peak: 288,
+  base: 540,
+  roster: 18,
+  parking: [ '学府西停车场', '大学城西停车场' ]
+}
+allocation detail 40路 [
+  {
+    n: 125,
+    table: 125,
+    assigned: 62,
+    turn: 351.4318564911963,
+    end: '永安路青松街口'
+  },
+  {
+    n: 125,
+    table: 125,
+    assigned: 64,
+    turn: 81.39147850411877,
+    end: '高铁站公交枢纽'
+  }
+]
+40路 {
+  types: [ 'e10', 'b10' ],
+  trips: [ 125, 125 ],
+  directions: [
+    { start: '高铁站公交枢纽', end: '永安路青松街口', turn: 351.4318564911963 },
+    { start: '永安路青松街口', end: '高铁站公交枢纽', turn: 81.39147850411877 }
+  ],
+  peak: 288,
+  base: 600,
+  roster: 28,
+  parking: [ '和顺停车场', '高铁东停车场', '站前公交场站', '滨江停车场' ]
+}
+same-second overlapping terminal departures []
+all actual roster 5266 unique parked bays 5266
+isolated actual signal driving [
+  { name: '99路', rev: false, visited: 14, total: 14, done: true },
+  { name: '99路', rev: true, visited: 14, total: 14, done: true },
+  { name: '122路', rev: false, visited: 15, total: 15, done: true },
+  { name: '122路', rev: true, visited: 15, total: 15, done: true },
+  { name: '138路', rev: false, visited: 9, total: 9, done: true },
+  { name: '138路', rev: true, visited: 9, total: 9, done: true },
+  { name: '40路', rev: false, visited: 12, total: 12, done: true },
+  { name: '40路', rev: true, visited: 12, total: 12, done: true }
+]

@@ -26,7 +26,7 @@ assert.equal(traffic._busPlan.filter(p=>p.line.id>=baseCount).length,2*additions
 assert.equal(find('91路').stopsBack[0],2380);
 assert.equal(stops[2380].pair,354);
 assert(stops.slice(2133,oldStopCount).every(t=>t.lines.length>0 && t.lines.every(id=>
-  id>=baseCount || city.localStopChanges.some(q=>q.line===id&&q.stop===t.id) || (lines[id].loop && lines[id].stopsBack.includes(t.id)) ||
+  id>=baseCount || city.shortBusExtensions.some(q=>q.line===id&&q.added.includes(t.id)) || city.localStopChanges.some(q=>q.line===id&&q.stop===t.id) || (lines[id].loop && lines[id].stopsBack.includes(t.id)) ||
   (lines[id].name==='91路' && t.id===2380)) && t.pair>=0));
 assert.deepEqual(['normal', 'community', 'night'].map(type => extra.filter(l => l.type === type).length), [18, 14, 8]);
 assert.equal(plans.filter(p=>p.line.id<baseCount).length, 80);
