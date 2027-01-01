@@ -346,18 +346,26 @@ export class MetroOps {
       t.occ = t.path.occupancy(t.d - TL, t.d);
       t._occPath = t.path; t._occD = t.d;
     }
-    for (const t of this.trains.slice()) {
+    // _removeTrain replaces the array; _addTrain only appends. Keep the
+    // original array and its initial length, as in a snapshot, without a copy.
+    const trains = this.trains, count = trains.length;
+    for (let i = 0; i < count; i++) {
+      const t = trains[i];
       t.acc += dt;
-      let far = false;
-      if (this.focus && !t.isPlayer) { 
-        const pos=t._focusPose ||= {};
-        if(pos.path!==t.path || pos.d!==t.d){ t.path.positionAt(t.d,pos);pos.path=t.path;pos.d=t.d; }
-        const p=pos; far = Math.hypot(p.x - this.focus.x, p.z - this.focus.z) > 2500; }
       // 远处列车通常可以降频。进站收闸的最后几十米内，所有档位
       // 的控制器可能每半秒才看到一次停车标，重载高档车会来不及减压对标。
       // 仅这段保留正常更新频率，不改停车窗、动力学、实际位置或开门条件。
-      const aligning = far && t.state === 'run' && t.nextStop && t.nextStop.d - t.d < 60;
-      if (far && !aligning && (this.frame + t.id) % 4 !== 0 && t.acc < 0.5) continue;
+      if (this.focus && !t.isPlayer && (this.frame + t.id) % 4 !== 0 && t.acc < 0.5) {
+        const pos=t._focusPose ||= {};
+        if(pos.path!==t.path || pos.d!==t.d){ t.path.positionAt(t.d,pos);pos.path=t.path;pos.d=t.d; }
+        const dx = pos.x - this.focus.x, dz = pos.z - this.focus.z;
+        // 任一轴已超出半径即可判远；圆周及其余点仍做原距离判定。
+        const far = Math.max(Math.abs(dx), Math.abs(dz)) > 2500 || Math.hypot(dx, dz) > 2500;
+        if (far) {
+          const next = t.state === 'run' && t.nextStop;
+          if (!(next && next.d - t.d < 60)) continue;
+        }
+      }
       const step = t.acc; t.acc = 0;
       this._updateTrain(t, step);
       updateMetroPassengerInfo(t, this.time);
@@ -372,27 +380,42 @@ export class MetroOps {
     const P = t.path, head = t.d, v = Math.abs(t.v);
     let ma = P.length - 3, why = 'end', maV = 0;
     const look = head + Math.max(1500, v * v / 1.6 + 600);
+    // 单段单调路径：前一个采样点严格早于 head - 0.5，边界所在区间仍精确反查。
+    // 只在本次查询内比较有向 s；已命中的等距或更远占用不能胜出（严格 <）。
+    const single = P.orderedSinglePiece;
+    const i = single && P._i(head - 0.5);
+    const passed = i > 0 ? P.s[i - 1] * single.dirS : -Infinity;
+    let best = Infinity;
     for (const o of t.ln.trains) {
       if (o === t) continue;
       for (const e of o.occ) {
-        const candidates=P.byElement.get(e.elem); if(!candidates)continue;
+        if (single && e.elem !== single.elem) continue;
+        const candidates = single ? P.pieces : P.byElement.get(e.elem);
+        if (!candidates) continue;
         for (const pc of candidates) {
           if (pc.d1 < head - 0.5 || pc.d0 > look) continue;
           const lo = Math.min(pc.s0, pc.s1), hi = Math.max(pc.s0, pc.s1);
           if (e.sMax < lo - 0.01 || e.sMin > hi + 0.01) continue;
           const sNear = pc.dirS > 0 ? Math.max(e.sMin, lo) : Math.min(e.sMax, hi);
+          if (single && (sNear * pc.dirS <= passed || sNear * pc.dirS >= best)) continue;
           // Occupancy records are immutable until the original refresh.
           // Multiple trains on a shared path ask the same inverse arc lookup.
           // Cache only the geometric result, never train velocity, authority
           // or route decisions; the original loop order/tie handling is intact.
-          let byPiece=this._maDistances.get(e);
-          if(!byPiece){byPiece=new Map();this._maDistances.set(e,byPiece);}
+          // A moving train replaces its occupancy every step. Reuse the cache
+          // slots, not the answer: a new occupancy still forces a fresh lookup.
+          let byPiece=this._maDistances.get(o);
+          if(!byPiece){byPiece=new WeakMap();this._maDistances.set(o,byPiece);}
           let rec=byPiece.get(pc);
-          if(!rec||rec.path!==P||rec.s!==sNear){rec={path:P,s:sNear,d:P.distOf(e.elem,sNear,pc.d0-.01)};byPiece.set(pc,rec);}
+          if(!rec){rec={};byPiece.set(pc,rec);}
+          if(rec.occ!==e||rec.path!==P||rec.s!==sNear){
+            rec.d=P.distOf(e.elem,sNear,pc.d0-.01);rec.occ=e;rec.path=P;rec.s=sNear;
+          }
           const dObs=rec.d;
           if (dObs == null || dObs < head - 0.5) continue;
           if (dObs - CBTC.protection < ma) {
             ma = dObs - CBTC.protection; why = 'train';
+            if (single) best = sNear * pc.dirS;
             // 只对同向、同轨上的真实车尾用速度前馈。进路边界不可当成移动目标。
             maV = o.dir === t.dir && e === o.occ[0] && sNear === (pc.dirS > 0 ? e.sMin : e.sMax)
               ? Math.max(0, o.v) : 0;
@@ -470,7 +493,7 @@ export class MetroOps {
     if (atp.sbi) t.sbi = true; else if (Math.abs(t.v) <= atp.vPerm) t.sbi = false;
     // 指令（玩家紧急停车按钮：任何驾驶模式下都有效）
     if (t.isPlayer && t.ctrl.emergency && !t.eb) { t.eb = true; t.ebReason = t.ctrl.ebReason || 'driver'; this.emit('atpEB', { train: t.id, line: t.lineId, reason: t.ebReason, v: t.v }); }
-    let cmd = { traction: 0, brake: 0 };
+    let cmd;
     if (t.eb) {
       cmd = { emergency: true };
       if (t.v === 0) { t.ebT += dt; if (!t.isPlayer && t.ebT > 3) { t.eb = false; t.ebT = 0; } }

@@ -1,0 +1,91 @@
+{
+  "drive": {
+    "mode": "v1-train-first",
+    "ok": true,
+    "nodes": 75,
+    "state": {
+      "platform": false,
+      "cab": true,
+      "sourceId": 196,
+      "doorK": 0,
+      "doorState": "closed",
+      "doorsMoving": false,
+      "v": 10.183918552474374,
+      "Ftr": 176192.274197969,
+      "Fe": 0,
+      "Fair": 0,
+      "tunnel": true,
+      "inside": true,
+      "curvR": 655.7081894333367,
+      "warn": false,
+      "eb": false,
+      "vig": false,
+      "buzzer": false,
+      "brake": 0,
+      "wiper": false,
+      "dt": 0.05
+    },
+    "train": {
+      "speed": 10.183918552474374,
+      "force": 176192.274197969
+    },
+    "context": "running"
+  },
+  "platform": {
+    "mode": "v1-train-first",
+    "nodes": 75,
+    "ok": true,
+    "platform": true,
+    "source": 284,
+    "station": "东港",
+    "context": "running"
+  },
+  "ride": {
+    "mode": "v1-train-first",
+    "nodes": 75,
+    "state": {
+      "doorK": 0,
+      "doorState": "closed",
+      "doorsMoving": false,
+      "platform": false,
+      "sourceId": 281,
+      "skip": false,
+      "motorCar": true,
+      "nearBogie": true,
+      "v": 5.065293775043244,
+      "Ftr": 233539.2,
+      "Fe": 0,
+      "tunnel": true,
+      "inside": true,
+      "curvR": 14010.297911970112,
+      "brake": 0,
+      "k": 1,
+      "dt": 0.1
+    },
+    "sameVoice": true,
+    "train": 281,
+    "events": [
+      {
+        "type": "board",
+        "t": 52.47,
+        "train": 281,
+        "line": 4,
+        "car": 2,
+        "station": "东港"
+      }
+    ]
+  },
+  "exit": {
+    "ok": false,
+    "nodes": 0,
+    "transients": 0
+  },
+  "rideExit": {
+    "ok": false,
+    "nodes": 0,
+    "transients": 0
+  },
+  "errors": [],
+  "net": [],
+  "pauseResumed": true
+}

@@ -5,6 +5,29 @@ export const BUS_NUMBER_FONT = '"Rajdhani","Bahnschrift","DIN Alternate","Roboto
 
 let pending, settled = false;
 export const busDisplayFontsSettled = () => settled;
+
+// Only for the bus sign and LCD contexts (default kerning, spacing and scale).
+// Never keep a native TextMetrics object, canvas or vehicle alive. A new
+// FontFaceSet loading cycle replaces ready, even if it finished between draws.
+const textMetrics = new Map();
+let measuredFonts, measuredFontSet;
+export function measureBusText(g, text) {
+  const fonts = globalThis.document?.fonts;
+  if (!settled || fonts?.status !== 'loaded') return g.measureText(text);
+  const ready = fonts.ready;
+  if (fonts !== measuredFontSet || ready !== measuredFonts) { textMetrics.clear(); measuredFontSet = fonts; measuredFonts = ready; }
+  const key = JSON.stringify([g.font,g.textBaseline,g.textAlign,g.direction,g.fontKerning,g.letterSpacing,g.wordSpacing,g.fontStretch,g.fontVariantCaps,g.textRendering,String(text)]);
+  const hit = textMetrics.get(key);
+  if (hit) return hit;
+  const m = g.measureText(text);
+  const metrics = {width:m.width, actualBoundingBoxLeft:m.actualBoundingBoxLeft,
+    actualBoundingBoxRight:m.actualBoundingBoxRight, actualBoundingBoxAscent:m.actualBoundingBoxAscent,
+    actualBoundingBoxDescent:m.actualBoundingBoxDescent};
+  if (textMetrics.size >= 512) textMetrics.delete(textMetrics.keys().next().value);
+  textMetrics.set(key, metrics);
+  return metrics;
+}
+
 export function prepareBusDisplayFonts() {
   const fonts = globalThis.document?.fonts;
   if (!fonts?.load) return Promise.resolve();

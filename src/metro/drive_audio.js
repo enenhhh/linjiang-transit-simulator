@@ -1,18 +1,30 @@
 import { buildMetroSound, metroImpact, updateMetroSound } from './sound.js';
 import { metroApproachText, metroDepartText } from './destination_pa.js';
 import { stationLabel } from './service.js';
+import { install as installMetroTraction } from './traction.js';
 // 地铁驾驶音效：WebAudio 程序化合成，挂在 BusAudio 的 AudioContext 与分类音量总线上（engine/ambient/fx/master）。
 // VVVF 牵引逆变器（异步调制 → 同步多脉冲 → 单脉冲，音调随速度分段变化）、电机/齿轮啸叫、轮轨滚动噪声（隧道内更响更闷）、
 // 隧道活塞风、曲线轮缘尖啸、过道岔“咔哒”、制动缓解排气、开关门提示音与蜂鸣、ATP 报警、警惕报警、风笛、手柄操作声。
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export class MetroAudio {
-  constructor(bus) {
-    this.bus = bus; this.ok = false; this.nodes = []; this._alarmT = 0; this._buzzT = 0; this._wipT = 0; this._brakeHeld = false;
-    if (!bus || !bus.ctx) return;
-    try { this._build(); this.ok = true; } catch (e) { this.dispose(); console.warn('[metro audio]', e); }
+  constructor(bus, {trainFirst = null} = {}) {
+    this.bus = bus; this._context = bus?.ctx; this.transients = new Set(); this.tractionMode = 'stock'; this.ok = false; this.nodes = []; this._alarmT = 0; this._buzzT = 0; this._wipT = 0; this._brakeHeld = false;
+    if (!this._context || this._context.state === 'closed') return;
+    try { this._build(); this.ok = true; }
+    catch (e) { this.dispose(); console.warn('[metro audio]', e); return; }
+    if (trainFirst !== null) {
+      try { installMetroTraction(this, {trainFirst}); }
+      catch (error) {
+        // If partial WebAudio wiring failed, release it before a clean original graph.
+        this.dispose(); delete this.update; this.tractionMode = 'stock';
+        try { this._build(); this.ok = true; }
+        catch (e) { this.dispose(); console.warn('[metro audio fallback]', e); }
+        console.warn('[metro V1 unavailable]', error);
+      }
+    }
   }
-  get ctx() { return this.bus.ctx; }
+  get ctx() { return this._context; }
   _n(x) { this.nodes.push(x); return x; }
   _osc(type, f, dest) { const o = this._n(this.ctx.createOscillator()); o.type = type; o.frequency.value = f; if (dest) o.connect(dest); o.start(); return o; }
   _gain(v, dest) { const g = this._n(this.ctx.createGain()); g.gain.value = v; if (dest) g.connect(dest); return g; }
@@ -37,9 +49,18 @@ export class MetroAudio {
     this._osc('sawtooth', 370, hf);
   }
   // —— 一次性 ——
-  _beep(f, t, dur, vol, type = 'sine', dest) { const c = this.ctx, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = f; o.connect(g); g.connect(dest || this.bus.gFx); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.setValueAtTime(vol, t + Math.max(0.012, dur - 0.03)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.start(t); o.stop(t + dur + 0.05); }
-  _burst(t, dur, vol, type, f, q = 1, dest) { const c = this.ctx, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.bus.white; fl.type = type; fl.frequency.value = f; fl.Q.value = q; s.connect(fl); fl.connect(g); g.connect(dest || this.bus.gFx); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.start(t, Math.random()); s.stop(t + dur + 0.05); }
-  _live() { return this.ok && this.ctx && this.ctx.state === 'running'; }
+  _beep(f, t, dur, vol, type = 'sine', dest) { const c = this.ctx, o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = f; o.connect(g); g.connect(dest || this.bus.gFx); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.setValueAtTime(vol, t + Math.max(0.012, dur - 0.03)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); this._trackTransient(o,g); o.start(t); o.stop(t + dur + 0.05); }
+  _burst(t, dur, vol, type, f, q = 1, dest) { const c = this.ctx, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.bus.white; fl.type = type; fl.frequency.value = f; fl.Q.value = q; s.connect(fl); fl.connect(g); g.connect(dest || this.bus.gFx); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); this._trackTransient(s,fl,g); s.start(t, Math.random()); s.stop(t + dur + 0.05); }
+  _trackTransient(source, ...nodes) {
+    const entry = {source, nodes};
+    this.transients.add(entry);
+    source.onended = () => {
+      this.transients.delete(entry);
+      try { source.disconnect(); } catch {}
+      for (const node of nodes) { try { node.disconnect(); } catch {} }
+    };
+  }
+  _live() { return this.ok && this.ctx && this.bus.ctx === this.ctx && !this.bus.paused && this.ctx.state === 'running'; }
   impact(level, delay = 0) {
     metroImpact(this, level, delay);
   }
@@ -143,6 +164,13 @@ export class MetroAudio {
     if (this.ok) {
       this.bus.stopMetroDoorTone?.();
     }
+    for (const { source, nodes } of this.transients) {
+      source.onended = null;
+      try { source.stop(); } catch {}
+      try { source.disconnect(); } catch {}
+      for (const node of nodes) { try { node.disconnect(); } catch {} }
+    }
+    this.transients.clear();
     for (const s of this.nodes) {
       try {
         if (s.stop) {

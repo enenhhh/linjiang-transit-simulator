@@ -1099,7 +1099,10 @@ export class MetroRide {
   _trainAudio(train, level, inside, tunnel, dt, spatial) {
     const r = this.G.audio;
     if (!r || !r.ctx) return;
-    this.maudio || (this.maudio = new MetroAudio(r));
+    if (!this.maudio || this.maudio.ctx !== r.ctx) {
+      this.maudio?.dispose();
+      this.maudio = new MetroAudio(r, {trainFirst: true});
+    }
     let Ftr = 0,
       Fe = 0;
     if (train.dyn) ((Ftr = train.dyn.Ftr || 0), (Fe = train.dyn.Fe || 0));

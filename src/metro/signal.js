@@ -73,14 +73,27 @@ export class Interlocking {
   constructor() { this.zones = new Map(); }
   _z(id) { let z = this.zones.get(id); if (!z) this.zones.set(id, z = { holders: [], queue: [] }); return z; }
   static compatible(a, b) { return (a === '+' && b === '-') || (a === '-' && b === '+'); }
-  holds(id, train) { return this._z(id).holders.some(h => h.train === train); }
+  holds(id, train) {
+    for (const h of this._z(id).holders) if (h.train === train) return true;
+    return false;
+  }
   request(id, train, move, force = false) {
     const z = this._z(id);
-    if (z.holders.some(h => h.train === train)) return true;
-    if (!z.queue.some(q => q.train === train)) z.queue.push({ train, move });
-    const ok = force || (z.holders.every(h => Interlocking.compatible(h.move, move)) && z.queue.filter(q => q.train !== train && z.queue.indexOf(q) < z.queue.findIndex(r => r.train === train)).every(q => Interlocking.compatible(q.move, move) || q.train.holdNoRoute));
-    if (ok) { z.holders.push({ train, move }); z.queue = z.queue.filter(q => q.train !== train); }
-    return ok;
+    for (const h of z.holders) if (h.train === train) return true;
+    // 同车只入队一次。重试仍按原位置，只检查排在本车之前的请求。
+    let at = 0;
+    while (at < z.queue.length && z.queue[at].train !== train) at++;
+    if (at === z.queue.length) z.queue.push({ train, move });
+    if (!force) {
+      for (const h of z.holders) if (!Interlocking.compatible(h.move, move)) return false;
+      for (let i = 0; i < at; i++) {
+        const q = z.queue[i];
+        if (!Interlocking.compatible(q.move, move) && !q.train.holdNoRoute) return false;
+      }
+    }
+    z.holders.push({ train, move });
+    z.queue = z.queue.filter(q => q.train !== train);
+    return true;
   }
   cancel(id, train) { const z = this._z(id); z.queue = z.queue.filter(q => q.train !== train); }
   release(id, train) { const z = this._z(id); z.holders = z.holders.filter(h => h.train !== train); z.queue = z.queue.filter(q => q.train !== train); }

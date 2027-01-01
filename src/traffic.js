@@ -50,7 +50,7 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 const smooth = (t) => t * t * (3 - 2 * t);
 const wrapA = (a) => { while (a > Math.PI) a -= TAU; while (a < -Math.PI) a += TAU; return a; };
 const RANK_T = { highway: 5, expressway: 4, arterial: 3, secondary: 2, branch: 1 };
-const RANK = new Proxy(RANK_T, { get: (o, k) => o[k] ?? 2 });
+const roadRank = cls => RANK_T[cls] ?? 2;
 const SPAWN_WEIGHT = Object.fromEntries(Object.entries(RANK_T).map(([cls, rank]) => [cls, Math.min(1, (rank / 3) ** 1.5)]));
 const PRIO = { straight: 2, right: 1, left: 1, uturn: 0 };   // 路口内通行次序：直行 > 转弯 > 掉头
 export const isMotorway = (e) => e.cls === 'highway' || e.cls === 'expressway';
@@ -194,27 +194,52 @@ export function bodyWithinGap(a,len,wid,b,limit,sn=Math.sin(a.h),cs=Math.cos(a.h
   return Math.abs(v*co-u*si)-(b.wid+wid*c+len*s)*.5<limit;
 }
 
+// Keep hot probe records in one layout, including freshly spawned actors.
+// Never borrow a live actor as a pose: retained collision records are distinct.
+// A missing acceleration or initial bike pitch must stay undefined.
+function obstaclePose(ref, kind, len, wid, speed, pitch, height, acc) {
+  return {x:ref.x, y:ref.y||0, pitch, height, z:ref.z, h:ref.h, len, wid, speed, acc, kind, ref};
+}
+
 // 空间哈希（障碍物查询）
 export class SpatialHash {
   constructor(cell = 25) {
     this.cell = cell; this.map = new Map();
     // 主活动区 64×64 个格（25 m 格时为 1.6 km 方形）。格外对象保留在稀疏表，
     // 例如跨城区传送前留在路上的公交、玩家停放的车，不能因移出主区而消失。
-    this.grid = new Array(64 * 64); this.used = [];
+    // Keep both sets of cells homogeneous. Pick the layer once per query,
+    // rather than branching on .vehicles at every occupied cell.
+    this.grid = new Array(64 * 64).fill(null);
+    this._vehicleGrid = new Array(64 * 64).fill(null);
+    this.used = [];
+    this._junctionLists = new Map();
+    this._listPool = []; this._listCount = 0;
     // 两段32位掩码：只遍历非空格，保留原来的 u→v→桶内插入顺序。
     // 查询范围往往有几十上百个空格；无需改变格大小、候选范围或精确检查。
     this._rowLo = new Uint32Array(64);
     this._rowHi = new Uint32Array(64);
+    // Vehicle-only probes can skip cells occupied exclusively by walkers.
+    // Set on the first non-ped insertion, even if it follows a spawn/query.
+    this._vehicleLo = new Uint32Array(64);
+    this._vehicleHi = new Uint32Array(64);
     this.ix = -32; this.iz = -32;
   }
   clear(x = 0, z = 0) {
-    for (const a of this.used) { a.length = 0; if(a.vehicles)a.vehicles.length=0; }
+    // Buckets usually hold one or two entries. Pop to drop actor references
+    // without discarding every small backing store at 60 Hz.
+    for (const a of this.used) while (a.length) a.pop();
+    for (let i = 0; i < this._listCount; i++) this._listPool[i].length = 0;
+    this._listCount = 0; this._junctionLists.clear();
     this.used.length = 0; this.map.clear();
     this._rowLo.fill(0); this._rowHi.fill(0);
+    this._vehicleLo.fill(0); this._vehicleHi.fill(0);
     this.ix = Math.floor(x / this.cell) - 32; this.iz = Math.floor(z / this.cell) - 32;
   }
   key(ix, iz) { return (ix + 2048) * 4096 + (iz + 2048); }
   add(o) {
+    // New vehicles can be spawned after the first query of a tick. Never
+    // overwrite a borrowed list until clear(), even on such an insertion.
+    if (o.kind !== 'ped' && this._junctionLists.size) this._junctionLists.clear();
     const ix = Math.floor(o.x / this.cell), iz = Math.floor(o.z / this.cell);
     const u = ix - this.ix, v = iz - this.iz;
     if (u >= 0 && u < 64 && v >= 0 && v < 64) {
@@ -226,41 +251,71 @@ export class SpatialHash {
       }
       a.push(o);
       // 仅基于本时间步障碍物快照的 kind；车辆/行人的逻辑状态仍逐步更新。
-      if(o.kind!=='ped') (a.vehicles??=[]).push(o);
+      if (o.kind !== 'ped') {
+        const vehicles = this._vehicleGrid[i] ??= [];
+        if (!vehicles.length) {
+          this.used.push(vehicles);
+          if (v < 32) this._vehicleLo[u] |= 1 << v;
+          else this._vehicleHi[u] |= 1 << (v - 32);
+        }
+        vehicles.push(o);
+      }
       return;
     }
     const k = this.key(ix, iz);
     let a = this.map.get(k); if (!a) this.map.set(k, a = []); a.push(o); if(o.kind!=='ped') (a.vehicles??=[]).push(o);
   }
-  query(x, z, r, out = [], vehiclesOnly = false) {
+  query(x, z, r, out = [], vehiclesOnly = false, borrow = false) {
     let used = 0;
+    const grid = vehiclesOnly ? this._vehicleGrid : this.grid;
     const c = this.cell, x0 = Math.floor((x - r) / c) - this.ix, x1 = Math.floor((x + r) / c) - this.ix;
     const z0 = Math.floor((z - r) / c) - this.iz, z1 = Math.floor((z + r) / c) - this.iz;
     if (x0 >= 0 && x1 < 64 && z0 >= 0 && z1 < 64) {
+      // Only internal read-only junction scans borrow. Four 6-bit indices
+      // identify exactly the same ordered cells; no distance or decision is
+      // cached. The default API always returns the caller's own array.
+      if (borrow && vehiclesOnly && x0 <= x1 && z0 <= z1) {
+        const key = (x0 << 18) | (x1 << 12) | (z0 << 6) | z1;
+        const saved = this._junctionLists.get(key);
+        if (saved) return saved;
+        if (this._listCount < 128) {
+          out = this._listPool[this._listCount++] ??= [];
+          this._junctionLists.set(key, out);
+        }
+      }
       if (z1 - z0 < 3) {
         // 窄条查询的直接访问比构造掩码更便宜。
         for (let u = x0; u <= x1; u++) {
           const end = u * 64 + z1;
           for (let k = u * 64 + z0; k <= end; k++) {
-            const bucket = this.grid[k], a = vehiclesOnly ? bucket?.vehicles : bucket;
-            if (a) for (let j = 0; j < a.length; j++) out[used++] = a[j];
+            const a = grid[k];
+            if (a && a.length) {
+              out[used++] = a[0];
+              for (let j = 1; j < a.length; j++) out[used++] = a[j];
+            }
           }
         }
       } else {
         const ml = z0 >= 32 ? 0 : (-1 << z0) & (z1 >= 31 ? -1 : -1 >>> (31 - z1));
         const mh = z1 < 32 ? 0 : (z0 <= 32 ? -1 : -1 << (z0 - 32)) & (-1 >>> (63 - z1));
+        const lo = vehiclesOnly ? this._vehicleLo : this._rowLo;
+        const hi = vehiclesOnly ? this._vehicleHi : this._rowHi;
         for (let u = x0; u <= x1; u++) {
           const base = u * 64;
-          let bits = this._rowLo[u] & ml;
+          let bits = lo[u] & ml;
           while (bits) {
-            const bucket = this.grid[base + 31 - Math.clz32(bits & -bits)], a = vehiclesOnly ? bucket.vehicles : bucket;
-            if(a) for (let j = 0; j < a.length; j++) out[used++] = a[j];
+            const a = grid[base + 31 - Math.clz32(bits & -bits)];
+            // A mask bit guarantees the bucket has at least one occupant.
+            out[used++] = a[0];
+            for (let j = 1; j < a.length; j++) out[used++] = a[j];
             bits &= bits - 1;
           }
-          bits = this._rowHi[u] & mh;
+          bits = hi[u] & mh;
           while (bits) {
-            const bucket = this.grid[base + 63 - Math.clz32(bits & -bits)], a = vehiclesOnly ? bucket.vehicles : bucket;
-            if(a) for (let j = 0; j < a.length; j++) out[used++] = a[j];
+            const a = grid[base + 63 - Math.clz32(bits & -bits)];
+            // A mask bit guarantees the bucket has at least one occupant.
+            out[used++] = a[0];
+            for (let j = 1; j < a.length; j++) out[used++] = a[j];
             bits &= bits - 1;
           }
         }
@@ -268,13 +323,19 @@ export class SpatialHash {
     } else {
       // 保留桶遍历及桶内插入顺序，等净距/等优先级的跟车与让行逻辑依赖此顺序。
       for (let u = x0; u <= x1; u++) for (let v = z0; v <= z1; v++) {
-        const bucket = (u >= 0 && u < 64 && v >= 0 && v < 64)
-          ? this.grid[u * 64 + v] : this.map.get(this.key(u + this.ix, v + this.iz));
-        const a=vehiclesOnly ? bucket?.vehicles : bucket;
+        let a;
+        if (u >= 0 && u < 64 && v >= 0 && v < 64) a = grid[u * 64 + v];
+        else {
+          const bucket = this.map.get(this.key(u + this.ix, v + this.iz));
+          a = vehiclesOnly ? bucket?.vehicles : bucket;
+        }
         if (a) for (let j = 0; j < a.length; j++) out[used++] = a[j];
       }
     }
-    out.length = used;
+    // Most successive probes differ by a handful of candidates. Shrink
+    // short tails in place; a large public buffer should still truncate once.
+    if (out.length - used > 16) out.length = used;
+    else while (out.length > used) out.pop();
     return out;
   }
 }
@@ -435,13 +496,12 @@ function turnSweep(path, out, begin, last, start, stride, front) {
   const angles = cum._angles || (cum._angles = []);
   const li = path.latExtra || 0, lo = path.latExtraOut || 0;
   const tail = stride === 3, entered = start === null;
-  let i = hint, pos = begin, sd = start;
-  let past = false, x, z, sn, cs;
-  for (; pos <= last; pos += 2) {
-    // 车头预判从轮廓前沿逐点相加，车身占用保留原 sd - ts - hl 的次序。
+  let i = hint, sd = entered ? 0 : start;
+  let past = false, x = 0, z = 0, sn = 0, cs = 0;
+  for (let pos=begin; pos<=last; pos+=2) {
     const at = tail ? pos : entered ? front + pos : sd;
-    const s = Math.min(at, length);
     if (!past) {
+      const s = Math.min(at, length);
       if (s < cum[hint]) i = segmentOf(cum, s, hint);
       else {
         if (i < hint) i = hint;
@@ -666,6 +726,19 @@ function pruneOpsHistory(history, now, age, stamp) {
   for (const [key, value] of history) if (now - stamp(value) > age) history.delete(key);
 }
 const historyTime = value => value.t, historySeen = value => value.seen, historyValue = value => value;
+// Every road decision follows the same layout. The order in which a driver
+// sees a signal, receives a reservation or previews a turn must not change it.
+// Optional fields stay undefined until the original decision point.
+function movementDecision(node, edge, dir, tt) {
+  return { node, edge, dir, tt, borrowOuter:null, linkLane:undefined, alignSince:undefined,
+    runRed:undefined, yellowGo:undefined, seenPhase:undefined, seenRemain:undefined,
+    _peak:undefined, _permit:undefined, _paired:undefined, _from:undefined,
+    _inDir:undefined, _to:undefined, _toDir:undefined, _turn:undefined,
+    _pts:undefined, _cum:undefined, _lane:undefined, _ol:undefined,
+    _sp:undefined, waiters:undefined, _stripStart:undefined, _stripCommit:undefined,
+    _shortArcCurve:undefined, _ringDrivenProfile:undefined, _preview:undefined };
+}
+
 // 社会车辆 / 非机动车 共用的 lane-follow agent
 class Agent {
   constructor(id) {
@@ -945,12 +1018,31 @@ export class Traffic {
     const fx = Math.sin(h), fz = Math.cos(h), rx = -fz, rz = fx;
     const sgn = back ? -1 : 1;
     const cx = x + rx * latOff + fx * sgn * look * 0.5, cz = z + rz * latOff + fz * sgn * look * 0.5;
-    const list = this.hash.query(cx, cz, look * 0.5 + 6, this._tmp);
+    // A probe only reads its candidates and never adds to the hash. Walk
+    // small dense rectangles directly in x / z / insertion order. Keep the
+    // public query for sparse, wide and instrumented/custom indexes.
+    const hash = this.hash, radius = look * 0.5 + 6;
+    let grid = null, cell = 0, end = 0, last = 0, advance = 0, list;
+    if (hash instanceof SpatialHash && hash.query === SpatialHash.prototype.query && radius >= 0 && radius <= 2 * hash.cell) {
+      const x0 = Math.floor((cx - radius) / hash.cell) - hash.ix, x1 = Math.floor((cx + radius) / hash.cell) - hash.ix;
+      const z0 = Math.floor((cz - radius) / hash.cell) - hash.iz, z1 = Math.floor((cz + radius) / hash.cell) - hash.iz;
+      if (x0 >= 0 && x1 < 64 && z0 >= 0 && z1 < 64) {
+        grid = hash.grid; cell = x0 * 64 + z0; end = x0 * 64 + z1;
+        last = x1 * 64 + z1; advance = 63 - (z1 - z0);
+      }
+    }
+    if (!grid) list = hash.query(cx, cz, radius, this._tmp);
     let best = Infinity, bv = 0, bo = null;
     const ghost = !!(self && self.ghost > 0), noCross = !!(self && self.ignoreCross > 0);
     const selfE = self && self.e ? self.e.id : -1, band = wid * 0.5 + 0.15;
     const none = this._none;
-    for (const o of list) {
+    scan: for (let i = 0; ;) {
+      while (!list || i >= list.length) {
+        if (!grid || cell > last) break scan;
+        list = grid[cell++]; i = 0;
+        if (cell > end) { cell += advance; end += 64; }
+      }
+      const o = list[i++];
       if (o.ref === self) continue;
       const dx = o.x - x, dz = o.z - z;
       const along = (dx * fx + dz * fz) * sgn;
@@ -1117,7 +1209,7 @@ export class Traffic {
     this._place(a);
     this.cars.push(a);
     // 立即登记到空间哈希：同一帧内（尤其首帧批量生成）后续车辆不会生成在它身上
-    this.hash.add({ x: a.x, y: a.y || 0, pitch: a.pitch || 0, height: a.height, z: a.z, h: a.h, len: a.len, wid: a.wid, speed: a.v, acc:a.acc, kind, ref: a });
+    this.hash.add(obstaclePose(a,kind,a.len,a.wid,a.v,a.pitch||0,a.height,a.acc));
     return hire?a:true;
   }
   /** 每辆车独立的驾驶风格：性格基线 + 车型 + 个体随机抖动 */
@@ -1160,7 +1252,7 @@ export class Traffic {
     a.mesh = this._mesh(a.kind);
     this._place(a);
     this.bikes.push(a);
-    this.hash.add({x:a.x,y:a.y||0,z:a.z,h:a.h,len:a.len,wid:a.wid,kind:'bike',speed:a.v,ref:a});
+    this.hash.add(obstaclePose(a,'bike',a.len,a.wid,a.v));
     return true;
   }
   _despawn(list, i) {
@@ -1244,14 +1336,26 @@ export class Traffic {
     const e=a.e,out=dc?.edge;
     if (a.bike||!out||!['left','right','uturn'].includes(dc.tt)||e.ramp||out.ramp||
         e.gradeSep||out.gradeSep||e.roundaboutRole||out.roundaboutRole) return null;
-    // The movement-key index is bounded by network lanes. Different lane geometries
-    // are not interchangeable; a decision can also change as BRT restrictions switch.
-    const ol=this._outLane(a,dc), il=a.lane, key=e.id+':'+a.dir+':'+il+':'+out.id+':'+dc.dir+':'+ol+(e===out && a.len>=6.5 ? ':longU' : '');
-    const cache=this._turnGeometry??=new Map();let geo=cache.get(key);
-    if(!geo){const pts=carTurnCurve(this.city,dc.node,e,a.dir,il,out,dc.dir,ol,a);
-      if(!pts||pts.length<2)return null;
-      const hIn=Math.atan2(e.dir.x*a.dir,e.dir.z*a.dir),hOut=Math.atan2(out.dir.x*dc.dir,out.dir.z*dc.dir);
-      cache.set(key,geo={angle:bendAngle(e,a.dir,out,dc.dir),k:pathCurvature(pts,hIn,hOut)});}
+    // Recheck the actual exit lane (including peak / BRT rules) each tick.
+    // Only the immutable geometry is shared, never a speed or a right of way.
+    const ol=this._outLane(a,dc), il=a.lane, longU=e===out && a.len>=6.5;
+    const recent=this._decisionGeometry??=new WeakMap();
+    let geo=recent.get(dc);
+    if(!geo || geo.from!==e || geo.to!==out || geo.dir!==a.dir || geo.outDir!==dc.dir ||
+        geo.lane!==il || geo.outLane!==ol || geo.longU!==longU){
+      const key=e.id+':'+a.dir+':'+il+':'+out.id+':'+dc.dir+':'+ol+(longU ? ':longU' : '');
+      const cache=this._turnGeometry??=new Map();
+      geo=cache.get(key);
+      if(!geo){
+        const pts=carTurnCurve(this.city,dc.node,e,a.dir,il,out,dc.dir,ol,a);
+        if(!pts||pts.length<2)return null;
+        const hIn=Math.atan2(e.dir.x*a.dir,e.dir.z*a.dir),hOut=Math.atan2(out.dir.x*dc.dir,out.dir.z*dc.dir);
+        geo={from:e,to:out,dir:a.dir,outDir:dc.dir,lane:il,outLane:ol,longU,
+          angle:bendAngle(e,a.dir,out,dc.dir),k:pathCurvature(pts,hIn,hOut)};
+        cache.set(key,geo);
+      }
+      recent.set(dc,geo);
+    }
     const pace=a.driver?.pace??.5, long=(a.len||4.65)>6||(a.kind==='truck');
     return roadTurnTarget(dc.tt,geo.angle,geo.k,pace,surfaceGrip(ctx?.weather,ctx?.grip),
       (long?1.6:2.15)*(.87+.26*pace),Math.min(e.speedLimit,out.speedLimit)/3.6);
@@ -1370,7 +1474,7 @@ export class Traffic {
   _place(a) {
     if (a.mode === 'lane') {
       const e = a.e;
-      const p = this.city.laneCenter(e, a.dir, a.lanePos, a.s);
+      const p = this.city.laneCenter(e, a.dir, a.lanePos, a.s, this._lanePose ??= {});
       const dx = e.dir.x * a.dir, dz = e.dir.z * a.dir;
       let sample;
       if (p.y == null || p.pitch == null || p.grade == null) {
@@ -1384,7 +1488,7 @@ export class Traffic {
       if (a.hOff) h -= a.hOff;                               // 变道偏航角（_laneChange 里算好并做了平滑）
       a.h = h; a.height = a.bike ? 1.8 : a.kind === 'truck' ? 3.4 : a.kind === 'minibus' ? 2.7 : a.kind === 'moto' || a.kind === 'pickup' ? 1.8 : 1.65;
     } else {
-      const p = polyAt(a.pts, a.cum, a.ts, a.pi || 0); a.pi = p.i;
+      const p = polyAt(a.pts, a.cum, a.ts, a.pi || 0, this._turnPose ??= {}); a.pi = p.i;
       const k = smooth(clamp(a.ts / a.cum[a.cum.length - 1], 0, 1));
       const off = a.latExtra * (1 - k) + a.latExtraOut * k;
       a.x = p.x - Math.cos(p.h) * off; a.z = p.z + Math.sin(p.h) * off; a.h = p.h; a.y = p.y; a.pitch = p.pitch; a.grade = p.grade;
@@ -1475,7 +1579,7 @@ export class Traffic {
     if (!r) { a.deadEnd = true; return; }
     a.deadEnd = false; const ne = city.edges[r.edge];
     const tt = city.turnType(node, a.e, a.dir, a.lane, ne, r.dirSign);
-    a.decision = { node, edge: ne, dir: r.dirSign, tt, borrowOuter:null };
+    a.decision = movementDecision(node,ne,r.dirSign,tt);
     if(this._rightBorrow(a)&&!a.lc)a.lcCd=0;
     // A short two-arm continuation has too little room for a full lane
     // change after the seam. Read the *next* marked approach while there
@@ -1512,7 +1616,7 @@ export class Traffic {
       const ne = city.edges[id], ds = ne.a === node ? 1 : -1;
       if (!canDrive(city, ne, ds) || (ne.id === a.e.id && a.e.closed) || (city.canTurn && !city.canTurn(node, a.e, ne)) || (a.bike && (ne.closed || ne.ramp || isMotorway(ne)))) continue;
       const tt = city.turnType(node, a.e, a.dir, a.lane, ne, ds);
-      if (this._laneOK(a, tt, ne) && !(tt === 'uturn' && city.nodes[node].edges.length > 1)) opts.push({ node, edge: ne, dir: ds, tt });
+      if (this._laneOK(a, tt, ne) && !(tt === 'uturn' && city.nodes[node].edges.length > 1)) opts.push(movementDecision(node,ne,ds,tt));
     }
     const detour=opts.length&&nearestDetour(city,a,opts);
     if(detour){a.decision=detour.o;a.route=[{edge:detour.o.edge.id,dirSign:detour.o.dir},...detour.legs];return;}
@@ -1631,7 +1735,7 @@ export class Traffic {
     }
     const tt = a.decision ? a.decision.tt : 'straight';
     const ae = a.e || (a.roadEdge != null ? this.city.edges[a.roadEdge] : null);      // AI 公交没有 a.e，用它当前所在路段
-    return tt !== 'straight' || !ae || RANK[pj.e.cls] > RANK[ae.cls];
+    return tt !== 'straight' || !ae || roadRank(pj.e.cls) > roadRank(ae.cls);
   }
   /** 玩家当前所在车道/路口（每帧只算一次） */
   _playerLane() {
@@ -1802,7 +1906,7 @@ export class Traffic {
     }
     if (!a._rcKeys) { a._rcKeys = [path.node === node && path.tt !== 'uturn' ? keyTag + ':veh:' + a.id : keyTag]; a._rcKeyTag = keyTag; }
     // 优先级与防饥饿统一到预约权重：主路与直行有天然先行优势，但等待年龄随时间增长，确保支路/转弯车不会无限饿死
-    const rankBonus = Math.max(0, (RANK[a.e.cls] || 1) - 1) * 4 + (tt === 'straight' ? 2 : 0);
+    const rankBonus = Math.max(0, (roadRank(a.e.cls) || 1) - 1) * 4 + (tt === 'straight' ? 2 : 0);
     const effWait = (a.waitT || 0) + rankBonus + this._spillCredit(a);
     const booking = path.node === node && !a.lc && !a.bike && this._laneOK(a, tt)
       ? (a._rcBooking ??= { plan: path, travel: 0, noseOffset:a.len*.5+.3 }) : path;
@@ -2017,6 +2121,7 @@ export class Traffic {
     const list = this.hash.query(mx, mz, H * 0.5 + 18, this._tmp2, true);
     const nd = node != null ? this.city.nodes[node] : null, nR = nd ? this.city.nodeRadius(nd) + 2 : 0;
     const ghost = a.ghost > 0, prio = a.decision ? PRIO[a.decision.tt] ?? 1 : 1.5;
+    const skew=a._skewNode===node;
     let best = Infinity, who = null;
     // 原采样点的精确包围盒。跨路口轨迹相隔时，不再逐点重复与同一包围盒比较；
     // 相交/擦边时继续执行下面原有逐点圆覆盖、顺序及路权逻辑。
@@ -2036,7 +2141,7 @@ export class Traffic {
       if (ghost && !isPl) continue;
       // 候选：路口内的车（真实轨迹）、公交、玩家；以及车身停在本车要经过的路口范围内的车（排队溢出）
       const inJ = r.mode === 'turn';
-      if(this._skewUncommitted(a,r,node))continue;
+      if(skew&&this._skewUncommitted(a,r,node))continue;
       if (!inJ && !isPl && o.kind !== 'bus') {
         if (!nd || r.mode !== 'lane' || distanceAbove(o.x-nd.x,o.z-nd.z,nR)) continue;
       }
@@ -2059,32 +2164,32 @@ export class Traffic {
       const margin=yieldingBus?(a.wid+o.wid)*.5+.5:rr;
       const threshold=yieldingBus?margin*margin:rr2;
       // 本车轨迹上最早的冲突点 i0，以及对方到达/离开冲突区的里程
-      let i0 = -1, iL = -1, jIn = 1e9, jOut = -1e9, hx = 0, hz = 0;
-      for (let i = 0; i < n; i++) {
-        const px = P[i * 5], pz = P[i * 5 + 1];
-        // 只排除不可能被任何预测圆覆盖的点。首个命中后仍精确处理后 5 点。
-        if (i0 >= 0 && i > i0 + 5) break;
+      const parallel=meeting&&(straight||a._nl?.tt==='straight'||r._nl?.tt==='straight'||
+        a.roadNode!=null||r.roadNode!=null);
+      const grouped=!yieldingBus&&C.length>=48&&rr>=0;
+      let runs=grouped?C.runs:null;
+      let i0=-1,iL=-1,jIn=1e9,jOut=-1e9,hx=0,hz=0,limit=n;
+      for(let i=0;i<limit;i++){
+        const px=P[i*5],pz=P[i*5+1];
         if (px < x0 || px > x1 || pz < z0 || pz > z1) continue;
         let hit = false;
         // A yielding bus is a 3101 exception: do not group-skip its
         // current-body-only path. For other paths keep the exact order and
         // distance arithmetic, skipping only certainly separate groups.
-        const runs = !yieldingBus && C.length >= 48 && rr >= 0
-          ? (C.runs ??= pointRuns(C,C,C.length/3,true)) : null;
+        if(grouped&&!runs)runs=C.runs=pointRuns(C,C,C.length/3,true);
         scanClaims: for (let j = 0, k = 0; j < C.length;) {
           const run = runs && runs[k++], end = run ? run.end : C.length;
           if (run && outsideRun(run,px,pz,rr,rr)) { j=end; continue; }
           for (; j < end; j += 3) {
-            const dx = C[j] - px, dz = C[j + 1] - pz;
             if(yieldingBus && C[j+2]>0)break scanClaims;
-            if (dx * dx + dz * dz < threshold) {
-              if(meeting && (straight || a._nl?.tt==='straight' || r._nl?.tt==='straight' ||
-                 a.roadNode!=null || r.roadNode!=null) && this._parallelSample(a,o,P,i*5,C,j,dx,dz))continue;
+            const dx=C[j]-px,dz=C[j+1]-pz;
+            if(dx*dx+dz*dz<threshold){
+              if(parallel&&this._parallelSample(a,o,P,i*5,C,j,dx,dz))continue;
               hit = true; const dj = C[j + 2]; if (dj < jIn) jIn = dj; if (dj > jOut) jOut = dj;
             }
           }
         }
-        if (hit && i0 < 0) { i0 = i; hx = P[i * 5 + 3]; hz = P[i * 5 + 4]; }
+        if(hit&&i0<0){i0=i;hx=P[i*5+3];hz=P[i*5+4];limit=Math.min(n,i+6);}
         if (hit) iL = i;
       }
       if (i0 < 0) continue;
@@ -2553,6 +2658,11 @@ export class Traffic {
     }
     return best;
   }
+  // Read-only candidate-cell snapshots for synchronous scans. Each live
+  // actor ref is read again, and a new vehicle invalidates the cached list.
+  _junctionVehicles(n,extra){
+    return this.hash.query(n.x,n.z,this.city.nodeRadius(n)+extra,this._tmp,true,true);
+  }
   _junctionStop(a, distLine, ctx) {
     const node = a.decision ? a.decision.node : this.endNode(a.e, a.dir);
     a._redTime = 0; a._rightRed=false;a._phase=null;
@@ -2791,7 +2901,7 @@ export class Traffic {
     // Only add an exception when another group has steady green, never during a
     // yellow/all-red clearance. Player, buses, bikes, unknown shapes and pedestrians keep priority.
     const compatible=r=>!bus&&r.decision?.tt==='right' && this.signals.rawState(node,r.e.id,r.decision?.tt)?.color==='green' && this._signalSplit(a,r,node);
-    const list = this.hash.query(n.x, n.z, this.city.nodeRadius(n) + 75, this._tmp, true);
+    const list = this._junctionVehicles(n,75);
     for (const o of list) {
       if (!heightOverlap(a, o)) continue;
       const r = o.ref; if (!r || r === a || o.kind === 'ped' || o.kind === 'player') continue;
@@ -2861,8 +2971,8 @@ export class Traffic {
   /** 无信号路口让行：支路让主路，同级让右方来车，左转让对向直行；按到达时间判断 */
   _giveWay(a, node, distLine) {
     const n = this.city.nodes[node]; if (!n) return false;
-    const list = this.hash.query(n.x, n.z, this.city.nodeRadius(n) + 75, this._tmp, true);
-    const mine = RANK[a.e.cls], tA = Math.max(0, distLine) / Math.max(a.v, 2);
+    const list = this._junctionVehicles(n,75);
+    const mine = roadRank(a.e.cls), tA = Math.max(0, distLine) / Math.max(a.v, 2);
     const tt = a.decision.tt;
     const fx = Math.sin(a.h), fz = Math.cos(a.h), rx = -fz, rz = fx;
     for (const o of list) {
@@ -2889,7 +2999,7 @@ export class Traffic {
         dO = this.city.usableLength(r.e) - r.s - r.len * 0.5 - 0.3; eO = r.e; dirO = r.dir; leftO = !!(r.decision && r.decision.tt === 'left');
       } else continue;
       if (!eO || dO < -2 || dO > Math.max(55, vO * 4.5)) continue;
-      const rankO = RANK[eO.cls];
+      const rankO = roadRank(eO.cls);
       const tO = Math.max(0, dO) / Math.max(vO, 2);
       if (eO === a.e) {
         // 同一条路上的对向车：左转让直行
@@ -3087,7 +3197,13 @@ export class Traffic {
       const dc = a.decision, tt = dc.tt;
       const preLook = clamp(12 + (a.v * a.v) / Math.max(3, 2 * a.P.b), 12, 34);
       if (distLine < preLook && tt !== 'straight' && dc._pts && dc._lane === a.lane && !(tt === 'left' && this.signals && this.signals.isSignalized && this.signals.isSignalized(dc.node))) {
-        const yd = this._turnYield(a, dc._cum[dc._cum.length - 1], { pts: dc._pts, cum: dc._cum, ts: -(U - a.s) });
+        let pre=dc._preview;
+        if(!pre||pre.pts!==dc._pts||pre.cum!==dc._cum){
+          const pts=dc._pts;
+          pre=dc._preview={pts,cum:dc._cum,samples:[],
+            heading:Math.atan2(pts[1].x-pts[0].x,pts[1].z-pts[0].z)};
+        }
+        const yd=this._turnYield(a,dc._cum[dc._cum.length-1],pre,-(U-a.s));
         if (yd !== null) {
           a.yieldT = (a.yieldT || 0) + dt;
           a._yAt = this.time;
@@ -3225,17 +3341,16 @@ export class Traffic {
    * 转弯车在路口内对直行车（对向/横向）的 TTC 让行。
    * 沿本车剩余轨迹取采样点，比较对方与本车到达该点的时间，时间差小于安全窗口就让；返回制动加速度或 null。
    */
-  _turnYield(a, L, pre = null) {
-    const d = a.decision, n = this.city.nodes[d.node]; if (!n) return null;
-    const list = this.hash.query(n.x, n.z, this.city.nodeRadius(n) + 30, this._tmp, true);
-    const tt = d.tt;
-    // pre：还没进路口时用预取的转弯轨迹提前判断（ts 为负 = 距轨迹起点还有多远）
-    const pts = pre ? pre.pts : a.pts, cum = pre ? pre.cum : a.cum, ts = pre ? pre.ts : a.ts, pi = pre ? 0 : (a.pi || 0);
-    // 横向/对向按“进路口时的朝向”分类：转弯过程中车头不断转向，用当前朝向会把要汇入车道上的来车漏掉
-    const hIn = pts.length > 1 ? Math.atan2(pts[1].x - pts[0].x, pts[1].z - pts[0].z) : a.h;
-    let worst = null, wr = null;
-    const samples = this._turnSamples;
-    let used = 0;
+  _turnYield(a,L,pre=null,previewS=pre?.ts){
+    const d=a.decision,n=this.city.nodes[d.node];if(!n)return null;
+    const list=this._junctionVehicles(n,30);
+    const tt=d.tt,skew=a._skewNode===d.node;
+    const pts=pre?pre.pts:a.pts,cum=pre?pre.cum:a.cum,ts=pre?previewS:a.ts,pi=pre?0:(a.pi||0);
+    const hIn=pre?.heading??(pts.length>1?Math.atan2(pts[1].x-pts[0].x,pts[1].z-pts[0].z):a.h);
+    let worst=null,wr=null;
+    const fixed=Math.max(0,ts)===0&&pre?.samples;
+    const samples=fixed||this._turnSamples;
+    let used=fixed?samples.length:0;
     for (const o of list) {
       const r = o.ref;
       if (r === a || o.kind === 'ped' || (o.speed || 0) < 1) continue;
@@ -3250,7 +3365,7 @@ export class Traffic {
       if (n.roundaboutId && r?.e?.roundaboutRole === 'approach' && r.mode === 'lane' &&
           r.decision?.node === d.node && this.city.usableLength(r.e)-r.s >= r.len*.5+.3) continue;
       if (r && r.mode === 'turn' && r.jn === d.node) continue;      // 已在路口内的车由“路径占用”让行处理（_pathYield）
-      if(this._skewUncommitted(a,r,d.node))continue;
+      if(skew&&this._skewUncommitted(a,r,d.node))continue;
       const ch = Math.cos(o.h - hIn);
       const oncoming = ch < -0.6, cross = Math.abs(ch) < 0.6;
       if (tt === 'right' && !cross && !(o.kind==='bike'&&ch>.6)) continue;                        // 右转只关心横向车
@@ -3792,11 +3907,12 @@ export class Traffic {
     return g;
   }
   _makeRouteGeo(rg, loop) {
-      const pts = rg.points, cum = pts.map(p => p.s);
-      if (loop && rg.length > 0) cum._period = rg.length;
-      // 停止线：从非路口点进入路口节点处
-      const lines = [], rampSeamSegments = new Set();
-      for (let i = 1; i < pts.length; i++) if (pts[i].node !== undefined && pts[i - 1].node === undefined) {
+      const pts=rg.points,cum=[];
+      if(loop&&rg.length>0)cum._period=rg.length;
+      const lines=[],rampSeamSegments=new Set();
+      for(let i=0;i<pts.length;i++){
+        cum.push(pts[i].s);
+        if(!i||pts[i].node===undefined||pts[i-1].node!==undefined)continue;
         // 记下这个路口的转向、出口路段：左转/掉头前公交要提前并到最内侧车道
         let j = i; while (j < pts.length - 1 && pts[j].node !== undefined) j++;
         const a0 = pts[Math.max(0, i - 2)], a1 = pts[i - 1], b0 = pts[j], b1 = pts[j + 1] ?? (loop ? pts[1] : b0);
@@ -4034,13 +4150,59 @@ export class Traffic {
       stopAt:[...g.stopAt,{...first,s:g.length+first.s}],
       lines:[...g.lines,...g.lines.filter(l=>l.s<first.s).map(l=>({...l,s:l.s+g.length,sExit:l.sExit+g.length}))], loop:false };
   }
+  // Loading only. Plan geometry is static, but trip suitability, occupancy,
+  // clocks and admission order must still be decided in _opsDispatch.
+  // Build only for nearby, currently operating plans. A different location,
+  // cutoff, changed timetable or incomplete scan just falls back to demand.
+  *openingRoutes(pl) {
+    const o=this._ops;
+    if(!o || o.clock.value==null || this._dispInit || !pl || this.settings.maxBuses===0)return;
+    const x=pl.x,z=pl.z,radius=this.settings.busRadius??520,outer=radius+240,t=o.now;
+    const roads=this._openingRoads=new Map();
+    let yardBudget=5;
+    for(const p of o.plans){
+      const bb=p.bb??=this._lineBBox(p.line,p.rev);
+      const d=p.sites?.find(q=>Math.abs(x-q.x)<outer&&Math.abs(z-q.z)<outer);
+      if(!d && !(x>bb[0]-radius && x<bb[2]+radius && z>bb[1]-radius && z<bb[3]+radius))continue;
+      const pairs=[];
+      if(d && !p.outBySite.has(d.id) && yardBudget-->0)pairs.push([d.gate,this._opsStart(p)]);
+      let service=false;
+      o.current(p,trip=>{
+        if(!trip.vehicle || t<trip.rollout)return;
+        if(t<trip.departure){
+          const from=trip.hasPrior?p.prior?.get(trip.index)?.plan.end:trip.depot.gate;
+          pairs.push([from,this._opsStart(p)]);
+        }else if(t<trip.serviceEnd)service=true;
+        else if(!trip.next)pairs.push([p.line.loop?p.start:p.end,trip.depot.gate]);
+      });
+      if(service && !p.g)this._opsGeometry(p);
+      yield;
+      for(const [from,to] of pairs){
+        if(!from || !to || roads.size>=32)continue;
+        const key=roadKey(from,to);
+        if(roads.has(key)||this._opsRoadCache?.has(key))continue;
+        const route=busDeadheadGeometry(this.city,from,to);
+        // Don't touch the ordered live cache. Its key rounds position, so
+        // speculative hits also require the original endpoints and chainage.
+        roads.set(key,{from,to,s0:from.s,s1:to.s,g:route?this._makeRouteGeo(route,false):null});
+        yield;
+      }
+    }
+  }
   _opsRoad(from,to) {
     if (!from || !to) return null;
     const key=roadKey(from,to);
     this._opsRoadCache ||= new Map();
     if (this._opsRoadCache.has(key)) return this._opsRoadCache.get(key);
-    const route=busDeadheadGeometry(this.city,from,to);
-    const g=route ? this._makeRouteGeo(route,false) : null;
+    const prepared=this._openingRoads?.get(key);
+    let g;
+    if(prepared && prepared.from===from && prepared.to===to && prepared.s0===from.s && prepared.s1===to.s){
+      g=prepared.g;
+      this._openingRoads.delete(key);
+    }else{
+      const route=busDeadheadGeometry(this.city,from,to);
+      g=route ? this._makeRouteGeo(route,false) : null;
+    }
     if (this._opsRoadCache.size>=(IS_MOBILE?100:210)) this._opsRoadCache.delete(this._opsRoadCache.keys().next().value);
     this._opsRoadCache.set(key,g);
     return g;
@@ -5872,7 +6034,7 @@ export class Traffic {
     const leftTurn = L.tt === 'left' || L.tt === 'uturn';
     if (green && !leftTurn) return false;
     const nodeR = this.city.nodeRadius(node);
-    const myRank = RANK[this.city.edges[L.edge].cls], tMe = Math.max(0, dLine) / Math.max(b.v, 3);
+    const myRank = roadRank(this.city.edges[L.edge].cls), tMe = Math.max(0, dLine) / Math.max(b.v, 3);
     const list = this.hash.query(node.x, node.z, nodeR + 26, this._tmp, true);
     for (const o of list) {
       if (!heightOverlap(b, o)) continue;
@@ -5894,7 +6056,7 @@ export class Traffic {
       if (r && r.mode === 'lane' && toLine > 0) {
         if (oncoming && r.decision && r.decision.tt === 'left') continue;                         // 对向也是左转：互不相交
         const canStop = toLine > (sp * sp) / 5 + 1;
-        if (!oncoming && canStop && r.e && RANK[r.e.cls] < myRank) continue;                        // 支路来车能停住：它让公交
+        if (!oncoming && canStop && r.e && roadRank(r.e.cls) < myRank) continue;                        // 支路来车能停住：它让公交
         if (canStop && toLine / sp > tMe + 4) continue;                                             // 明显比我晚到
       }
       return true;
@@ -6532,6 +6694,10 @@ export class Traffic {
         umb: rnd() < 0.85,
         wait: 0,
         life: 200 + rnd() * 400,
+        _corner:undefined,_cornerTurnOut:undefined,_ambientZebra:undefined,
+        node:undefined,cs:undefined,cw:undefined,k:undefined,pauseT:undefined,
+        _hornCrossing:undefined,_hornHurryUntil:undefined,_hornHurryScale:undefined,
+        off:undefined,offV:undefined,
         x: 0,
         z: 0,
         h: 0,
@@ -6772,6 +6938,7 @@ export class Traffic {
     this._paxSys = ctx.passengers || null; this._dt = dt;
     this._paxSys?.setWalkingTraffic?.(this);
     this._dispatchBuses(dt, pl, tod);
+    if(this._openingRoads)this._openingRoads=null;
     // Dispatch or the standalone passenger clock advances exactly once.
     // Timestamp every physical door before allowing CityFlow to drain.
     const pax=this._paxSys;
@@ -6824,7 +6991,7 @@ export class Traffic {
     const H = this.hash; H.clear(pl?.x, pl?.z);
     const obs = this.obstacles; obs.length = 0;
     const add = (ref, kind, len, wid, speed) => {
-      const o = { x: ref.x, y: ref.y || 0, pitch: ref.pitch || 0, height: ref.height, z: ref.z, h: ref.h, len, wid, speed, acc:ref.acc, kind, ref };
+      const o=obstaclePose(ref,kind,len,wid,speed,ref.pitch||0,ref.height,ref.acc);
       H.add(o); obs.push(o);
     };
     for (const a of this.cars) add(a, a.kind, a.len, a.wid, a.v);
@@ -6853,10 +7020,10 @@ export class Traffic {
       if (p?.mode === 'cross') add(p, 'ped', .5, .5, p.v);
     }
     // 额外障碍（游览模式：玩家停放的车辆等），{x,z,h,len,wid,speed?,kind}
-    for (const o of this.extraObstacles) { const q = { x: o.x, y: o.y || 0, pitch: o.pitch || 0, height: o.height, z: o.z, h: o.h, len: o.len, wid: o.wid, speed: o.speed || 0, kind: o.kind || 'car', ref: o }; H.add(q); obs.push(q); }
+    for (const o of this.extraObstacles) { const q=obstaclePose(o,o.kind||'car',o.len,o.wid,o.speed||0,o.pitch||0,o.height); H.add(q); obs.push(q); }
     if (pl?.bodyParts && !pl.noHash) {
       for (const b of pl.bodyParts) H.add({...b,speed:Math.abs(pl.speed||0),kind:'player',ref:pl});
-    } else if (pl && !pl.noHash) { const o = { x: pl.x, y: pl.y || 0, pitch: pl.pitch || 0, height: pl.height, z: pl.z, h: pl.h, len: pl.len || 12, wid: pl.wid || 2.55, speed: Math.abs(pl.speed || 0), kind: 'player', ref: pl }; H.add(o); }
+    } else if (pl && !pl.noHash) { const o=obstaclePose(pl,'player',pl.len||12,pl.wid||2.55,Math.abs(pl.speed||0),pl.pitch||0,pl.height); H.add(o); }
     prepareMergeCourtesy(this, pl);
   }
   /** 供碰撞/违章判定使用的障碍列表 */

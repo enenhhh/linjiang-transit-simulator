@@ -226,21 +226,31 @@ export function* stopSignAtlasSteps(stops,lines,allStops=null,staged=true){
 // 公交站电子到站屏图集：按区块共享纹理，低频重绘，不为每个站单独创建 WebGL 材质。
 export function arrivalBoardAtlas(stops, lines, allStops = null, initialSnapshot = undefined) {
   const CW = 160, CH = 96, COLS = Math.max(1, Math.min(12, stops.length)), ROWS = Math.max(1, Math.min(8, Math.ceil(stops.length / COLS))), PER = COLS * ROWS;
-  const canvases = [], contexts = [], textures = [], cells = [];
+  const contexts = [], textures = [], cells = [];
   stops.forEach((st, i) => {
     const ci = i % PER;
     if (ci === 0) {
       const [c, g] = canvas(CW * COLS, CH * ROWS);
-      canvases.push(c); contexts.push(g); textures.push(tex(c, false));
+      contexts.push(g); textures.push(tex(c, false));
     }
     const x0 = (ci % COLS) * CW, y0 = Math.floor(ci / COLS) * CH;
     cells.push({ atlas: Math.floor(i / PER), u0: x0 / (CW * COLS), u1: (x0 + CW) / (CW * COLS), v0: 1 - (y0 + CH) / (CH * ROWS), v1: 1 - y0 / (CH * ROWS) });
   });
   const hexColor = (c) => typeof c === 'number' ? '#' + c.toString(16).padStart(6, '0') : (c || '#2585a8');
-  const textFit = (g, text, width, size, min = 7, weight = 600) => {
-    let fs = size;
-    do { g.font = `${weight} ${fs}px "Microsoft YaHei","PingFang SC",sans-serif`; if (g.measureText(text).width <= width) break; fs -= 1; } while (fs > min);
-    return fs;
+  // Slot 0 is the header; each of the three rows has three fitted labels.
+  // Reuse only within this paint, never across cells, frames or font loads.
+  const fonts = new Array(10);
+  const textFit = (g, slot, text, width, size, min, weight) => {
+    if (fonts[slot]) { g.font = fonts[slot]; return; }
+    let fs = size, metrics, font;
+    do {
+      g.font = font = `${weight} ${fs}px "Microsoft YaHei","PingFang SC",sans-serif`;
+      metrics = g.measureText(text);
+      if (metrics.width <= width) break;
+      fs -= 1;
+    } while (fs > min);
+    fonts[slot] = font;
+    return metrics;
   };
   const timeText = (tod) => {
     const t = ((Number(tod) || 0) % 24 + 24) % 24, h = Math.floor(t), m = Math.floor((t - h) * 60);
@@ -255,18 +265,25 @@ export function arrivalBoardAtlas(stops, lines, allStops = null, initialSnapshot
   // The display quantizes ETA and time to labels. Compare what would
   // actually be drawn, not the continuous ETA, and leave the original pixels
   // and GPU texture untouched if the entire cell is visually unchanged.
-  const drawn = new Array(stops.length);
-  const drawCell = (g, x0, y0, st, snap, i) => {
+  const drawn = new Array(stops.length), dirty = new Uint8Array(textures.length);
+  // Keep the temporary records local to this atlas. Only the rendered keys
+  // survive in drawn[]; no snapshot or live arrival object is retained.
+  const rows = [], pool = [], seen = new Set(), empty = [];
+  const addRow = (lineId, eta, destination, arrived, estimated) => {
+    const n = seen.size;
+    const row = pool[n] ??= { lineId, eta, destination, arrived, estimated };
+    row.lineId = lineId; row.eta = eta; row.destination = destination;
+    row.arrived = arrived; row.estimated = estimated;
+    rows[n] = row; seen.add(lineId);
+  };
+  const drawCell = (g, x0, y0, st, snap, i, date, time, weather) => {
     const z = st.zone;
-    const d = new Date(), date = `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
-    const time = timeText(snap.tod), weather = weatherText(snap.weather);
-    const actual = (snap.arrivals instanceof Map ? snap.arrivals.get(st.id) : null) || [];
-    const rows = [], seen = new Set();
+    const actual = (snap.arrivals instanceof Map ? snap.arrivals.get(st.id) : null) || empty;
+    seen.clear();
     for (const a of actual) {
       const ln = lines[a.lineId];
       if (!ln || !st.lines.includes(a.lineId) || z?.drop?.has(a.lineId) || seen.has(a.lineId)) continue;
-      rows.push({ lineId: a.lineId, eta: Math.max(0, Number(a.eta) || 0), destination: a.destination || '', arrived: !!a.arrived, estimated: false });
-      seen.add(a.lineId);
+      addRow(a.lineId, Math.max(0, Number(a.eta) || 0), a.destination || '', !!a.arrived, false);
     }
     for (const lid of st.lines) {
       if (seen.has(lid)) continue;
@@ -276,13 +293,13 @@ export function arrivalBoardAtlas(stops, lines, allStops = null, initialSnapshot
       const end = (rev ? ln.stopsBack : ln.stops)?.at(-1);
       if (!ln.loop && end === st.id) continue;
       const destination = loopDirection(ln, rev) || allStops?.[end]?.name || '';
-      rows.push({ lineId: lid, eta: fallbackEta(st.id, ln, snap, rev), destination, arrived: false, estimated: true });
-      seen.add(lid);
+      addRow(lid, fallbackEta(st.id, ln, snap, rev), destination, false, true);
     }
-    rows.sort((a, b) => a.eta - b.eta);
-    const show = rows.slice(0, 3);
-    const hasLive = show.some(a => !a.estimated);
-    const display = show.map(a => {
+    rows.length = seen.size;
+    if (rows.length > 1) rows.sort((a, b) => a.eta - b.eta);
+    if (rows.length > 3) rows.length = 3;
+    const hasLive = rows.some(a => !a.estimated);
+    const display = rows.map(a => {
       const ln = lines[a.lineId];
       return [ln.name, hexColor(ln.color),
         ln.loop ? a.destination : a.destination ? `开往${a.destination}` : '线路运营中',
@@ -294,32 +311,31 @@ export function arrivalBoardAtlas(stops, lines, allStops = null, initialSnapshot
     const previous = drawn[i];
     let headerDirty = previous?.[0] !== headerKey, bodyDirty = previous?.[1] !== bodyKey;
     if (!headerDirty && !bodyDirty) return false;
+    fonts.fill(null);
     // Unusual local font metrics can extend a glyph across the header/body
     // split. That rare case retains the original whole-cell paint order.
-    const within = (text,y,lo,hi) => {
-      const m = g.measureText(text);
+    const within = (m,y,lo,hi) => {
       return Number.isFinite(m.actualBoundingBoxAscent) && Number.isFinite(m.actualBoundingBoxDescent)
         && y - m.actualBoundingBoxAscent >= lo && y + m.actualBoundingBoxDescent <= hi;
     };
     const safeHeader = () => {
       g.textBaseline = 'middle';
-      textFit(g,st.name,96,11,8,800);
-      if(!within(st.name,10,0,24))return false;
+      if(!within(textFit(g,0,st.name,96,11,8,800),10,0,24))return false;
       g.font = 'bold 10px "Consolas","Microsoft YaHei",sans-serif';
-      if(!within(time,10,0,24))return false;
+      if(!within(g.measureText(time),10,0,24))return false;
       g.font = '8px "Microsoft YaHei",sans-serif';
-      return within(z?.unload ? '终点 · 只下客' : (z?.label || date) + '  实时到站',20,0,24);
+      return within(g.measureText(z?.unload ? '终点 · 只下客' : (z?.label || date) + '  实时到站'),20,0,24);
     };
     const safeBody = () => {
       g.textBaseline = 'middle';
-      if(!show.length){
+      if(!display.length){
         g.font='10px "Microsoft YaHei",sans-serif';
-        if(!within(z?.unload ? '仅供下客 · 返程请换站台' : '当前暂无班次',53,24,83))return false;
+        if(!within(g.measureText(z?.unload ? '仅供下客 · 返程请换站台' : '当前暂无班次'),53,24,83))return false;
       } else for(let j=0;j<display.length;j++){
         const [name,,dest,eta]=display[j],y=34+j*18;
-        textFit(g,name,32,9,6,800);if(!within(name,y+.5,24,83))return false;
-        textFit(g,dest,62,8,6,500);if(!within(dest,y+.5,24,83))return false;
-        textFit(g,eta,45,10,7,800);if(!within(eta,y+.5,24,83))return false;
+        if(!within(textFit(g,3*j+1,name,32,9,6,800),y+.5,24,83))return false;
+        if(!within(textFit(g,3*j+2,dest,62,8,6,500),y+.5,24,83))return false;
+        if(!within(textFit(g,3*j+3,eta,45,10,7,800),y+.5,24,83))return false;
       }
       return true;
     };
@@ -331,7 +347,7 @@ export function arrivalBoardAtlas(stops, lines, allStops = null, initialSnapshot
     const head = g.createLinearGradient(x0, y0, x0 + CW, y0 + 24);
     head.addColorStop(0, '#0d2638'); head.addColorStop(1, '#102d40');
     g.fillStyle = head; g.fillRect(x0, y0, CW, 24);
-    g.fillStyle = '#f1f7fb'; textFit(g, st.name, 96, 11, 8, 800); g.textAlign = 'left'; g.textBaseline = 'middle';
+    g.fillStyle = '#f1f7fb'; textFit(g, 0, st.name, 96, 11, 8, 800); g.textAlign = 'left'; g.textBaseline = 'middle';
     g.fillText(st.name, x0 + 6, y0 + 10, 96);
     g.textAlign = 'right'; g.fillStyle = '#ffd968'; g.font = 'bold 10px "Consolas","Microsoft YaHei",sans-serif';
     g.fillText(time, x0 + CW - 6, y0 + 10);
@@ -341,16 +357,16 @@ export function arrivalBoardAtlas(stops, lines, allStops = null, initialSnapshot
     if (bodyDirty) {
     if (!headerDirty) {g.fillStyle = '#07111d'; g.fillRect(x0, y0 + 24, CW, CH - 24);} 
     g.textBaseline = 'middle';
-    if (!show.length) {
+    if (!display.length) {
       g.fillStyle = '#b6c4cf'; g.font = '10px "Microsoft YaHei",sans-serif'; g.textAlign = 'center';
       g.fillText(z?.unload ? '仅供下客 · 返程请换站台' : '当前暂无班次', x0 + CW / 2, y0 + 53);
-    } else show.forEach((a, i) => {
-      const [name,color,dest,eta,imminent] = display[i], cy = y0 + 34 + i * 18;
+    } else display.forEach(([name,color,dest,eta,imminent], i) => {
+      const cy = y0 + 34 + i * 18;
       g.fillStyle = '#203746'; g.fillRect(x0 + 4, cy - 8, CW - 8, 16);
       g.fillStyle = color; g.beginPath(); g.roundRect(x0 + 6, cy - 6, 36, 12, 3); g.fill();
-      g.fillStyle = '#fff'; g.textAlign = 'center'; textFit(g, name, 32, 9, 6, 800); g.fillText(name, x0 + 24, cy + 0.5, 32);
-      g.fillStyle = '#c7d6df'; g.textAlign = 'left'; textFit(g, dest, 62, 8, 6, 500); g.fillText(dest, x0 + 46, cy + 0.5, 62);
-      g.fillStyle = imminent ? '#70e0b0' : '#ffd968'; g.textAlign = 'right'; textFit(g, eta, 45, 10, 7, 800); g.fillText(eta, x0 + CW - 6, cy + 0.5, 45);
+      g.fillStyle = '#fff'; g.textAlign = 'center'; textFit(g, 3*i+1, name, 32, 9, 6, 800); g.fillText(name, x0 + 24, cy + 0.5, 32);
+      g.fillStyle = '#c7d6df'; g.textAlign = 'left'; textFit(g, 3*i+2, dest, 62, 8, 6, 500); g.fillText(dest, x0 + 46, cy + 0.5, 62);
+      g.fillStyle = imminent ? '#70e0b0' : '#ffd968'; g.textAlign = 'right'; textFit(g, 3*i+3, eta, 45, 10, 7, 800); g.fillText(eta, x0 + CW - 6, cy + 0.5, 45);
     });
     g.fillStyle = '#101f2a'; g.fillRect(x0 + 4, y0 + 83, CW - 8, 11);
     g.fillStyle = '#8ea4b4'; g.font = '7px "Microsoft YaHei",sans-serif'; g.textAlign = 'left';
@@ -361,13 +377,15 @@ export function arrivalBoardAtlas(stops, lines, allStops = null, initialSnapshot
     return true;
   };
   const update = (snapshot = {}) => {
-    const snap = { arrivals: new Map(), tod: 12, weather: 'clear', simT: 0, timeScale: 4, ...snapshot };
-    const dirty = new Set();
+    const snap = { tod: 12, weather: 'clear', simT: 0, timeScale: 4, ...snapshot };
+    const d = new Date(), date = `${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
+    const time = timeText(snap.tod), weather = weatherText(snap.weather);
+    dirty.fill(0);
     stops.forEach((st, i) => {
       const ci = i % PER, ai = Math.floor(i / PER), x0 = (ci % COLS) * CW, y0 = Math.floor(ci / COLS) * CH;
-      if(drawCell(contexts[ai], x0, y0, st, snap, i)) dirty.add(ai);
+      if(drawCell(contexts[ai], x0, y0, st, snap, i, date, time, weather)) dirty[ai] = 1;
     });
-    for (const ai of dirty) textures[ai].needsUpdate = true;
+    for (let ai = 0; ai < dirty.length; ++ai) if (dirty[ai]) textures[ai].needsUpdate = true;
   };
   const dispose = () => { for (const t of textures) t.dispose(); };
   update(initialSnapshot);

@@ -113,7 +113,7 @@ export class Dispatch {
     for(const d of this.players)if(!pool.includes(d)&&this.source(d))pool.push(d);
     return pool;
   }
-  quote(d,o,wide=false){
+  quote(d,o,wide=false,pickups){
     if(!d||this.drivers.get(d.id)!==d||!o||!this.eligible(d,o)||o.state!=='open'||o.driver||d.kind!==o.kind||o.only&&o.only!==d||
       o.blocked===d&&o.blockUntil>this.time||o.channel==='hail'&&d.current)return null;
     const from=this.source(d);if(!from||!this.free(o.a,o))return null;
@@ -121,7 +121,7 @@ export class Dispatch {
     const radius=pref.radius||Infinity;
     const max=wide&&!d.player?Math.max(radius,2700):radius;
     if(dist(from,o.a)>max+10)return null;
-    const pickup=this.roads.path(from,o.a,this.time);if(!pickup||pickup.meters>max)return null;
+    const pickup=this.roads.path(from,o.a,this.time,pickups);if(!pickup||pickup.meters>max)return null;
     const eta=lead+pickup.seconds;
     if(o.readyAt!=null && o.readyAt-this.time-eta>90)return null;
     const size=o.route.meters<3000?'short':o.route.meters<8500?'mid':'long';
@@ -135,7 +135,7 @@ export class Dispatch {
     const score=eta+pickup.meters*.027+mismatch+contra-(d.current?9:clamp((this.time-d.available)*.025,0,15));
     return {d,o,from,eta,score,pickup,pre:!!d.current,version:o.version,quoted:this.time};
   }
-  choose(o,wide=false){
+  choose(o,wide=false,pickups){
     if(!o||o.state!=='open')return null;
     // Separate shortlists: a queue of about-to-finish cars cannot hide a
     // nearby free cab. Human drivers have a separate user-selected radius.
@@ -151,7 +151,7 @@ export class Dispatch {
     const list=shortlist.flatMap(a=>a.sort((a,b)=>a.t-b.t||a.d.id-b.d.id).slice(0,6).map(u=>u.d)).concat(people);
     let idle=null,link=null;
     for(const d of list){
-      const q=this.quote(d,o,wide);if(!q)continue;
+      const q=this.quote(d,o,wide,pickups);if(!q)continue;
       if(q.pre){if(!link||q.score<link.score)link=q;}
       else if(!idle||q.score<idle.score)idle=q;
     }

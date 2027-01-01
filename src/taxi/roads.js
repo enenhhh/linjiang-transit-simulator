@@ -2,6 +2,7 @@
 // Traffic. A junction, the opposite verge and a bus bay are never substitutes.
 import { roadSearch } from '../road_search.js';
 import { hireRoadSearch } from './route_search.js';
+import { takePreviewPath, takePreviewSite } from './route_preview.js';
 import { canDrive } from '../road_vehicle.js';
 export const dist = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 export const clamp = (x,a,b) => Math.min(b,Math.max(a,x));
@@ -15,8 +16,8 @@ export function canStop(e) {
     e.ramp||e.stub||e.roundaboutRole||e.motorway||e.cls==='expressway'||e.cls==='highway'||
     e.speedLimit>60||e.lanes<1||e.tramMixed);
 }
-const baseSpeed = e => Math.min((e.speedLimit||30)/3.6,
-  ({branch:7.5,secondary:10,arterial:12,highway:21,expressway:17,ramp:9})[e.cls]||9);
+const speedByClass={branch:7.5,secondary:10,arterial:12,highway:21,expressway:17,ramp:9};
+const baseSpeed = e => Math.min((e.speedLimit||30)/3.6,speedByClass[e.cls]||9);
 function remember(m,k,p,max) {
   if(m.size>=max)m.delete(m.keys().next().value);
   m.set(k,p); return p;
@@ -26,7 +27,7 @@ export class RoadBook {
     this.city=city;
     this.banned=new Map();this.cache=new Map();this.zones=new Map();this.delays=new Map();
     this.search=roadSearch(city.nodes,city.edges);
-    this.solved=0;this.hits=0;
+    this.solved=0;this.hits=0;this.delayRevision=0;
     const block=(s,r)=>{
       if(!s||!Number.isFinite(s.s))return;
       const k=s.edge*2+(s.dirSign===1?1:0);
@@ -56,6 +57,12 @@ export class RoadBook {
   near(p,max=240,limit=6,free=null) {
     if(!Number.isFinite(p?.x+p?.z))return [];
     const c=this.city,out=[];
+    // A zone needs just the first minimum in the original enumeration order.
+    // Only build its full street/district record once. User-selected pickups
+    // with a live vacancy predicate must still see every independent point.
+    const one=limit===1&&!free&&this.pos===RoadBook.prototype.pos;
+    const scratch=one?{}:null;
+    let winner,winningDir,along,walking,score=Infinity;
     for(const e of c.edgesNear(p.x,p.z,max+60)) {
       if(!canStop(e))continue;
       const u=c.usableLength(e),m=18+Math.max(0,e.lanes-1)*4;
@@ -63,7 +70,7 @@ export class RoadBook {
       for(const d of [1,-1]){
         if(!canDrive(c,e,d))continue;
         const a=c.nodes[end(e,-d)],s0=clamp(((p.x-a.x)*e.dir.x+(p.z-a.z)*e.dir.z)*d-c.nodeRadius(a),m,u-m);
-        const base=c.laneCenter(e,d,e.lanes-1,s0);
+        const base=c.laneCenter(e,d,e.lanes-1,s0,scratch);
         if(dist(base,p)>max+12)continue;
         let best=null;
         const choices=[s0],apron=c.airport?.hireKerb;
@@ -72,22 +79,36 @@ export class RoadBook {
         if(free)choices.push(s0+11,s0-11,s0+22,s0-22);
         for(const s of choices){
           if(!this.legal(e,d,s))continue;
+          const across=((p.x-a.x)*-e.dir.z+(p.z-a.z)*e.dir.x)*d<0;
+          if(one){
+            const pose=s===s0?base:c.laneCenter(e,d,e.lanes-1,s);
+            const walk=dist(side(pose,e.laneWidth*.5+(e.bikeW||0)+.85),p);
+            if(walk>max)continue;
+            const cost=walk+(across?(e.lanes*10+10):0)+(e.cls==='arterial'?12:0);
+            if(cost<score){winner=e;winningDir=d;along=s;walking=walk;score=cost;}
+            continue;
+          }
           const q=this.pos(e,d,s,p.name||e.name);
           q.walk=dist(q.foot,p);
           if(q.walk>max||(free&&!free(q)))continue;
-          const across=((p.x-a.x)*-e.dir.z+(p.z-a.z)*e.dir.x)*d<0;
           q.cost=q.walk+(across?(e.lanes*10+10):0)+(e.cls==='arterial'?12:0);
           if(!best||q.cost<best.cost)best=q;
         }
         if(best)out.push(best);
       }
     }
+    if(one){
+      if(!winner)return [];
+      const q=this.pos(winner,winningDir,along,p.name||winner.name);
+      q.walk=walking;q.cost=score;return [q];
+    }
     return out.sort((a,b)=>a.cost-b.cost).slice(0,limit);
   }
   site(p) {
     if(!p)return null;
     if(this.zones.has(p))return this.zones.get(p);
-    return remember(this.zones,p,this.near(p,260,1)[0]||null,12000);
+    const preview=takePreviewSite(this,p);
+    return remember(this.zones,p,preview===undefined?(this.near(p,260,1)[0]||null):preview,12000);
   }
   locate(p) {
     if(Number.isInteger(p?.edge)&&p.dir)return p;
@@ -102,24 +123,25 @@ export class RoadBook {
   // Traffic observations only adjust the expected time. Live drivers still
   // obey the original car controller, lights, lanes and collision envelope.
   observe(key,delay,now) {
-    if(Number.isFinite(delay))remember(this.delays,key,{extra:clamp(delay,0,65),until:now+90},256);
+    if(!Number.isFinite(delay))return;
+    remember(this.delays,key,{extra:clamp(delay,0,65),until:now+90},256);
+    this.delayRevision++;
   }
-  path(a,b,now=0) {
+  path(a,b,now=0,pickups) {
     if(!a||!b)return null;
     const c=this.city,A=c.edges[a.edge],B=c.edges[b.edge];
     if(!canDrive(c,A,a.dir)||!canDrive(c,B,b.dir))return null;
-    const same=signKey(a)===signKey(b)&&a.s<=b.s;
-    const first={edge:a.edge,dirSign:a.dir,s0:a.s}, last={edge:b.edge,dirSign:b.dir,s1:b.s};
-    let legs;
-    if(same)legs=[{...first,s1:b.s}];
+    const source=signKey(a),target=signKey(b);
+    let legs,mid;
+    if(source===target&&a.s<=b.s)legs=[{edge:a.edge,dirSign:a.dir,s0:a.s,s1:b.s}];
     else{
-      const from=end(A,a.dir),to=end(B,-b.dir),key=signKey(a)*100000+signKey(b);
-      let mid=this.cache.get(key);
+      const from=end(A,a.dir),to=end(B,-b.dir),key=source*100000+target;
+      mid=this.cache.get(key);
       if(mid===undefined){
         if(from===to && (A===B||!c.canTurn(from,A,B)))return null;
         const t=c.nodes[to];
         mid=typeof c.finalizeRoadGeometry==='function'
-          ?hireRoadSearch(c,A,B,from,to)
+          ?(takePreviewPath(this,source,target)??hireRoadSearch(c,A,B,from,to))
           :this.search(from,to,i=>Math.hypot(c.nodes[i].x-t.x,c.nodes[i].z-t.z)/21,
           (g,e,d,n,inId)=>{
             const prev=inId===-1?A:c.edges[inId];
@@ -131,7 +153,14 @@ export class RoadBook {
         remember(this.cache,key,mid,2048);
       }else this.hits++;
       if(!mid)return null;
-      legs=[first,...mid,last];
+      legs=[{edge:a.edge,dirSign:a.dir,s0:a.s},...mid,{edge:b.edge,dirSign:b.dir,s1:b.s}];
+      // Reuse only measured scalars, never the caller's mutable route. A
+      // request callback can change the kerb, the clock or observed delays.
+      const saved=pickups?.get(a);
+      if(saved&&saved.mid===mid&&saved.source===source&&saved.target===target&&
+         saved.start===a.s&&saved.stop===b.s&&saved.now===now&&saved.revision===this.delayRevision){
+        return {legs,meters:saved.meters,seconds:saved.seconds,signals:saved.signals};
+      }
     }
     let meters=0,seconds=0,signals=0;
     for(let i=0;i<legs.length;i++){
@@ -148,7 +177,11 @@ export class RoadBook {
         if(c.nodes[node].signal){signals++;seconds+=9;}
       }
     }
-    return {legs,meters,seconds:seconds+Math.min(5,meters/10),signals};
+    seconds+=Math.min(5,meters/10);
+    if(pickups&&mid&&pickups.size<5&&typeof c.finalizeRoadGeometry==='function'){
+      pickups.set(a,{mid,source,target,start:a.s,stop:b.s,now,revision:this.delayRevision,meters,seconds,signals});
+    }
+    return {legs,meters,seconds,signals};
   }
   journey(origin,dest,free=null) {
     const starts=this.near(origin,400,4,free),ends=this.near(dest,500,5,free);

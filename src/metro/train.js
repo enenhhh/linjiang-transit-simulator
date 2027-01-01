@@ -194,13 +194,22 @@ export class TrainDynamics {
 // ---------------- 车门 ----------------
 // 每侧整体动作：closed → opening(2.5 s) → open → warning(3 s 蜂鸣) → closing(3 s) → closed；关门中可重开（防夹）
 export const DOOR_T = { open: 2.5, warn: 3.0, close: 3.0 };
+const DOOR_SIDES = ['left', 'right'];
 export class TrainDoors {
   constructor() { this.side = { left: { state: 'closed', t: 0, k: 0 }, right: { state: 'closed', t: 0, k: 0 } }; }
   open(side) { const d = this.side[side]; if (d.state === 'closed' || d.state === 'closing' || d.state === 'warning') { d.state = 'opening'; d.t = 0; return true; } return d.state === 'open' || d.state === 'opening'; }
-  close() { let any = false; for (const d of Object.values(this.side)) if (d.state === 'open' || d.state === 'opening') { d.state = 'warning'; d.t = 0; any = true; } return any; }
+  close() {
+    let any = false;
+    for (const name of DOOR_SIDES) {
+      const d = this.side[name];
+      if (d.state === 'open' || d.state === 'opening') { d.state = 'warning'; d.t = 0; any = true; }
+    }
+    return any;
+  }
   update(dt) {
     const ev = [];
-    for (const [name, d] of Object.entries(this.side)) {
+    for (const name of DOOR_SIDES) {
+      const d = this.side[name];
       d.t += dt;
       if (d.state === 'opening') { d.k = Math.min(1, d.k + dt / DOOR_T.open); if (d.k >= 1) { d.state = 'open'; ev.push(['open', name]); } }
       else if (d.state === 'warning') { if (d.t >= DOOR_T.warn) { d.state = 'closing'; d.t = 0; } }

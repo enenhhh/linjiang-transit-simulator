@@ -63,6 +63,19 @@ function distanceToBlock(target, cx, cz, block, velocity, speed, ahead) {
   return Math.max(0, length - CHUNK * .71 - (block?.ext || 0) * .5) - forward;
 }
 
+// Stops are fixed for the lifetime of a streamed atlas. Keep the stable tie
+// order from the preceding sort, including when the target moves before flush.
+function orderArrivalBoards(world, queue) {
+  const { x, z } = world.target;
+  for (const atlas of queue) {
+    let d2 = Infinity;
+    if (atlas.stops) for (const st of atlas.stops) d2 = Math.min(d2, (st.x-x)**2 + (st.z-z)**2);
+    atlas.distance2 = d2;
+  }
+  queue.sort((a,b) => b.distance2-a.distance2);
+  world._boardX = x; world._boardZ = z;
+}
+
 function prepareBlockMesh(o,cx,cz){
   const gen=prepareBlockMeshSteps(o,cx,cz,false);for(;;)if(gen.next().done)return;
 }
@@ -966,25 +979,15 @@ export class World {
     }
     // Replace stale work with the newest prediction, not a second queue. The
     // boards in reading range are current by this frame; distant ones follow.
-    const q = this._boardQueue = [];
-    for (const atlas of this.arrivalBoardAtlases) {
-      let d2 = Infinity;
-      for (const st of atlas.stops || []) d2 = Math.min(d2, (st.x-this.target.x)**2 + (st.z-this.target.z)**2);
-      atlas.distance2 = d2; q.push(atlas);
-    }
-    q.sort((a,b) => b.distance2-a.distance2);
+    const q = this._boardQueue = Array.from(this.arrivalBoardAtlases);
+    orderArrivalBoards(this, q);
     this._boardsPerFrame = Math.ceil(q.length/5);
   }
   _flushArrivalBoards() {
     const q = this._boardQueue;
     if (!q?.length) return;
     const t = performance.now();
-    for(const atlas of q){
-      let d2=Infinity;
-      for(const st of atlas.stops || [])d2=Math.min(d2,(st.x-this.target.x)**2+(st.z-this.target.z)**2);
-      atlas.distance2=d2;
-    }
-    q.sort((a,b)=>b.distance2-a.distance2);
+    if (this._boardX !== this.target.x || this._boardZ !== this.target.z) orderArrivalBoards(this, q);
     for (let n = 0; q.length && (n < this._boardsPerFrame || q[q.length-1].distance2 <= 100*100);) {
       const atlas = q.pop();
       if (!this.arrivalBoardAtlases.has(atlas)) continue; // streamed out since the snapshot

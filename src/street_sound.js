@@ -1,3 +1,4 @@
+import {busV3Near,BusV3BrakeRelease} from './bus_v3_audio.js';
 import {CompactV4NearVoice} from './compact_v4_engine.js';
 import { CompactDoorVoice, CompactWarning, compactDriveParams } from './compact_bus_sound.js';
 // 路旁声场：一个场景一条底噪，最近三辆有动静的车才分配声源。
@@ -35,6 +36,7 @@ export class StreetSound {
     v.bus = null;
     v.armed = false;
     v.door = null;
+    v.v3Brake?.reset();
     if(v.compact){v.compact.warning.reset(now);v.compact.door.reset(null,now);v.compact.v4?.reset(null,now);}
   }
 
@@ -108,13 +110,20 @@ export class StreetSound {
       }
       target(v.filter.frequency, (385 + 870 * roll + (wet ? 500 : 0)) * doppler, now);
       target(v.tire.gain, (.023 + .25 * roll) * (wet ? 1.27 : 1), now);
-      target(v.tone.frequency, (100 + 22 * speed) * ratio * doppler, now);
-      target(v.motor.gain, roll * (.014 + .052 * Math.abs(load)), now);
-      // 进站泄气、开关门：只有连续跟踪时才响应边沿，不因镜头转过来补播。
-      if (speed > .65) v.armed = true;
-      if (same && v.armed && speed < .08) {
-        v.armed = false;
-        this.a._burst(now, .61, .25, 'bandpass', 2190, .82, v.level);
+      const p=busV3Near(b.typeKey,speed,load);
+      target(v.tone.frequency, (p?.hz??(100 + 22 * speed) * ratio) * doppler, now);
+      target(v.motor.gain, p?.gain??roll * (.014 + .052 * Math.abs(load)), now);
+      // Only a real service-brake release after a stable stop. The lightweight
+      // NPC approximation uses actual deceleration and dwell/drive state.
+      if(p){
+        const br=v.v3Brake||=new BusV3BrakeRelease();
+        if(!same)br.reset();
+        const pressure=b.state==='drive'?clamp(-(b.acc||0)/3,0,1):(speed<.08?.25:0);
+        if(br.step({bus:true,v:speed,pressure,brake:pressure},now)&&same)
+          this.a._burst(now,.26,.055,'bandpass',1720,.82,v.level);
+      }else{
+        if(speed>.65)v.armed=true;
+        if(same&&v.armed&&speed<.08){v.armed=false;this.a._burst(now,.61,.25,'bandpass',2190,.82,v.level);}
       }
       if (same && open !== v.door) {
         this.a._burst(now, open ? .61 : .17, .22, open ? 'bandpass' : 'lowpass', open ? 2540 : 495, 1, v.level);

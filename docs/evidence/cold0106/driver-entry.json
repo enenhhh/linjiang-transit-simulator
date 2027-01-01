@@ -1,0 +1,596 @@
+{
+  "sha256": "653eec7068676c1a08c652c21fb465c4e4fcc09ae7c0e927eff8c68421bd1254",
+  "method": "9路, real touch via CDP, synthetic elapsed time, two WebGL frames, no FPS",
+  "errors": [],
+  "external": [],
+  "inputs": [
+    {
+      "event": {
+        "id": "pthr",
+        "type": "pointerdown",
+        "tick": 6,
+        "trusted": true
+      },
+      "before": {
+        "tick": 6,
+        "debt": 0.8999999999999997,
+        "x": -1564.2712526170724,
+        "z": 4058.3997055926684,
+        "speed": 0,
+        "drive": 0,
+        "brake": 0,
+        "pressure": 0,
+        "regen": 0,
+        "steer": 0
+      },
+      "first": {
+        "dt": 0.016666666666666666,
+        "ctrl": {
+          "throttle": 0.249863019272617,
+          "brake": 0,
+          "steer": 0,
+          "handbrake": false,
+          "gear": "D"
+        },
+        "before": {
+          "tick": 6,
+          "debt": 0.9999999999999997,
+          "x": -1564.2712526170724,
+          "z": 4058.3997055926684,
+          "speed": 0,
+          "drive": 0,
+          "brake": 0,
+          "pressure": 0,
+          "regen": 0,
+          "steer": 0
+        },
+        "after": {
+          "tick": 6,
+          "debt": 0.9999999999999997,
+          "x": -1564.2712526170724,
+          "z": 4058.3997055926684,
+          "speed": 0,
+          "drive": 118.0895949341945,
+          "brake": 0,
+          "pressure": 0,
+          "regen": 0,
+          "steer": 0
+        }
+      },
+      "after": {
+        "tick": 12,
+        "debt": 0.8999999999999994,
+        "x": -1564.27125732599,
+        "z": 4058.3997050146345,
+        "speed": 0.0003910503883426717,
+        "drive": 1450.85290434738,
+        "brake": 0,
+        "pressure": 0,
+        "regen": 0,
+        "steer": 0
+      }
+    },
+    {
+      "event": {
+        "id": "wheel",
+        "type": "pointermove",
+        "tick": 102,
+        "trusted": true
+      },
+      "before": {
+        "tick": 102,
+        "debt": 0.8999999999999944,
+        "x": -1565.0953403382437,
+        "z": 4058.2985463348796,
+        "speed": 1.263111138016415,
+        "drive": 13545.4954244282,
+        "brake": 0,
+        "pressure": 0,
+        "regen": 0,
+        "steer": 0
+      },
+      "first": {
+        "dt": 0.016666666666666666,
+        "ctrl": {
+          "throttle": 0.6871233029996163,
+          "brake": 0,
+          "steer": 0.07500000000000001,
+          "handbrake": false,
+          "gear": "D"
+        },
+        "before": {
+          "tick": 102,
+          "debt": 0.9999999999999943,
+          "x": -1565.0953403382437,
+          "z": 4058.2985463348796,
+          "speed": 1.263111138016415,
+          "drive": 13545.4954244282,
+          "brake": 0,
+          "pressure": 0,
+          "regen": 0,
+          "steer": 0
+        },
+        "after": {
+          "tick": 102,
+          "debt": 0.9999999999999943,
+          "x": -1565.1164216343066,
+          "z": 4058.295945657545,
+          "speed": 1.2781148648175409,
+          "drive": 12281.259160443578,
+          "brake": 0,
+          "pressure": 0,
+          "regen": 0,
+          "steer": 0.008333333333333333
+        }
+      },
+      "after": {
+        "tick": 108,
+        "debt": 0.899999999999994,
+        "x": -1565.2246497620383,
+        "z": 4058.281831590358,
+        "speed": 1.3299791654846358,
+        "drive": 6539.592465351327,
+        "brake": 0,
+        "pressure": 0,
+        "regen": 0,
+        "steer": 0.049999999999999996
+      }
+    },
+    {
+      "event": {
+        "id": "pbrake",
+        "type": "pointerdown",
+        "tick": 108,
+        "trusted": true
+      },
+      "before": {
+        "tick": 108,
+        "debt": 0.899999999999994,
+        "x": -1565.2246497620383,
+        "z": 4058.281831590358,
+        "speed": 1.3299791654846358,
+        "drive": 6539.592465351327,
+        "brake": 0,
+        "pressure": 0,
+        "regen": 0,
+        "steer": 0.049999999999999996
+      },
+      "first": {
+        "dt": 0.016666666666666666,
+        "ctrl": {
+          "throttle": 0.10686690552847655,
+          "brake": 0.249863019272617,
+          "steer": 0.2888568,
+          "handbrake": false,
+          "gear": "D"
+        },
+        "before": {
+          "tick": 108,
+          "debt": 0.999999999999994,
+          "x": -1565.2246497620383,
+          "z": 4058.281831590358,
+          "speed": 1.3299791654846358,
+          "drive": 6539.592465351327,
+          "brake": 0,
+          "pressure": 0,
+          "regen": 0,
+          "steer": 0.049999999999999996
+        },
+        "after": {
+          "tick": 108,
+          "debt": 0.999999999999994,
+          "x": -1565.2466309213426,
+          "z": 4058.278751641835,
+          "speed": 1.33147548667004,
+          "drive": 5522.79370761546,
+          "brake": 4736,
+          "pressure": 0.06166666666666667,
+          "regen": 0,
+          "steer": 0.05833333333333333
+        }
+      },
+      "after": {
+        "tick": 114,
+        "debt": 0.8999999999999937,
+        "x": -1565.352947409211,
+        "z": 4058.262573428409,
+        "speed": 1.2288700064591231,
+        "drive": 1313.6628817825936,
+        "brake": 28415.999999999996,
+        "pressure": 0.36999999999999994,
+        "regen": 0,
+        "steer": 0.09999999999999999
+      }
+    }
+  ],
+  "browser": "143.0.7499.0",
+  "scene": {
+    "line": "9路",
+    "version": "2027010106",
+    "vehicle": "t12",
+    "quality": "medium",
+    "density": 1,
+    "seed": 7331,
+    "gpu": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+    "initial": {
+      "tick": 6,
+      "debt": 0.8999999999999997,
+      "x": -1564.2712526170724,
+      "z": 4058.3997055926684,
+      "speed": 0,
+      "drive": 0,
+      "brake": 0,
+      "pressure": 0,
+      "regen": 0,
+      "steer": 0
+    }
+  },
+  "drive": {
+    "draws": [
+      {
+        "pass": "main",
+        "calls": 336,
+        "triangles": 147692
+      },
+      {
+        "pass": "mirror",
+        "calls": 128,
+        "triangles": 23224
+      },
+      {
+        "pass": "main",
+        "calls": 336,
+        "triangles": 147018
+      }
+    ],
+    "flowSamples": [
+      {
+        "tick": 0,
+        "generated": 7701,
+        "planning": 3788,
+        "pending": 295,
+        "waiting": 295,
+        "lag": 0,
+        "graphSent": false,
+        "sent": 0,
+        "used": 0
+      },
+      {
+        "tick": 6,
+        "generated": 7701,
+        "planning": 3660,
+        "pending": 286,
+        "waiting": 286,
+        "lag": 0.39999999999417923,
+        "graphSent": false,
+        "sent": 0,
+        "used": 0
+      },
+      {
+        "tick": 12,
+        "generated": 7701,
+        "planning": 0,
+        "pending": 0,
+        "waiting": 0,
+        "lag": 0,
+        "graphSent": false,
+        "sent": 0,
+        "used": 0
+      },
+      {
+        "tick": 18,
+        "generated": 7701,
+        "planning": 0,
+        "pending": 0,
+        "waiting": 0,
+        "lag": 0,
+        "graphSent": false,
+        "sent": 0,
+        "used": 0
+      },
+      {
+        "tick": 24,
+        "generated": 7701,
+        "planning": 0,
+        "pending": 0,
+        "waiting": 0,
+        "lag": 0,
+        "graphSent": false,
+        "sent": 0,
+        "used": 0
+      },
+      {
+        "tick": 30,
+        "generated": 7701,
+        "planning": 0,
+        "pending": 0,
+        "waiting": 0,
+        "lag": 0,
+        "graphSent": false,
+        "sent": 0,
+        "used": 0
+      },
+      {
+        "tick": 36,
+        "generated": 7701,
+        "planning": 0,
+        "pending": 0,
+        "waiting": 0,
+        "lag": 0,
+        "graphSent": true,
+        "sent": 0,
+        "used": 0
+      },
+      {
+        "tick": 42,
+        "generated": 7701,
+        "planning": 0,
+        "pending": 0,
+        "waiting": 0,
+        "lag": 0,
+        "graphSent": true,
+        "sent": 0,
+        "used": 0
+      },
+      {
+        "tick": 48,
+        "generated": 7701,
+        "planning": 0,
+        "pending": 0,
+        "waiting": 0,
+        "lag": 0,
+        "graphSent": true,
+        "sent": 1,
+        "used": 0
+      },
+      {
+        "tick": 54,
+        "generated": 7701,
+        "planning": 0,
+        "pending": 0,
+        "waiting": 0,
+        "lag": 0,
+        "graphSent": true,
+        "sent": 1,
+        "used": 0
+      },
+      {
+        "tick": 60,
+        "generated": 7701,
+        "planning": 0,
+        "pending": 0,
+        "waiting": 0,
+        "lag": 0,
+        "graphSent": true,
+        "sent": 1,
+        "used": 0
+      },
+      {
+        "tick": 66,
+        "generated": 7701,
+        "planning": 0,
+        "pending": 0,
+        "waiting": 0,
+        "lag": 0,
+        "graphSent": true,
+        "sent": 1,
+        "used": 0
+      },
+      {
+        "tick": 72,
+        "generated": 7701,
+        "planning": 0,
+        "pending": 0,
+        "waiting": 0,
+        "lag": 0,
+        "graphSent": true,
+        "sent": 1,
+        "used": 0
+      },
+      {
+        "tick": 78,
+        "generated": 7701,
+        "planning": 0,
+        "pending": 0,
+        "waiting": 0,
+        "lag": 0,
+        "graphSent": true,
+        "sent": 1,
+        "used": 0
+      },
+      {
+        "tick": 84,
+        "generated": 7701,
+        "planning": 0,
+        "pending": 0,
+        "waiting": 0,
+        "lag": 0,
+        "graphSent": true,
+        "sent": 1,
+        "used": 0
+      },
+      {
+        "tick": 90,
+        "generated": 7701,
+        "planning": 0,
+        "pending": 0,
+        "waiting": 0,
+        "lag": 0,
+        "graphSent": true,
+        "sent": 1,
+        "used": 0
+      },
+      {
+        "tick": 96,
+        "generated": 7701,
+        "planning": 0,
+        "pending": 0,
+        "waiting": 0,
+        "lag": 0,
+        "graphSent": true,
+        "sent": 1,
+        "used": 0
+      },
+      {
+        "tick": 102,
+        "generated": 7701,
+        "planning": 0,
+        "pending": 0,
+        "waiting": 0,
+        "lag": 0,
+        "graphSent": true,
+        "sent": 1,
+        "used": 0
+      },
+      {
+        "tick": 108,
+        "generated": 7701,
+        "planning": 0,
+        "pending": 0,
+        "waiting": 0,
+        "lag": 0,
+        "graphSent": true,
+        "sent": 2,
+        "used": 0
+      },
+      {
+        "tick": 114,
+        "generated": 7701,
+        "planning": 0,
+        "pending": 0,
+        "waiting": 0,
+        "lag": 0,
+        "graphSent": true,
+        "sent": 3,
+        "used": 0
+      }
+    ],
+    "lost": false,
+    "distance": 1.0903526281962705,
+    "ticks": 114,
+    "debt": 0.8999999999999937,
+    "worker": true,
+    "workerErrors": 0
+  },
+  "exit": {
+    "released": true,
+    "paused": {
+      "tick": 114,
+      "debt": 0.8999999999999937,
+      "x": -1565.352947409211,
+      "z": 4058.262573428409,
+      "speed": 1.2288700064591231,
+      "drive": 1313.6628817825936,
+      "brake": 28415.999999999996,
+      "pressure": 0.36999999999999994,
+      "regen": 0,
+      "steer": 0.09999999999999999
+    },
+    "flow": {
+      "warm": {
+        "start": 28560,
+        "target": 28800,
+        "seconds": 240,
+        "replayedDemandSeconds": 30,
+        "deferredSeconds": 210,
+        "routes": 73,
+        "cpuWallMs": 934.1999999955297,
+        "hireIndex": {
+          "slices": 24,
+          "ready": false,
+          "sent": false
+        },
+        "groups": 574,
+        "extended": false,
+        "waitMs": 3701.39999999851,
+        "cacheReady": false
+      },
+      "pending": 0,
+      "lag": 0,
+      "preview": {
+        "sent": 7,
+        "received": 6,
+        "used": 0,
+        "disabled": false,
+        "graphSent": true,
+        "graphSlices": 6
+      }
+    },
+    "ticks": 168,
+    "debt": 0,
+    "workerStopped": true,
+    "menuReturned": false,
+    "hudRemoved": false,
+    "unbound": true,
+    "models": 0,
+    "buffers": 0,
+    "gameClosed": true
+  },
+  "airport": [
+    {
+      "ids": [
+        46,
+        274,
+        276,
+        278,
+        280,
+        282,
+        286,
+        288,
+        1699,
+        1697,
+        1615
+      ],
+      "geometry": [
+        46,
+        274,
+        276,
+        278,
+        280,
+        282,
+        286,
+        288,
+        1699,
+        1697,
+        1615
+      ],
+      "member": true,
+      "ordered": true
+    },
+    {
+      "ids": [
+        1614,
+        1696,
+        1698,
+        1103,
+        289,
+        287,
+        283,
+        281,
+        1839,
+        279,
+        277,
+        275,
+        47
+      ],
+      "geometry": [
+        1614,
+        1696,
+        1698,
+        1103,
+        289,
+        287,
+        283,
+        281,
+        1839,
+        279,
+        277,
+        275,
+        47
+      ],
+      "member": true,
+      "ordered": true
+    }
+  ],
+  "passed": true
+}

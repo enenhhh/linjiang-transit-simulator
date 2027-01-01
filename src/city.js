@@ -454,12 +454,20 @@ export function installRoadGeometry(city) {
       aa[i+3]=Math.atan2(dy*-1,e.length);
     }
     radii=rr;lengths=uu;angles=aa;
+    // Epoch of the completed road graph. Any geometry rebuild invalidates
+    // static consumers' estimates; no live road/dispatch state belongs here.
+    city.roadGeometryEpoch={};
   };
   // 路口退让距离：考虑相邻道路夹角，保证本路人行道起点不压到相邻道路的车行道，且转角铺装为凸多边形
   const nodeRadius = (n) => {
     n = N(n);
     if (n.surfaceRadius !== undefined) return n.surfaceRadius;
     if(radii&&nodes[n.id]===n&&n.id<radii.length)return radii[n.id];
+    return computeRadius(n);
+  };
+  // Build-time callbacks capture n. Keep their closure out of the hot lookup
+  // used by every actor after finalizeRoadGeometry, including opposite lanes.
+  const computeRadius = n => {
     if (n.edges.length && n.edges.every(id=>edges[id].gradeSep)) return 3;
     if (radCache.has(n.id)) return radCache.get(n.id);
     let m = 0; for (const id of n.edges) m = Math.max(m, edgeHalfWidth(edges[id]));
@@ -488,7 +496,9 @@ export function installRoadGeometry(city) {
     if(lengths&&edges[e.id]===e&&e.id<lengths.length)return lengths[e.id];
     return Math.max(1, e.length - nodeRadius(e.a) - nodeRadius(e.b));
   };
-  const laneCenter = (e, dirSign, laneIdx, s) => {
+  // Only synchronous pose consumers opt into out. Map, spawn, route and
+  // public callers keep their own independent points by default.
+  const laneCenter = (e, dirSign, laneIdx, s, out = null) => {
     e = E(e);
     const start = nodes[dirSign > 0 ? e.a : e.b];
     const dx = e.dir.x * dirSign, dz = e.dir.z * dirSign;
@@ -497,7 +507,11 @@ export function installRoadGeometry(city) {
     const t = (dirSign > 0 ? r0 : e.length-r0) / e.length;
     const i=angles&&edges[e.id]===e&&e.id*4<angles.length&&(dirSign===1||dirSign===-1)?e.id*4+(dirSign<0?2:0):-1;
     const pitch = i>=0?angles[i+1]:Math.atan2(((nodes[e.b].y||0)-(nodes[e.a].y||0))*dirSign,e.length);
-    return { x: start.x + dx * r0 - dz * lat, z: start.z + dz * r0 + dx * lat, y: edgeHeight(e,t), h: i>=0?angles[i]:Math.atan2(dx, dz), pitch, grade:e.grade||0 };
+    const x = start.x + dx * r0 - dz * lat, z = start.z + dz * r0 + dx * lat;
+    const y = edgeHeight(e,t), h = i>=0?angles[i]:Math.atan2(dx, dz), grade = e.grade || 0;
+    if (!out) return { x, z, y, h, pitch, grade };
+    out.x=x; out.z=z; out.y=y; out.h=h; out.pitch=pitch; out.grade=grade;
+    return out;
   };
   const otherEnd = (e, n) => (e.a === n ? e.b : e.a);
   const dirFrom = (e, n) => (e.a === n ? 1 : -1);     // 从节点 n 出发的 dirSign
@@ -518,14 +532,14 @@ export function installRoadGeometry(city) {
     const ax = Math.sin(p0.h), az = Math.cos(p0.h), bx = Math.sin(p2.h), bz = Math.cos(p2.h);
     let cx, cz, smoothFallback=false;
     const den = ax * bz - az * bx;
+    const rx = p2.x - p0.x, rz = p2.z - p0.z, dd = Math.hypot(rx, rz);
+    const pitch = Math.atan2(p2.y - p0.y, Math.max(1, dd)), grade = nodes[nodeId].grade || 0;
     if (Math.abs(den) < 0.15) {
-      const dd = Math.hypot(p2.x - p0.x, p2.z - p0.z);
       if (ax * bx + az * bz < 0) { cx = (p0.x + p2.x) / 2 + ax * dd; cz = (p0.z + p2.z) / 2 + az * dd; } // 掉头
       else { cx = (p0.x + p2.x) / 2; cz = (p0.z + p2.z) / 2; }
     } else {
       // p0 + t a = p2 - u b
-      const rx = p2.x - p0.x, rz = p2.z - p0.z;
-      const t = (rx * bz - rz * bx) / den, u2 = (rx * az - rz * ax) / den, dd = Math.hypot(rx, rz);
+      const t = (rx * bz - rz * bx) / den, u2 = (rx * az - rz * ax) / den;
       // 斜交小角度路口：两切线交点落在起点后方/终点前方或过远时，退化为中点控制（避免回环）
       if (t < 0 || u2 > 0 || t > dd * 1.5) { smoothFallback=skewOpposite(nodes[nodeId],edges)>=0; cx = (p0.x + p2.x) / 2; cz = (p0.z + p2.z) / 2; }
       else { cx = p0.x + ax * t; cz = p0.z + az * t; }
@@ -533,7 +547,7 @@ export function installRoadGeometry(city) {
     const pts = [];
     // 掉头：用三次贝塞尔近似半圆（控制点在前方 2/3 直径处）。以前是二次曲线，顶点处是个尖角，车头在那里猛地一甩。
     if (smoothFallback || (Math.abs(den) < 0.15 && ax * bx + az * bz < 0)) {
-      const dd = Math.hypot(p2.x - p0.x, p2.z - p0.z), kk = dd * (smoothFallback ? .34 : .667), K2 = 18;
+      const kk = dd * (smoothFallback ? .34 : .667), K2 = 18;
       const c1x = p0.x + ax * kk, c1z = p0.z + az * kk, c2x = p2.x - bx * kk, c2z = p2.z - bz * kk;
       for (let k = 0; k <= K2; k++) {
         const t = k / K2, u = 1 - t;
@@ -541,7 +555,7 @@ export function installRoadGeometry(city) {
         const z = u * u * u * p0.z + 3 * u * u * t * c1z + 3 * u * t * t * c2z + t * t * t * p2.z;
         let dx = 3 * u * u * (c1x - p0.x) + 6 * u * t * (c2x - c1x) + 3 * t * t * (p2.x - c2x), dz = 3 * u * u * (c1z - p0.z) + 6 * u * t * (c2z - c1z) + 3 * t * t * (p2.z - c2z);
         if (Math.hypot(dx, dz) < 1e-6) { dx = ax; dz = az; }
-        pts.push({ x, z, y: p0.y * u + p2.y * t, pitch: Math.atan2(p2.y - p0.y, Math.max(1, dd)), grade: nodes[nodeId].grade || 0, h: Math.atan2(dx, dz) });
+        pts.push({ x, z, y: p0.y * u + p2.y * t, pitch, grade, h: Math.atan2(dx, dz) });
       }
       return pts;
     }
@@ -553,8 +567,7 @@ export function installRoadGeometry(city) {
       let dx = 2 * u * (cx - p0.x) + 2 * t * (p2.x - cx), dz = 2 * u * (cz - p0.z) + 2 * t * (p2.z - cz);
       if (Math.hypot(dx, dz) < 1e-6) { dx = ax; dz = az; }
       const y=p0.y*(1-t)+p2.y*t;
-      const pitch=Math.atan2(p2.y-p0.y,Math.max(1,Math.hypot(p2.x-p0.x,p2.z-p0.z)));
-      pts.push({ x, z, y, pitch, grade: nodes[nodeId].grade||0, h: Math.atan2(dx, dz) });
+      pts.push({ x, z, y, pitch, grade, h: Math.atan2(dx, dz) });
     }
     return pts;
   };
@@ -584,14 +597,18 @@ export function installRoadGeometry(city) {
 export function routeGeometry(city, line, reverse = false) {
   const legs = reverse && hasBusReverse(line) ? (line.legsBack ?? line.legs.slice().reverse().map(l => ({ edge: l.edge, dirSign: -l.dirSign }))) : line.legs;
   const stopIds = reverse && hasBusReverse(line) ? line.stopsBack : line.stops;
-  const points = [];
-  let s = 0, px = null, pz = null, py = null;
+  const points = [], pose = {};
+  let s = 0, px = null, pz = null, py = 0;
   const push = (p, edge, dirSign, lane, node) => {
-    const dy=(p.y||0)-(py||0);
-    if (px !== null) s += Math.hypot(p.x - px, p.z - pz,dy);
-    if (px !== null && Math.hypot(p.x - px, p.z - pz,dy) < 0.05) return;
-    px = p.x; pz = p.z; py=p.y||0;
-    const q = { x: p.x, z: p.z, y:p.y||0, pitch:p.pitch||0, grade:p.grade||0, h: p.h, s, edge, dirSign, lane };
+    const y = p.y || 0;
+    if (px !== null) {
+      const ds = Math.hypot(p.x - px, p.z - pz, y - py);
+      // Even a discarded sample advances the original chainage, not the anchor.
+      s += ds;
+      if (ds < 0.05) return;
+    }
+    px = p.x; pz = p.z; py = y;
+    const q = { x: px, z: pz, y, pitch:p.pitch||0, grade:p.grade||0, h: p.h, s, edge, dirSign, lane };
     if (node !== undefined) q.node = node;
     points.push(q);
   };
@@ -602,7 +619,7 @@ export function routeGeometry(city, line, reverse = false) {
     const U = city.usableLength(e);
     const steps = Math.max(1, Math.ceil(U / 8));
     for (let i = 0; i <= steps; i++) {
-      push(city.laneCenter(e, l.dirSign, lane, (U * i) / steps), e.id, l.dirSign, lane);
+      push(city.laneCenter(e, l.dirSign, lane, (U * i) / steps, pose), e.id, l.dirSign, lane);
       if (i === 0) legStart[k] = s;
     }
     const nx = k + 1 < n ? legs[k + 1] : (line.loop ? legs[0] : null);

@@ -97,8 +97,7 @@ class CityMarket extends Dispatch {
     const limit=p.maxWalkM||750;
     let comparison=after?(g.egress||0)*walkWeight/1.3:transitCost(g,result,physical,wet);
     // A failed PT search doesn't make an unlimited taxi fare affordable.
-    const budget=(urgent?2500:1450)+dist(orig,dest)*.125+(this.hour<6||this.hour>=22?240:0);
-    if(!Number.isFinite(comparison))comparison=budget;
+    if(!Number.isFinite(comparison))comparison=(urgent?2500:1450)+dist(orig,dest)*.125+(this.hour<6||this.hour>=22?240:0);
     if(comparison<8*value+40||after&&g.egress<380)return g.n;
     const a=after?this._portal(after):this.roads.site(orig);if(!a||a.walk>limit)return g.n;
     const list=this.nearby(a,2250);
@@ -120,18 +119,22 @@ class CityMarket extends Dispatch {
       const b=this._portal(result.from);
       if(b)options.push({b,leg:result});
     }
-    let best=null;
+    // Only this synchronous offer shares pickup measurements. Re-quote each
+    // driver for both destinations and again after the request callbacks.
+    let best=null,pickups;
     for(const {b,leg} of options){
       const straight=dist(a,b),walk=(a.walk+b.walk)*1.18;
       if(straight<220||walk>limit||walk>straight*.85)continue;
       const cap=leg?result.access*walkWeight/1.3:comparison;
       if(walk*walkWeight/1.3+straight/17*p.timeWeight+value*(8+Math.max(0,straight-2000)*.00195)>cap)continue;
       const route=this.roads.path(a,b,this.time);if(!route)continue;
-      for(const {d} of candidates.slice(0,5)){
+      for(let i=0;i<5&&i<candidates.length;i++){
+        const {d}=candidates[i];
         const fare=estimate(d.kind,route,this.hour),base=route.seconds*p.timeWeight+fare*value+walk/1.3*walkWeight+10;
         if(base>=cap)continue;
         const test={a,b,kind:d.kind,state:'open',route,source:'city',readyAt:this.time+Math.max(0,a.walk*1.18/1.3-(g.initialWalk||0)/physical)};
-        const q=this.quote(d,test,true);if(!q||q.eta>Math.min(300,p.maxWaitSec/physical))continue;
+        pickups??=new Map();
+        const q=this.quote(d,test,true,pickups);if(!q||q.eta>Math.min(300,p.maxWaitSec/physical))continue;
         const cost=base+Math.max(0,q.eta-a.walk/1.3)*p.waitWeight;
         if(cost>=cap)continue;
         const gain=cap-cost-q.pickup.meters*.018+(q.pre?8:0);
@@ -151,7 +154,7 @@ class CityMarket extends Dispatch {
     if(!o)return g.n;
     this.selected+=n;f.live.hireWait+=n;g.n-=n;this.channels[channel]=(this.channels[channel]||0)+1;
     const preferred={...q,o,version:o.version};
-    const alt=this.choose(o,true);
+    const alt=this.choose(o,true,pickups);
     const pick=alt&&alt.eta<q.eta+25?alt:preferred;
     if(!this.assign(pick))this.cancel(o,'已无空车');
     return g.n;

@@ -36,6 +36,8 @@ export class CityFlow {
   const run=async(g)=>{let v;do{const deadline=performance.now()+4;do{v=g.next();}while(!v.done&&performance.now()<deadline);if(!v.done)await breathe();}while(!v.done);return v.value;};
   return this.preparing=(async()=>{await breathe();if(!this.net)this.net=hydrateFlowNetwork(await run(buildFlowNetworkDataSteps(this.city)));
    if(!this.demand){const catchments=this.opts.catchments??await run(buildFlowCatchmentsSteps(this.city,this.net));this.demand=createFlowDemand(this.city,this.net,{...this.opts,catchments});}
+   // Start transit immediately. The optional taxi graph is not a prerequisite
+   // for the historical ledger, including when its wall-clock cutoff is near.
    this._init();return this;})().finally(()=>{this.preparing=null;});
  }
  _init(){if(this.ready)return;this.net??=createFlowNetwork(this.city);this.demand??=createFlowDemand(this.city,this.net,this.opts);
@@ -51,10 +53,42 @@ export class CityFlow {
   }
   this.ready=true;
   this.busLines=new Map();for(const s of this.net.services){const k=this._lineKey(s);if(!this.busLines.has(k))this.busLines.set(k,s.name||String(s.line));}
-  if(!this.opts.sync&&workerFactory&&typeof Worker!=='undefined'){try{const w=workerFactory(this.city,this.net);if(w){this.worker=w;w.onmessage=e=>{if(e.data.error){this._loseWorker();return;}const a=e.data.results;if(!a)return;// The worker routes PT, but accepting a result can calculate exact taxi
-     // offers on the main thread. Enqueue in the original FIFO order; do
-     // not run an entire batch of road searches in one message event.
-     for(const row of a)this.receipts.push(row);this._wake();};w.onerror=()=>this._loseWorker();}}catch{this._loseWorker();}}
+  if(!this._warmCancelled&&!this.opts.sync&&workerFactory&&typeof Worker!=='undefined'){
+   try{
+    const w=workerFactory(this.city,this.net);
+    if(w){
+     this.worker=w;
+     w.onmessage=e=>{
+      if(this.worker!==w)return;
+      if(e.data.error){this._loseWorker();return;}
+      if(e.data.hireId!==undefined){
+       const preview=w.hirePreview;
+       preview?.receive(e.data);
+       // One optional slot per returned hint during the first operating minute.
+       // No timer chain, no queue behind a real transit request, no extra
+       // physics-step work. Reuse pump so off-frame time is fully accounted.
+       if(preview?.trips?.length && !preview.request && this._hadReceiptFrame &&
+          this.warm && this.now>this.warm.target && this.now<this.warm.target+60 &&
+          !this._warmActive && !this._warmCancelled && this.now===this.target &&
+          !this.pending.size && !this.batch.length && !this.fallback.length &&
+          this.receiptHead===this.receipts.length && this.nextDemand>this.now &&
+          !(this.heap.a[0]?.t<=this.now))this.pump(1);
+       return;
+      }
+      const a=e.data.results;if(!a)return;
+      // Only real route results enter this FIFO. Speculation never accepts
+      // riders, advances the clock or displaces a waiting receipt.
+      for(const row of a)this.receipts.push(row);
+      // During scene assembly a queue of worker messages can outrun a
+      // clamped timer. Use at most the existing one-pump budget per message.
+      // No synchronous drain, and no extra slot after controls go live.
+      if(this.loadingReceipts && !this._warmActive && !this._warmCancelled)this.pump();
+      this._wake();
+     };
+     w.onerror=()=>{if(this.worker===w)this._loseWorker();};
+    }
+   }catch{this._loseWorker();}
+  }
  }
  // Worker messages are FIFO. Jobs issued before the change retain their
  // request epoch; new jobs see the same service clocks as the main thread.
@@ -83,10 +117,24 @@ export class CityFlow {
  // Hold the logical event queue at the request epoch; leave rendering/loading free.
  _wake(){
   const available=this.receiptHead<this.receipts.length||!this.worker&&this.fallback.length;
-  if(this._warmActive||this._warmCancelled||this.wakeQueued||this.opts.sync||this.now==null||!available&&(this.pending.size||this.target<=this.now))return;
+  // A quote may exhaust the slice exactly as the last deferred route
+  // arrives. Age-adjusted walks can be due right now, before the first tick.
+  const due=this.warm?.deferredSeconds>0 && this.now===this.warm.target &&
+    this.target===this.now && this.heap.a[0]?.t<=this.now;
+  if(this._warmActive||this._warmCancelled||this.wakeQueued||this.opts.sync||this.now==null||
+     !available&&(this.pending.size||this.target<=this.now&&!due))return;
   this.wakeQueued=true;setTimeout(()=>{this.wakeQueued=false;if(this._warmCancelled)return;this.pump();this._wake();},0);
  }
- _loseWorker(){this.worker?.terminate();this.worker=null;this.planPerf.workerErrors++;for(const [id] of this.pending)this.fallback.push(id);this._wake();}
+ _disablePreview(preview,error){
+  preview.close();
+  if(this.worker?.hirePreview===preview)this.worker.hirePreview=null;
+  console.warn('[出租车预计算] 使用即时寻路',error);
+ }
+ _detachWorker(){
+  const w=this.worker;this.worker=null;
+  if(w){w.onmessage=w.onerror=null;w.hirePreview?.close();w.terminate();}
+ }
+ _loseWorker(){this._detachWorker();this.planPerf.workerErrors++;for(const [id] of this.pending)this.fallback.push(id);this._wake();}
  _lineKey(s){return s.mode+':'+s.line;}
  _queueKey(stop,svc){return stop+'!'+svc;}
  _schedule(t,tag,d){return this.heap.push(t,tag,d);}
@@ -158,12 +206,58 @@ export class CityFlow {
  _byNow(t){let a=Number(t);if(!Number.isFinite(a))return this.now??0;if(this.now!=null&&a>=0&&a<DAY){let b=Math.floor(this.now/DAY)*DAY+a;if(b<this.now-DAY/2)b+=DAY;else if(b>this.now+DAY/2)b-=DAY;a=b;}return a;}
  syncClock(t,dt=0){if(!Number.isFinite(t))return this.now??0;const v=this._byNow(t);if(this.clockHint==null||Math.abs(v-this.clockHint)>0.0001){this.clockHint=v;this.advanceTo(Math.max(this.target??v,v));}else if(dt>0)this.advanceTo((this.target??v)+dt);return this.now;}
  advanceTo(raw){if(!Number.isFinite(raw))return this.now;const t=this._byNow(raw);if(this.now==null)this._start(t);this.target=Math.max(this.target,t);if(!this.opts.sync)this.pump();else this._drain(this.target,Infinity);return this.now;}
+ // Only async route work shares a presentation budget. Timetable events,
+ // physical doors, warm-up and standalone pumps retain their own clocks.
+  beginReceiptFrame(){
+   // The deferred launch batch may still contain hundreds of groups. It must
+   // drain at the original per-tick rate. Also release the shared cap when
+   // behind by two full six-tick frames, until the ledger catches up.
+   const opening=this.warm?.deferredSeconds>0 && this.now<=this.warm.target;
+   const late=this.target-this.now>=.2*(this.opts.timeScale||1);
+   this._receiptLeft=opening||late?null:(this.opts.frameBudget??1.7);
+   // Keep the first active frame free for first dispatch. Even in catch-up
+   // frames only one spare slot may be used across all six substeps.
+   this._previewSlot=!!this._hadReceiptFrame && !opening && !late;
+  }
+ endReceiptFrame(){this._receiptLeft=null;this._previewSlot=null;}
  pump(budget=this.opts.frameBudget??1.7){
   if(this.now==null||this._warmCancelled)return;
-  const deadline=performance.now()+budget;
-  this._applyReceipts(deadline);
+  // An initial draw can open and close a frame without any physics ticks.
+  // Only a pump inside a frame counts; the slot stays closed until the next.
+  if(this._previewSlot!=null)this._hadReceiptFrame=true;
+  const receipts=this.receiptHead<this.receipts.length;
+  if(!receipts&&this.worker&&this.pending.size){this._flush();return;}
+  const shared=this._receiptLeft!=null;
+  const start=performance.now(),deadline=start+budget;
+  if(receipts){
+   if(shared&&this._receiptLeft<=0){this._flush();this._wake();return;}
+   this._applyReceipts(shared?Math.min(deadline,start+this._receiptLeft):deadline);
+   if(shared)this._receiptLeft-=performance.now()-start;
+   if(this.receiptHead<this.receipts.length){this._flush();this._wake();return;}
+  }
+  // A pending request fences the event heap at its original request epoch.
+  // Never start another expensive quote on the next substep after an overrun.
   this._drain(this.target,deadline);
-  if(this.receiptHead>=this.receipts.length)this._fallback(deadline);
+  if(this.worker){
+   this._flush();
+   // Only spend unused time after real work. A standalone pump has its own
+   // deadline; a multi-step frame shares both a single slot and the budget.
+   const preview=this.worker?.hirePreview;
+   if(preview && this._previewSlot!==false && !receipts && !this._warmActive &&
+      !this.pending.size && this.now>=this.target && (!shared || this._receiptLeft>0)){
+    const t=performance.now(),until=shared?Math.min(deadline,t+this._receiptLeft):deadline;
+    if(t<until){
+     if(shared)this._previewSlot=false;
+     try{preview.step(this,until);}
+     catch(error){this._disablePreview(preview,error);}
+     if(shared)this._receiptLeft-=performance.now()-t;
+    }
+   }
+  }else if(this.fallback.length){
+   const t=performance.now();
+   this._fallback(shared?Math.min(deadline,t+this._receiptLeft):deadline);
+   if(shared){this._receiptLeft-=performance.now()-t;if(this.fallback.length)this._wake();}
+  }
  }
  _applyReceipts(until){
   while(this.receiptHead<this.receipts.length&&performance.now()<until){
@@ -371,12 +465,24 @@ export class CityFlow {
     this.pump(4);
     if(this.now>=target&&!this.pending.size&&this.nextDemand>target&&!(this.heap.a[0]?.t<=target))break;
     onProgress({start,now:this.now,target});
-    await yieldWork();
+    const wait=yieldWork();
+    // Reuse only an existing wait for a dispatched transit batch. No extra
+    // yields or work before the first request, after cutoff or with replies
+    // ready. A history worker never receives the optional road graph.
+    const preview=this.worker?.hirePreview;
+    if(preview?.prepare && !preview.graph && this.hire && !this._warmCancelled && !this._warmCutoff &&
+       this.pending.size && !this.batch.length && this.receiptHead===this.receipts.length){
+     try{preview.prepare(this.city,performance.now()+1);}
+     catch(error){this._disablePreview(preview,error);}
+    }
+    await wait;
    }
    if(this._warmCancelled)return false;
    this._warmDeferred=deferred;
    this.warm={start,target,seconds,replayedDemandSeconds:deferred?deferred.from-start:seconds,
      deferredSeconds:deferred?target-deferred.from:0,routes:this.planPerf.routes,cpuWallMs:performance.now()-stamp};
+   const preview=this.worker?.hirePreview;
+   if(preview?.stats)this.warm.hireIndex={slices:preview.stats.graphSlices,ready:!!preview.graph,sent:preview.stats.graphSent};
    this._metroWarmOpen=true;this._tramWarmOpen=true;
    return true;
   }finally{this._warmActive=false;}
@@ -385,7 +491,13 @@ export class CityFlow {
  // cloning the completed checkpoint. Never graft a second passenger ledger.
  activateDeferredWarm(){const range=this._warmDeferred;this._warmDeferred=null;
    if(!range)return;this.demand.step(range.from,range.to,o=>this.add({...o,initialWalk:range.to-o.departSec}));this._flush();}
- cancelWarmHistory(){this._warmCancelled=true;this.worker?.terminate();this.worker=null;this.pending.clear();this.receipts.length=this.receiptHead=0;this.fallback.length=this.batch.length=0;this.target=this.now;}
+  // The menu can still inspect the last ledger. Stop its outstanding work
+  // without clearing the saved counters or touching the separate warm ticket.
+  stopSession(){
+   this._warmCancelled=true;
+   this._detachWorker();
+  }
+  cancelWarmHistory(){this.stopSession();this.pending.clear();this.receipts.length=this.receiptHead=0;this.fallback.length=this.batch.length=0;this.target=this.now;}
  // Match a physical, newly seeded train to the same line/direction and
  // compatible last-served platform. Consume the old run once; unmatched
  // historical trains reroute from their real last platform, never copy load.
@@ -416,19 +528,23 @@ export class CityFlow {
    vehicles,live:{...l},abandonReasons:{...this.abandonReasons},transfers:Object.fromEntries(d.transfers),completedTransfers:Object.fromEntries(d.completedTransfers),planner:{...this.planPerf,backlog:this.pending.size},day:this.day,behind:Math.max(0,(this.target??0)-(this.now??0))};
  }
 }
-export function installCityFlowSession(city,flow){if(flow.city!==city)throw Error('wrong flow city');instances.set(city,flow);return flow;}
+export function installCityFlowSession(city,flow){
+ if(flow.city!==city)throw Error('wrong flow city');
+ const prior=instances.get(city);if(prior&&prior!==flow)prior.stopSession();
+ instances.set(city,flow);return flow;
+}
 export function getCityFlow(city,t,opts={}){if(!city||typeof city!=='object')throw Error('客流缺少城市');let f=instances.get(city);if(!f){f=new CityFlow(city,opts);instances.set(city,f);}if(Number.isFinite(t))f.advanceTo(t);return f;}
 // A deliberate new menu game is a new operating day/scenario (possibly at an
 // earlier clock). Camera, station/spawn moves and view distance do NOT call this.
 export function beginFlowSession(city,timeScale){
  const f=getCityFlow(city,undefined,{tram:true,timeScale});
  if(!f.ready)f.opts.tram=true;
- if(f.now==null&&!f.tramOwner&&(!f.ready||f.physicalTram||!city.tramPedAccess?.length)){if(Number.isFinite(timeScale)){
+  if(!f._warmCancelled&&f.now==null&&!f.tramOwner&&(!f.ready||f.physicalTram||!city.tramPedAccess?.length)){if(Number.isFinite(timeScale)){
    f.opts.timeScale=clamp(timeScale,1,4);
    if(f.ready)f.setTramScale(f.opts.timeScale);
   }
   return f;}
- f.worker?.terminate();f.worker=null;f.target=f.now;
+  f.stopSession();f.target=f.now;
  const fresh=new CityFlow(city,{...f.opts,tram:true,net:f.net,timeScale:timeScale||f.opts.timeScale,catchments:f.demand?.catchments});
  instances.set(city,fresh);return fresh;
 }

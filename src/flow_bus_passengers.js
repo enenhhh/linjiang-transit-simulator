@@ -14,9 +14,9 @@ const sid=b=>busServiceId(b.lineId,!!b.rev);
 const departure=b=>b.opsTrip?.plannedDeparture??b.opsTrip?.departure;
 function hash(i,j){return ((Math.imul(i+1,1103515245)^Math.imul(j+17,2654435761))>>>0);}
 function gridKey(x,z){return Math.floor(x/CELL)+','+Math.floor(z/CELL);}
-function placement(st,z,y,i){const r=Math.floor(i/3),col=i%3,along=(z?.along??0)+(r%2?-1:1)*Math.ceil(r/2)*.64;
- const side=col*.55-(st.brt ? .95 : 1.2);const f=Math.sin(st.h),c=Math.cos(st.h);
- return {x:st.x+f*along-c*side,y:y+(st.brt ? .20 : .08),z:st.z+c*along+f*side};}
+function placeRider(out,st,z,y,i,f,c){const r=Math.floor(i/3),col=i%3,along=(z?.along??0)+(r%2?-1:1)*Math.ceil(r/2)*.64;
+ const side=col*.55-(st.brt ? .95 : 1.2);
+ out.x=st.x+f*along-c*side;out.y=y+(st.brt ? .20 : .08);out.z=st.z+c*along+f*side;}
 
 export class FlowBusPassengers extends PassengerSystem {
  constructor(scene,city,settings={},factory=Models,flow=null){
@@ -236,33 +236,32 @@ export class FlowBusPassengers extends PassengerSystem {
       const a = this.waiting[st.id],
         layout = this._zones[st.id];
       let l = 0;
-      const target = Math.min(84, budget, this.flow.waiting(busStopId(st.id)));
-      if (target > 0)
+      const stop = busStopId(st.id), target = Math.min(84, budget, this.flow.waiting(stop));
+      if (target > 0) {
+        const sin = Math.sin(st.h), cos = Math.cos(st.h), y = this._stopY[st.id];
         for (const zone of layout.zones) {
           let rank = 0;
           for (const line of zone.lines) {
-            const p = Math.min(this.flow.waitingByLine(busStopId(st.id), line), target - l);
+            const p = Math.min(this.flow.waitingByLine(stop, line), target - l);
             for (let m = 0; m < p; m++, l++) {
-              const pt = placement(st, zone, this._stopY[st.id], rank++),
-                A = (a[l] ??= this.drawPool.pop() ?? {});
-              Object.assign(A, pt, {
-                id: 'bq:' + st.id + ':' + line + ':' + m,
-                seed: hash(st.id, l),
-                line,
-                h: st.h + Math.PI * 0.5,
-                phase: 0,
-                moving: false,
-                umb: hash(st.id, l) % 5 !== 0,
-              });
+              const rider = (a[l] ??= this.drawPool.pop() ?? {});
+              placeRider(rider, st, zone, y, rank++, sin, cos);
+              rider.id = 'bq:' + st.id + ':' + line + ':' + m;
+              rider.seed = hash(st.id, l);
+              rider.line = line; rider.h = st.h + Math.PI * 0.5;
+              rider.phase = 0; rider.moving = false; rider.umb = rider.seed % 5 !== 0;
             }
             if (l >= target) break;
           }
           if (l >= target) break;
         }
+      }
       for (; a.length > l;) this.drawPool.push(a.pop());
       budget -= l;
+      const doors = atStop.get(st.id);
+      if (!doors) continue;
       const h = new Set();
-      for (const d of atStop.get(st.id)||[]) {
+      for (const d of doors) {
           const f = u => {
             if (!u) return;
             let p = a.find(m => m.id === u.sourceId && !h.has(m.id));

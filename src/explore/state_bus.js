@@ -377,14 +377,17 @@ export class BusPassengerState extends PlayerState {
       this._closingSound = true;
     }
     this._rideDoorT = t;
-    const inside=this.T?.soundProfile?this.phase==='ride'&&!this.frontView:true;
+    const inside=this.phase==='ride'&&!this.frontView;
     this._vehicleAudio(dt,b,inside);
     if (this.phase === 'ride') this.safetyWarnings?.updateBus(dt, b, inside, 1, undefined, G.traffic);
   }
   _vehicleAudio(dt,b,inside){
     const G=this.G,T=this.T,t=b.doorT||0,acc=b.acc||0;
-    G.audio.update({ bus: true, drive: T?.drive || b.mesh?.userData?.type?.drive, soundProfile:T?.soundProfile,
-      speed: b.v || 0, motorLoad: clamp(acc / 2, -1, 1), motorRpm: Math.abs(b.v || 0) / (T?.exactEnvelope?T.wheelRadius:.5) * (T?.exactEnvelope?(T.gearRatio||12):12) * 60 / (2 * Math.PI), regen: clamp(-acc / 3, 0, 1),
+    G.audio.update({ bus: true, drive: T?.drive || b.mesh?.userData?.type?.drive, soundProfile:T?.soundProfile, vehicleKey:T?.key, vehicleUnit:b.id, wheelRadius:T?.wheelRadius, gearRatio:T?.gearRatio||12,
+      // AI has speed/acceleration but no pedal or shaft-force field. Derive a
+      // conservative service-brake proxy; dwell retains pressure until dispatch.
+      brakeEffort:b.state==='drive'?clamp(-acc/3,0,1):(b.v<.08?.25:0),
+      speed: b.v || 0, motorLoad: clamp(acc / 2, -1, 1), motorRpm: Math.abs(b.v || 0) / (T?.wheelRadius||.5) * (T?.gearRatio||12) * 60 / (2 * Math.PI), regen: clamp(-acc / 3, 0, 1),
       inside, latAccel: this._yawRate * (b.v || 0), doorProgress:t, doorDt:dt, doorsMoving: t > .01 && t < .99, indicator: busIndicator(b), raining: G.weather === 'rain', wind: 0 });
   }
   playerObstacle() { const b = this.bus; return { x: b.x, y: b.y || 0, z: b.z, h: b.h, speed: b.v, len: 0.4, wid: 0.4, noHash: true }; }

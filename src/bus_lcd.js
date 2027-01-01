@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { stopEnglish } from './pinyin.js';
 import { busClock, CHARTER_LINE, CHARTER_PHONE, PROTECT, DANGER, CIVIC } from './bus_pis.js';
 
-import { BUS_TEXT_FONT as FONT_CN, BUS_NUMBER_FONT as FONT_NUM } from './bus_display_fonts.js';
+import { BUS_TEXT_FONT as FONT_CN, BUS_NUMBER_FONT as FONT_NUM, measureBusText } from './bus_display_fonts.js';
 const W = 512, H = 192, TOP = 40, BOT = 152;
 
 export const LCD_GREEN = [
@@ -32,7 +32,7 @@ export const LCD_TICKER = [
 
 const hex = (c) => (typeof c === 'number' ? '#' + c.toString(16).padStart(6, '0') : (c || '#1a8f4c'));
 const fit = (g, text, maxW, size, weight = 700, font = FONT_CN, min = 14) => {
-  let s = size; do { g.font = `${weight} ${s}px ${font}`; if (g.measureText(text).width <= maxW || s <= min) break; s = Math.max(min, s-2); } while (true);
+  let s = size; do { g.font = `${weight} ${s}px ${font}`; if (measureBusText(g, text).width <= maxW || s <= min) break; s = Math.max(min, s-2); } while (true);
   return s;
 };
 
@@ -67,7 +67,7 @@ export function createBusLcd(opt = {}) {
     g.textBaseline = 'middle'; g.textAlign = 'center';
     const line = st.line || '公交';
     g.font = `800 24px ${FONT_CN}`;
-    const bw = Math.min(152, Math.max(64, Math.ceil(g.measureText(line).width) + 16));
+    const bw = Math.min(152, Math.max(64, Math.ceil(measureBusText(g, line).width) + 16));
     g.fillStyle = '#93f6cf'; g.fillRect(0, 0, bw, TOP);
     g.fillStyle = '#072e38'; g.fillText(line, bw/2, 21, bw-9);
     g.fillStyle = '#f2ffff'; g.textAlign = 'left';
@@ -119,7 +119,7 @@ export function createBusLcd(opt = {}) {
     g.fillStyle = '#04122b'; g.fillRect(0, 0, W, TOP);
     // 线路号牌
     g.font = `800 24px ${FONT_CN}`;
-    const bw = Math.max(54, g.measureText(st.line || '公交').width + 22);
+    const bw = Math.max(54, measureBusText(g, st.line || '公交').width + 22);
     g.fillStyle = st.color; g.beginPath(); g.roundRect(6, 5, bw, 30, 6); g.fill();
     g.fillStyle = '#fff'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(st.line || '公交', 6 + bw / 2, 21);
     g.textAlign = 'left'; g.fillStyle = '#cfe3ff';
@@ -133,7 +133,7 @@ export function createBusLcd(opt = {}) {
     bg('#07275a', '#0a3f86');
     g.textAlign = 'left'; g.textBaseline = 'middle';
     g.fillStyle = accent; g.font = `700 20px ${FONT_CN}`; g.fillText(label, 14, TOP + 18);
-    g.fillStyle = 'rgba(255,255,255,.65)'; g.font = `600 15px ${FONT_NUM}`; g.fillText(labelEn, 14 + g.measureText(label).width * 1.35 + 10, TOP + 19);
+    g.fillStyle = 'rgba(255,255,255,.65)'; g.font = `600 15px ${FONT_NUM}`; g.fillText(labelEn, 14 + measureBusText(g, label).width * 1.35 + 10, TOP + 19);
     g.textAlign = 'center'; g.fillStyle = '#fff';
     fit(g, name || '—', W - 28, 46, 800); g.fillText(name || '—', W / 2, TOP + 58);
     const en = stopEnglish(name || '');
@@ -237,7 +237,7 @@ export function createBusLcd(opt = {}) {
       return;
     }
     const text = LCD_TICKER[st.tick % LCD_TICKER.length];
-    if (st._ticker !== text) { st._ticker = text; st._tw = g.measureText(text).width; }
+    if (st._ticker !== text) { st._ticker = text; st._tw = measureBusText(g, text).width; }
     g.fillText(text, st.tickX, BOT+21);
     if (st.tickX + st._tw < 0) { st.tickX = W; st.tick++; }
   }

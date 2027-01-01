@@ -1,0 +1,90 @@
+[
+  {
+    "file": "b10-V3.wav",
+    "frames": 1248000,
+    "sampleRate": 48000,
+    "truePeakApprox4x": 0.6164216470830282,
+    "dBFS": -4.202442368454785,
+    "clippedSamples": 0
+  },
+  {
+    "file": "b12-V3.wav",
+    "frames": 1248000,
+    "sampleRate": 48000,
+    "truePeakApprox4x": 0.5661560643540081,
+    "dBFS": -4.9412767279937215,
+    "clippedSamples": 0
+  },
+  {
+    "file": "b18-V3.wav",
+    "frames": 1248000,
+    "sampleRate": 48000,
+    "truePeakApprox4x": 0.5933191512355939,
+    "dBFS": -4.534232664408667,
+    "clippedSamples": 0
+  },
+  {
+    "file": "b8-V3.wav",
+    "frames": 1248000,
+    "sampleRate": 48000,
+    "truePeakApprox4x": 0.42445055868080633,
+    "dBFS": -7.44345780887752,
+    "clippedSamples": 0
+  },
+  {
+    "file": "c12-V3.wav",
+    "frames": 1248000,
+    "sampleRate": 48000,
+    "truePeakApprox4x": 0.6296424968131226,
+    "dBFS": -4.018119351588839,
+    "clippedSamples": 0
+  },
+  {
+    "file": "d11-V3.wav",
+    "frames": 1248000,
+    "sampleRate": 48000,
+    "truePeakApprox4x": 0.4746977357272414,
+    "dBFS": -6.471656796579075,
+    "clippedSamples": 0
+  },
+  {
+    "file": "e10-V3.wav",
+    "frames": 1248000,
+    "sampleRate": 48000,
+    "truePeakApprox4x": 0.4405573646405218,
+    "dBFS": -7.119950688293893,
+    "clippedSamples": 0
+  },
+  {
+    "file": "e12-V3.wav",
+    "frames": 1248000,
+    "sampleRate": 48000,
+    "truePeakApprox4x": 0.41676903809619753,
+    "dBFS": -7.602091047694332,
+    "clippedSamples": 0
+  },
+  {
+    "file": "h12-V3.wav",
+    "frames": 1248000,
+    "sampleRate": 48000,
+    "truePeakApprox4x": 0.47816728217289417,
+    "dBFS": -6.408402862099598,
+    "clippedSamples": 0
+  },
+  {
+    "file": "r10-V3.wav",
+    "frames": 1248000,
+    "sampleRate": 48000,
+    "truePeakApprox4x": 0.48492763225143737,
+    "dBFS": -6.286461362341738,
+    "clippedSamples": 0
+  },
+  {
+    "file": "t12-V3.wav",
+    "frames": 1248000,
+    "sampleRate": 48000,
+    "truePeakApprox4x": 0.5627390425839327,
+    "dBFS": -4.993859052862976,
+    "clippedSamples": 0
+  }
+]

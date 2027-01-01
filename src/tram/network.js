@@ -9,14 +9,20 @@ const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const DAY=86400;
 const MARGIN = 4.5;
 const stopPoints=stops.map(st=>pos(st.s));
+const orderedGates=limits.every((g,i)=>!i||limits[i-1].s<=g.s);
 // Distant trains accumulate dt between physical updates. Reuse only the
 // track pose, never a visibility decision or a clearance check.
 function currentPose(t){
  const a=t._chainPose;
  if(a&&a.s===t.s&&a.dir===t.dir&&a.cross===t.cross)return a.point;
  const point=pose(t);
- t._chainPose={s:t.s,dir:t.dir,cross:t.cross,point};
+ const entry=a??(t._chainPose={});
+ entry.s=t.s;entry.dir=t.dir;entry.cross=t.cross;entry.point=point;
  return point
+}
+function isLocal(t,p){
+ const q=currentPose(t),dx=q.x-p.x,dz=q.z-p.z;
+ return Math.abs(dx)<=465&&Math.abs(dz)<=465&&Math.hypot(dx,dz)<465;
 }
 const minuteTime=(st,dir)=>dir>0?st.a:st.b;
 export class TramNetwork {
@@ -26,6 +32,22 @@ export class TramNetwork {
   this.queues=stops.map((s,i)=>[4+(i*7)%14,6+(i*3)%11]);this.sources=new Set();
   this.pending=new Map();this.runs=new Map();this.retryAt=0;this.calls=[];
   this.serviceScale=clamp(traffic.settings ? traffic.settings.timeScale||4 : 1,1,4);
+  // These hooks capture the network only. Keep a fresh braking context per
+  // train; neither a previous hardBlock nor a door callback can leak across.
+  this._onTrainEvent=(name,car)=>{
+   if(car.tripId&&(name==='stop'||name==='open'||name==='closed'||name==='depart')){
+    const run=this.runs.get(car.tripId);
+    if(run)this.calls.push({run,name,car,i:name==='depart'?car.i-car.dir:car.i})
+   }else if(name==='open'&&car!==this.focal&&car.i!==endIndex(car.dir)){
+    car.hold=Math.max(car.hold,Math.min(65,car.serviceStart+minuteTime(stops[car.i],car.dir)+stops[car.i].wait-this.time-2));
+    car.initial=car.hold;
+   }
+   if(name==='reverse')this.complete(car);
+   if(car===this.focal)this.event?.(name,car)
+  };
+  this._onLedgerOpen=car=>this.passengers.awaitOpen(car);
+  this._onFinish=car=>{if(car===this.focal)return false;this.complete(car);car.finished=true;return true};
+  this._takeQueue=(i,dir,room)=>{const j=dir>0?0:1,q=this.queues[i],take=Math.min(room,q[j]);q[j]-=take;return take};
  }
  // Bind once, before seed, regardless of which view is active.
  bindPassengerLedger(flow){if(this.seeded||this.live.length||this.runs.size)throw Error('bind tram passengers before seed');
@@ -204,10 +226,13 @@ export class TramNetwork {
     const remaining = (stops[train.i].s - train.s) * train.dir;
     train.priority = null;
     for (const o of limits) {
-      const a = (o.s - train.s) * train.dir,
-        r = this.city.nodes[o.node],
+      const a = (o.s - train.s) * train.dir;
+      // Only the forward bound is fixed. Never assume an upper bound on the
+      // node radius behind the train; read it afresh for every candidate.
+      if(a>320){if(orderedGates&&train.dir>0)break;continue;}
+      const r = this.city.nodes[o.node],
         l = Math.max(o.turn ? 36 : 23, r?.surfaceRadius || 0);
-      if (a < -l - 19 || a > 320) continue;
+      if (a < -l - 19) continue;
       const c = Math.max(train.v, Math.min(50 / 3.6, train.v + Math.max(0, train.a) * MARGIN)),
         h = l + 16 + c * MARGIN + (c * c) / (2 * 1.17) + 7;
       if (
@@ -357,27 +382,18 @@ export class TramNetwork {
    for(let i=0;i<19;i++)for(let j=0;j<2;j++)this.queues[i][j]=Math.min(56,this.queues[i][j]+1+(i*19+minute+j)%5)
   }
   // A distant update may span the 0.19 s batch plus one render tick.
+  const maxClaimAge=Math.max(.23,.19+dt+1e-6);
   for(const [key,h] of this.locks){
-   for(const [train,c] of h.claims)if(train.finished||!this.live.includes(train)||this.time-c.at>Math.max(.23,.19+dt+1e-6))h.claims.delete(train);
+   for(const [train,c] of h.claims)if(train.finished||!this.live.includes(train)||this.time-c.at>maxClaimAge)h.claims.delete(train);
    if(!h.claims.size)this.locks.delete(key);
   }
   const visible=[];
   for(const t of this.live){
-   const local=t===this.focal||dist(currentPose(t),p)<465;
+   const local=t===this.focal||isLocal(t,p);
    t.times+=dt;if(!local&&t.times<.19)continue;
    let left=t.times;t.times=0;
-   const ctx={block:Infinity,reason:'',event:(name,car)=>{
-    if(car.tripId&&(name==='stop'||name==='open'||name==='closed'||name==='depart')){
-     const run=this.runs.get(car.tripId);
-     if(run)this.calls.push({run,name,car,i:name==='depart'?car.i-car.dir:car.i})
-    }else if(name==='open'&&car!==this.focal&&car.i!==endIndex(car.dir)){
-     car.hold=Math.max(car.hold,Math.min(65,car.serviceStart+minuteTime(stops[car.i],car.dir)+stops[car.i].wait-this.time-2));
-     car.initial=car.hold;
-    }
-    if(name==='reverse')this.complete(car);
-    if(car===this.focal)this.event?.(name,car)
-   },ledgerOpen:this.passengers?car=>this.passengers.awaitOpen(car):null,finish:car=>{if(car===this.focal)return false;this.complete(car);car.finished=true;return true},
-   take:(i,dir,room)=>{const j=dir>0?0:1,q=this.queues[i],take=Math.min(room,q[j]);q[j]-=take;return take}};
+   const ctx={block:Infinity,reason:'',event:this._onTrainEvent,
+    ledgerOpen:this.passengers?this._onLedgerOpen:null,finish:this._onFinish,take:this._takeQueue};
    t.staticTime=t.v<.1?t.staticTime+left||left:0;
    // A scheduled train still approaches real intersections outside view.
    // Keep the same yellow/clearance interval across LOD transitions. Local

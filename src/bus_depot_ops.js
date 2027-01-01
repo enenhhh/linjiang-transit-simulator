@@ -128,6 +128,23 @@ function scheduledPhase(trip,now,scale) {
   return now>=trip.parked-(trip.returnYardTime??55)*(trip.circulation??CIRCULATION) ? 'yard-in' : 'deadhead-in';
 }
 
+// History rehearsal and a real playing session independently construct
+// operations around the same immutable city. Opposing timetable turnaround
+// lengths are independent of day, fleet, drivers, and the active time scale.
+// Retain only numeric estimates, not roads, roster, plans, or live trips.
+// Synthetic road graphs and custom duty-road recording remain uncached.
+const turnaroundEstimates=new WeakMap();
+function staticTurnLength(city,from,to){
+  const compute=()=>busDeadheadGeometry(city,from,to)?.length??Infinity;
+  if(!city.buildTimes||!city.roadGeometryEpoch||city.recordDutyRoad||!from||!to)return compute();
+  let memo=turnaroundEstimates.get(city.roadGeometryEpoch);
+  if(!memo)turnaroundEstimates.set(city.roadGeometryEpoch,memo=new Map());
+  const key=from.edge+':'+from.dirSign+':'+from.s+'>'+to.edge+':'+to.dirSign+':'+to.s;
+  if(memo.has(key))return memo.get(key);
+  const value=compute();
+  if(memo.size<2048)memo.set(key,value);
+  return value;
+}
 export class BusDepotOperations {
   constructor(city, depots, factory, scale = 4) {
     this.city=city; this.factory=factory; this.depots=depots; this.scale=scale; this.clock=new BusServiceClock();
@@ -160,7 +177,7 @@ export class BusDepotOperations {
       for (const q of [p,back]) {
         q.next = new Map(); q.prior = new Map();
         const other=q===p?back:p;
-        q.turnLength=busDeadheadGeometry(city,q.end,retainedDutyOrigin(city,other.start,other.line.id))?.length??Infinity;
+        q.turnLength=staticTurnLength(city,q.end,retainedDutyOrigin(city,other.start,other.line.id));
       }
       // Opposite departures form a bipartite graph. Seed it chronologically,
       // then augment only the unpaired slots: a greedy choice early in the

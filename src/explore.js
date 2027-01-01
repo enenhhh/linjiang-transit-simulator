@@ -17,7 +17,7 @@ import { SignalSystem } from './signals.js';
 import { Traffic } from './traffic.js';
 import { nearMapStops } from './minimap.js';
 import { FlowBusPassengers as PassengerSystem } from './flow_bus_passengers.js';
-import { createPlayerAvatar, createPlayerCarMesh, BUS_TYPES, CAR_TYPES } from './vehicles.js';
+import { createPlayerAvatar, createPlayerCarMesh, disposeObject3D, BUS_TYPES, CAR_TYPES } from './vehicles.js';
 import { BusPhysics } from './physics.js';
 import { followRoad, heightOverlap } from './road_vehicle.js';
 import { Announcer } from './audio.js';
@@ -541,8 +541,7 @@ export class ExploreGame {
     if(this.taxi?.driver){if(!silent)this.hud.toast('营运车辆不能收回');return;}
     if (!this.car) return;
     if (this.state.name === 'driving') { if (!silent) this.hud.toast('请先下车'); return; }
-    this.scene.remove(this.car.mesh);
-    this.car.mesh.traverse(o => { if (o.isMesh && o.material && o.material.map && o.material.map.isCanvasTexture) o.material.map.dispose(); });
+    disposeObject3D(this.car.mesh);
     this.car = null;
     if (!silent) this.hud.toast('车辆已收回');
   }
@@ -646,6 +645,7 @@ export class ExploreGame {
     this.passengers?.beginVisualFrame?.();
     const sim = this.simClock ??= new SimTickClock();
     this._collectMetroVisual=true;
+    this.cityFlow?.beginReceiptFrame?.();
     try { if (!this.paused) {
       if(!this.taxi?.panel.el)this.aq.tick(raw);                      // auto quality uses actual render intervals
       this.input.poll(dt);                    // sample edges even on frames with no simulation tick
@@ -662,6 +662,7 @@ export class ExploreGame {
       this.input.pollPause();
       this.state?.updateCamera(0);
     } } finally {
+      this.cityFlow?.endReceiptFrame?.();
       this._collectMetroVisual=false;
       this.metroView?.finishVisualFrame?.();
     }
@@ -832,6 +833,7 @@ export class ExploreGame {
       this.audio.update({ speed: 0, motorLoad: 0, motorRpm: 0, regen: 0, inside: false, doorsMoving: false, indicator: false, raining: false, wind: 0 });
     } catch (e) { /* ignore */ }
     this.taxi?.dispose();
+    if(this.car){disposeObject3D(this.car.mesh);this.car=null;}
     this.input?.dispose();
     try { this.phone?.dispose?.(); } catch (e) { /* ignore */ }
     try { this.route?.dispose(); } catch (e) { /* ignore */ }
@@ -842,7 +844,9 @@ export class ExploreGame {
     this.metroOps?.dispose();
     try { this.metroView?.dispose(); } catch (e) { /* ignore */ }
     try { this.world.dispose?.(); } catch (e) { /* ignore */ }
+    this.cityFlow?.stopSession?.();
     this.scene.clear();
+    this.renderer.renderLists?.dispose();
     this.renderer.setRenderTarget?.(null);
   }
 }

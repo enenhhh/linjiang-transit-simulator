@@ -26,6 +26,17 @@ export function compactSeats() {
   return seats;
 }
 
+// Three r170 clone() constructs the default rounded surface, including a
+// temporary non-indexed geometry, then copy() overwrites every attribute.
+// Start with the zero-rounding constructor but retain both geometry IDs and
+// UUID draws in order. The returned copy still owns all of its vertex data.
+export function copyBusPart(src) {
+  if (src.constructor !== RoundedBoxGeometry) return src.clone();
+  const copy = new RoundedBoxGeometry(1, 1, 1, 0);
+  new THREE.BufferGeometry(); // replaces the temporary in toNonIndexed()
+  return copy.copy(src);
+}
+
 export function compactBody({ext, int, M, box, cyl, geo, colorMat, paint, lamps, axles, wrapSides, T}) {
   const cream = paint, black = colorMat(0x111923,{roughness:.28,metalness:.18}),
     silver = colorMat(0xbac5ce), dark = M.dark, sides = [-1,1];
@@ -207,7 +218,7 @@ export function compactBody({ext, int, M, box, cyl, geo, colorMat, paint, lamps,
       q.fromBufferAttribute(v,i).applyMatrix4(o.matrix);
       const taper=Math.min(1,Math.max(0,(q.y-1.36)/1.21)) * Math.min(1,Math.max(0,(Math.abs(q.z)-2.56)/.29));
       if(taper<=0)continue;
-      if(!local)local=g.clone();
+      if(!local)local=copyBusPart(g);
       q.z-=Math.sign(q.z)*.102*taper;
       q.applyMatrix4(inv);
       local.attributes.position.setXYZ(i,q.x,q.y,q.z);

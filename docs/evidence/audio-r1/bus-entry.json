@@ -1,0 +1,46 @@
+{
+  "selected": {
+    "key": "b8",
+    "voice": "b8",
+    "nodes": 170,
+    "activeV5": false
+  },
+  "move": {
+    "speed": 2.025511357787874,
+    "force": 9309.827444864766,
+    "load": 0.3879094768693653,
+    "ready": true
+  },
+  "audible": {
+    "rms": 0.02910890531599475,
+    "peak": 0.09308555722236633,
+    "state": "running"
+  },
+  "release": {
+    "v3": false
+  },
+  "compact": {
+    "vehicle": "city_electric_6m",
+    "profile": "compact_ev_6m",
+    "v5": true,
+    "bank": 27,
+    "v3": false
+  },
+  "compactAudio": {
+    "rms": 0.017344577899333122,
+    "peak": 0.031048398464918137,
+    "state": "running"
+  },
+  "ride": {
+    "phase": "ride",
+    "onboard": true,
+    "key": "b8",
+    "voice": "b8",
+    "unit": "bus310046",
+    "busId": "bus310046",
+    "cstate": "running"
+  },
+  "errors": [],
+  "net": [],
+  "method": "real offline touch-menu entries; genuine driver input and fixed physical update; controlled real station boarding fixture"
+}

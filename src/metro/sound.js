@@ -231,7 +231,8 @@ export function metroImpact(audio, level, delay = 0) {
   source.connect(a);
   a.connect(audio.spatial);
   source.start(time);
-  source.onended = () => {
+  if (audio._trackTransient) audio._trackTransient(source, a);
+  else source.onended = () => {
     source.disconnect();
     a.disconnect();
   };

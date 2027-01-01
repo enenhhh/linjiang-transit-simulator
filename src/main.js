@@ -75,7 +75,7 @@ let entering = false;
 async function enter(mode, cfg = {}) {
   if (entering || !city) return;
   entering = true;
-  let session;
+  let session, routeTimer;
   const isRail = mode === 'metro', isBus = mode === 'bus', isRide = mode === 'ride';
   const name = isBus ? (cfg.dutyId ? '值班挑战' : '出车运营') :
     isRail ? '驾驶地铁' : isRide ? '模拟乘坐' : '城市漫游';
@@ -118,7 +118,10 @@ async function enter(mode, cfg = {}) {
       if(percent>=55&&!session.cityFlow){
         setProgress(percent,'正在恢复站台与运营客流…');
         await painted();
-        try{session.cityFlow=await takeWarmFlow(city,warm);}
+        try{
+          session.cityFlow=await takeWarmFlow(city,warm);
+          session.cityFlow.loadingReceipts=!!session.cityFlow.warm?.deferredSeconds;
+        }
         catch(error){
           console.warn('[客流历史恢复]',error);
           const f=beginFlowSession(city,scale);await f.prepare();f.setTramScale(scale);
@@ -126,6 +129,26 @@ async function enter(mode, cfg = {}) {
           session.cityFlow=f;
         }
       }
+    }
+    // Use existing paint / shader waits only. Each task can finish the
+    // current route, never wait for this queue before handing input over.
+    if(isBus){
+      const routes=session.traffic.openingRoutes(session.phys);
+      const stats=session.world.stats.openingRoutes={slices:0,ms:0,max:0,done:false};
+      const slice=()=>{
+        const start=performance.now();
+        try{
+          do{
+            if(routes.next().done){stats.done=true;return;}
+          }while(performance.now()-start<4);
+          routeTimer=setTimeout(slice,0);
+        }catch(error){console.warn('[公交路径预备]',error);}
+        finally{
+          const ms=performance.now()-start;
+          stats.slices++;stats.ms+=ms;stats.max=Math.max(stats.max,ms);
+        }
+      };
+      routeTimer=setTimeout(slice,0);
     }
     setProgress(95, '正在绘制首帧…');
     await painted();
@@ -142,6 +165,8 @@ async function enter(mode, cfg = {}) {
     setProgress(100, '准备就绪');
     await painted();
     audio.resumeIfNeeded?.();
+    clearTimeout(routeTimer);
+    if(session.cityFlow)session.cityFlow.loadingReceipts=false;
     session.begin();
     if (isBus) game = session;
     else if (isRail) metro = session;
@@ -153,6 +178,8 @@ async function enter(mode, cfg = {}) {
     ui.showMainMenu(city.lines, BUS_TYPES, city);
     ui.toast(name + '启动失败：' + e.message, 'warn', 6000);
   } finally {
+    clearTimeout(routeTimer);
+    if(session?.cityFlow)session.cityFlow.loadingReceipts=false;
     entering = false;
     hideLoading(); syncMode(); checkPlayArea();
   }

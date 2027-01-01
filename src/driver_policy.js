@@ -5,7 +5,8 @@ export function changeSignal(a,signal,scale,d,now) {
   const remaining=signal.remain/Math.max(.5,scale||1);
   if(!dc)return false;
   if(signal.color!==dc.seenPhase||signal.remain>(dc.seenRemain??Infinity)+.1){
-    delete dc.runRed;delete dc.yellowGo;
+    // Undefined is the unresolved choice, not a red/yellow permission.
+    dc.runRed=dc.yellowGo=undefined;
   }
   dc.seenPhase=signal.color;dc.seenRemain=signal.remain;
   if(signal.color!=='yellow')return false;

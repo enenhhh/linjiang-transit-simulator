@@ -72,7 +72,7 @@ export class MetroDriveGame {
     this.scene.add(this.headLight, this.headLight.target);
     this.lights = { on: true, high: false }; this.wiper = this.weather === 'rain';
     // ---------- 音频 / 报站 ----------
-    this.maudio = new MetroAudio(this.audio);
+    this.maudio = new MetroAudio(this.audio, {trainFirst: true});
     this.ann = new Announcer(this.audio); this.ann.setVoice(S.voiceAnnounce !== false);
     // ---------- HUD / 输入 ----------
     yield [70, '正在连接驾驶仪表与控制台…'];
@@ -487,6 +487,10 @@ export class MetroDriveGame {
           Math.atan2(-this.camera.matrixWorld.elements[8], -this.camera.matrixWorld.elements[10])
         )
       : null;
+    if (this.audio.ctx && this.maudio.ctx !== this.audio.ctx) {
+      this.maudio.dispose();
+      this.maudio = new MetroAudio(this.audio, {trainFirst: true});
+    }
     this.maudio.update({
       ...f,
       platform: d,
@@ -564,6 +568,7 @@ export class MetroDriveGame {
     this.ops?.dispose();
     try { this.view?.dispose(); } catch (e) { console.warn(e); }
     for (const s of [this.traffic, this.world]) try { s?.dispose?.(); } catch (e) { console.warn(e); }
+    this.cityFlow?.stopSession?.();
     this.scene.traverse(o => { if (o.geometry) o.geometry.dispose?.(); });
     this.scene.clear();
     this.renderer.renderLists.dispose();

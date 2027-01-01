@@ -238,9 +238,14 @@ function storePrefix(slot,indices,n) {
   const bytes=n*indices.BYTES_PER_ELEMENT;
   if (bytes>prefixLimit/4) {dropPrefix(slot);return;}
   if (!slot.packed || slot.packed.length<n) {
+    const oldLength = slot.packed?.length || 0;
     dropPrefix(slot);
     while(prefixBytes+bytes>prefixLimit)dropPrefix(prefixStore.keys().next().value);
-    slot.packed=new indices.constructor(n);prefixBytes+=bytes;
+    // Grow in small steps where space permits, never evict just for slack.
+    const room = Math.min(prefixLimit / 4, prefixLimit - prefixBytes);
+    const capacity = Math.min(indices.length, Math.floor(room / indices.BYTES_PER_ELEMENT),
+      Math.max(n, Math.ceil(oldLength * 1.25)));
+    slot.packed=new indices.constructor(capacity);prefixBytes+=slot.packed.byteLength;
   }
   slot.packed.set(indices.subarray(0,n));touchPrefix(slot);
 }
@@ -270,18 +275,30 @@ export function* cullStaticMeshSteps(mesh,size=220,fine=false,staged=true,farMas
     packed: null, n: 0, filter: k !== 0,
   }));
   const screenSlotMap = new WeakMap();
-  let nextScreenSlot = 1, activeSlot = null;
+  let nextScreenSlot = 1, activeSlot = null, needsBackup = false;
   // Streaming can reveal or replace roads even with a stationary camera.
   const maskOffsets = farMask && roadMaskOffsets(geo, farMask);
   const count=position.count,order=geo.attributes.emit?null:yield* compactCornersSteps(geo,false,staged);
   const Index = position.count > 65535 ? Uint32Array : Uint16Array;
   geo.setIndex(new THREE.BufferAttribute(new Index(count), 1).setUsage(THREE.DynamicDrawUsage));
   geo.setDrawRange(0, 0);
-  geo.addEventListener('dispose',()=>{for(const slot of slots)dropPrefix(slot)});
+  geo.addEventListener('dispose',()=>{
+    activeSlot = null; needsBackup = false;
+    for(const slot of slots)dropPrefix(slot);
+  });
+  // The live index is authoritative for the active pass. Do not duplicate it
+  // as the camera moves; save only its final prefix before another pass writes.
+  const backupActive = () => {
+    if (needsBackup) storePrefix(activeSlot, geo.index.array, activeSlot.n);
+    needsBackup = false;
+  };
   const applySlot = s => {
     if (activeSlot === s) return;
-    geo.index.array.set(s.packed.subarray(0, s.n));
+    // Protect the incoming prefix from eviction while saving the outgoing
+    // one: both together fit (each <= 1/4 of the LRU budget).
     touchPrefix(s);
+    backupActive();
+    if (s.n) geo.index.array.set(s.packed.subarray(0, s.n));
     geo.setDrawRange(0, s.n);
     uploadPrefix(geo.index, s.n);
     activeSlot = s;
@@ -301,7 +318,8 @@ export function* cullStaticMeshSteps(mesh,size=220,fine=false,staged=true,farMas
         const idx = nextScreenSlot; nextScreenSlot = nextScreenSlot >= 3 ? 1 : nextScreenSlot + 1;
         slot = slots[idx];
         slot.binding = {idx}; screenSlotMap.set(camera, slot.binding);
-        if(activeSlot === slot)activeSlot=null;dropPrefix(slot);
+        if (activeSlot === slot) { activeSlot = null; needsBackup = false; }
+        dropPrefix(slot);
         slot.cached = false; slot.previousN = 0; slot.lastMaskVersion = -1; slot.n = 0;
       }
     } else slot = slots[0];
@@ -326,17 +344,19 @@ export function* cullStaticMeshSteps(mesh,size=220,fine=false,staged=true,farMas
     // its plane by >1m and GPU FrontSide would cull it. This proof is in
     // mesh-local coordinates and holds even with non-uniform transforms.
     if(filter && (!Number.isFinite(slot.eye.x)||!Number.isFinite(slot.eye.y)||!Number.isFinite(slot.eye.z)||cameraPoint.distanceToSquared(slot.eye)>9))dirty=true;
-    if (slot.cached && !dirty && slot.lastView.equals(projection) && (slot.packed || activeSlot===slot)) { applySlot(slot); return; }
+    const available = activeSlot === slot || slot.n === 0 || slot.packed;
+    if (slot.cached && !dirty && slot.lastView.equals(projection) && available) { applySlot(slot); return; }
     slot.lastView.copy(projection); slot.cached = true; slot.lastMaskVersion = maskVersion;
     const planes = frustum.setFromProjectionMatrix(projection).planes;
     const selected = visible(planes); // shared spanSelector view: copy/compare immediately, never retain reference
     if (selected.length !== slot.previousN) dirty = true;
     else if (!dirty) for (let j = 0; j < selected.length; j++) if (selected[j] !== slot.previous[j]) { dirty = true; break; }
-    if (!dirty && (slot.packed || activeSlot===slot)) { applySlot(slot); return; }
+    if (!dirty && available) { applySlot(slot); return; }
     if(!slot.previous || slot.previous.length < selected.length)slot.previous=new Uint32Array(selected.length);
     slot.previous.set(selected); slot.previousN = selected.length;
     if (filter && dirty) slot.eye.copy(cameraPoint);
     const indices = geo.index.array;
+    if (activeSlot !== slot) backupActive();
     let n = 0;
     for (let j = 0; j < selected.length; j++) {
       const i = selected[j]*8;
@@ -356,7 +376,8 @@ export function* cullStaticMeshSteps(mesh,size=220,fine=false,staged=true,farMas
     }
     slot.n = n;
     geo.setDrawRange(0,n);uploadPrefix(geo.index,n);activeSlot=slot;
-    storePrefix(slot,indices,n);
+    needsBackup = n > 0;
+    if (!n && slot.packed) dropPrefix(slot);
   };
   mesh.onBeforeRender = (renderer, scene, camera) => select(camera, true);
   mesh.onBeforeShadow = (renderer, object, camera, shadowCamera) => select(shadowCamera, false);

@@ -7,11 +7,12 @@ export const stops=T1.stops, clamp=(v,l,h)=>Math.max(l,Math.min(h,v));
 export const SPEC=Object.freeze({length:30,accel:1.30,brake:1.50,fast:1.80,emergency:2.55,capacity:168});
 const pts=T1.path, dist=[0];
 for(let i=1;i<pts.length;i++)dist.push(dist[i-1]+Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]));
+const trackLength=dist[dist.length-1],identity=x=>x;
 const smooth=x=>{x=clamp(x,0,1);return x*x*(3-2*x)};
-const lower=(a,s,get=x=>x)=>{let l=0,h=a.length;while(l<h){const i=(l+h)>>1;if(get(a[i])<s)l=i+1;else h=i}return l};
+const lower=(a,s,get=identity)=>{let l=0,h=a.length;while(l<h){const i=(l+h)>>1;if(get(a[i])<s)l=i+1;else h=i}return l};
 const chain=o=>o.s;
 export function centre(s){
- const t=s*dist.at(-1)/T1.len,i=clamp(lower(dist,t),1,dist.length-1),u=(t-dist[i-1])/(dist[i]-dist[i-1]);
+ const t=s*trackLength/T1.len,i=clamp(lower(dist,t),1,dist.length-1),u=(t-dist[i-1])/(dist[i]-dist[i-1]);
  const a=pts[i-1],b=pts[i];
  return {x:a[0]+(b[0]-a[0])*u,z:a[1]+(b[1]-a[1])*u};
 }
@@ -53,9 +54,21 @@ export function tramBodyParts(t){
 export const endIndex=dir=>dir===1?18:0;
 export const terminal=t=>stops[endIndex(t.dir)];
 export const limits=T1.gates.map(g=>({...g,r:g.turn?53:36,kmh:g.turn?20:40}));
+// Static line geometry only. Include both ends of each cell and retain gate
+// order, so the exact distance test and ties below still decide the result.
+const profileCell=128;
+function profileIndex(dir){
+ return Array.from({length:Math.ceil(T1.len/profileCell)},(_,i)=>{
+  const lo=i*profileCell,hi=lo+profileCell;
+  return limits.filter(g=>(g.s-(dir>0?hi:lo))*dir<=240 && (g.s-(dir>0?lo:hi))*dir>=-g.r);
+ });
+}
+const forwardProfile=profileIndex(1),reverseProfile=profileIndex(-1);
 export function profile(s,dir) {
  let limit=50,cap=50/3.6,next=null;
- for(const g of limits){
+ const index=dir===1?forwardProfile:dir===-1?reverseProfile:null;
+ const gates=index?.[Math.floor(s/profileCell)]??limits;
+ for(const g of gates){
   const d=(g.s-s)*dir;
   if(d < -g.r||d>240)continue;
   if(d<=g.r)limit=Math.min(limit,g.kmh);

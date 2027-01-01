@@ -76,6 +76,21 @@ export class Track {
 
 // ---------------- 列车行进路径（可跨渡线） ----------------
 // 由若干 piece 组成：{elem, kind:'main'|'diag', track?, xo?, i0, i1, d0, d1, s0, s1, dirS(+1/-1 沿 s 方向)}
+// 仅给整条路径为单段、且 distOf 沿行进方向单调的不可变几何做标记。
+// 段内插值单调；再检查 t=1 时的浮点结果不越过下一顶点，保证跨段也单调。
+const orderedSinglePaths = new WeakSet();
+function hasOrderedInverse({ pieces, n, d, s }) {
+  const p = pieces[0];
+  if (pieces.length !== 1 || n < 2 || p.i0 !== 0 || p.i1 !== n - 1 ||
+      (p.dirS !== 1 && p.dirS !== -1) || !Number.isFinite(d[n - 1])) return false;
+  for (let i = 1; i < n; i++) {
+    const ds = (s[i] - s[i - 1]) * p.dirS;
+    if (!(ds > 0 && Number.isFinite(ds) && d[i] > d[i - 1]) ||
+        lerp(d[i - 1], d[i], 1) !== d[i]) return false;
+  }
+  return true;
+}
+
 export class TrackPath {
   constructor(lineId, pts, pieces, meta = {}) {
     this.lineId = lineId; this.meta = meta;
@@ -90,6 +105,7 @@ export class TrackPath {
       if(same)same.push(P);else this.byElement.set(P.elem,[P]);
     }
     this.length = this.d[n - 1];
+    if (hasOrderedInverse(this)) orderedSinglePaths.add(this);
     // Immutable geometry. A 16 m bucket identifies the preceding sample;
     // always resolve against actual arc lengths, including repeated stations
     // and unevenly spaced curve vertices. No rounding of the queried pose.
@@ -99,6 +115,9 @@ export class TrackPath {
       while (i < n - 2 && this.d[i + 1] <= b * 16) i++;
       bins[b] = i;
     }
+  }
+  get orderedSinglePiece() {
+    return orderedSinglePaths.has(this) && this.distOf === TrackPath.prototype.distOf ? this.pieces[0] : null;
   }
   _i(d) {
     if (!(d >= 0)) return 0; // covers NaN as in upper_bound

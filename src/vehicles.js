@@ -1,10 +1,10 @@
-import { CITY_ELECTRIC_6M, compactBody, compactCabin, compactConsole, compactDoor, compactSeats, compactSeatGeo, compactFar } from './city_electric_6m.js';
+import { CITY_ELECTRIC_6M, compactBody, compactCabin, compactConsole, compactDoor, compactSeats, compactSeatGeo, compactFar, copyBusPart } from './city_electric_6m.js';
 import { localDoors } from './door_geometry.js';
 import {personGeometry} from './indoor_people.js';
 import { cabinMotion } from './bus_cabin.js';
 import {citizenRider} from './city_cyclist.js';
 import {GeoBuilder,hex as bikeColor} from './city_geo.js';
-import { BUS_TEXT_FONT, BUS_NUMBER_FONT, busDisplayFontsSettled, prepareBusDisplayFonts } from './bus_display_fonts.js';
+import { BUS_TEXT_FONT, BUS_NUMBER_FONT, busDisplayFontsSettled, prepareBusDisplayFonts, measureBusText } from './bus_display_fonts.js';
 // 车辆建模：公交车（精细外观+内饰）、社会车辆、自行车/电动车、行人
 // 局部坐标：车头 +z，右侧 = -x（车门侧），左侧 = +x（驾驶座侧）。
 import * as THREE from 'three';
@@ -345,6 +345,36 @@ const [LED_ICE, LED_MINT, LED_GLOW, LED_FIRE, LED_EMBER] = new Uint32Array(new U
   235, 249, 255, 255,  62, 255, 192, 255,  72, 118, 122, 255,
   255, 85, 40, 255,    142, 48, 12, 255,
 ]).buffer);
+// Same initial raster across vehicles on the same service. Preserve individual
+// animation/texture state, and only cache zero-phase rasters: moving glyphs
+// retain their original per-vehicle draw and scroll position. ImageData
+// snapshots own their bytes; no live canvas or vehicle survives in the cache.
+const ledInitialRasters = new Map();
+let ledRasterFonts, ledRasterReady, ledRasterBytes = 0;
+function ledInitialKey(led, cfg) {
+  const fonts = globalThis.document?.fonts;
+  if (typeof ImageData !== 'function' || !busDisplayFontsSettled() || fonts?.status !== 'loaded' ||
+      led._scrollX !== 0 || led._animFrame !== 0 || cfg.mode === 'turn') return null;
+  if (ledRasterFonts !== fonts || ledRasterReady !== fonts.ready) {
+    ledInitialRasters.clear(); ledRasterBytes = 0; ledRasterFonts = fonts; ledRasterReady = fonts.ready;
+  }
+  return JSON.stringify([led.canvas.width,led.canvas.height,document.documentElement?.dir,document.documentElement?.lang,cfg]);
+}
+function rememberLedInitial(key, led, image, cabin) {
+  if (key == null || ledRasterFonts.status !== 'loaded' || ledRasterReady !== ledRasterFonts.ready) return;
+  const bytes=image.data.byteLength;
+  if (bytes > 2097152) return;
+  if (ledInitialRasters.has(key)) return;
+  while (ledRasterBytes + bytes > 2097152 && ledInitialRasters.size) {
+    const oldest=ledInitialRasters.keys().next().value;
+    ledRasterBytes-=ledInitialRasters.get(oldest).image.data.byteLength;
+    ledInitialRasters.delete(oldest);
+  }
+  const saved=new ImageData(image.data.slice(),image.width,image.height);
+  ledInitialRasters.set(key,{image:saved,span:led._scrollSpan,
+    metrics:cabin?[led._labelW,led._textW,led._midY]:null});
+  ledRasterBytes+=bytes;
+}
 const CABIN_VIEW = 240; // 预留右边 16 列，两个点阵刷新之间只移动材质 UV，不逐帧读写像素。
 function ledBuffer(g, w, h) {
   const key = w * 65536 + h;
@@ -372,6 +402,14 @@ function makeLedTexture(w = 512, h = 64, route = false) {
 function renderLed(led) {
   const { canvas: c, _cfg: cfg } = led; if (!cfg) return;
   const g = c.getContext('2d', { willReadFrequently: true }), w = c.width;
+  const rasterKey=ledInitialKey(led,cfg);
+  const cached=rasterKey==null?null:ledInitialRasters.get(rasterKey);
+  if(cached){
+    led._scrollSpan=cached.span;
+    if(cached.metrics){led._measure=cfg;[led._labelW,led._textW,led._midY]=cached.metrics;}
+    g.putImageData(cached.image,0,0);
+    return;
+  }
   const buf = ledBuffer(g, w, c.height);
   const { o, image, pixels, cw, ch } = buf;
   const cabin = cfg.mode === 'cabin';
@@ -382,7 +420,7 @@ function renderLed(led) {
   o.textBaseline = 'middle'; o.textAlign = 'left';
   const font = BUS_TEXT_FONT;
   const inkCenteredY = (text, centerY) => {
-    const m = o.measureText(String(text || ''));
+    const m = measureBusText(o, String(text || ''));
     return Number.isFinite(m.actualBoundingBoxAscent) && Number.isFinite(m.actualBoundingBoxDescent)
       ? centerY + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2
       : centerY;
@@ -390,7 +428,7 @@ function renderLed(led) {
   const drawMarquee = (text, x, avail, fs, y, scrollX, align = 'center') => {
     text = String(text || '');
     o.font = `800 ${fs}px ${font}`;
-    const metrics = o.measureText(text), tw = metrics.width;
+    const metrics = measureBusText(o, text), tw = metrics.width;
     const centerY = y ?? ch / 2;
     const midY = Number.isFinite(metrics.actualBoundingBoxAscent) && Number.isFinite(metrics.actualBoundingBoxDescent)
       ? centerY + (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2
@@ -413,8 +451,8 @@ function renderLed(led) {
     o.font = `700 ${fs}px ${font}`;
     if (led._measure !== cfg) {
       led._measure = cfg;
-      led._labelW = o.measureText(label).width;
-      led._textW = led._labelW + o.measureText(cfg.text).width;
+      led._labelW = measureBusText(o, label).width;
+      led._textW = led._labelW + measureBusText(o, cfg.text).width;
       led._midY = inkCenteredY(label + cfg.text, ch / 2);
     }
     led._scrollSpan = Math.max(0, led._textW + 6 - CABIN_VIEW);
@@ -430,8 +468,8 @@ function renderLed(led) {
     const sideFs = Math.min(ch * 0.56, 18);
     let numberFs = Math.min(ch * 0.9, 29);
     o.font = `900 ${numberFs}px ${font}`;
-    while (o.measureText(lineName).width > cw * 0.42 && numberFs > 8) { numberFs = Math.max(8, numberFs - 1); o.font = `900 ${numberFs}px ${font}`; }
-    const numberW = o.measureText(lineName).width;
+    while (measureBusText(o, lineName).width > cw * 0.42 && numberFs > 8) { numberFs = Math.max(8, numberFs - 1); o.font = `900 ${numberFs}px ${font}`; }
+    const numberW = measureBusText(o, lineName).width;
     const centerGap = Math.max(2, Math.ceil(sideFs * 0.25));
     const centerHalf = numberW / 2 + centerGap;
     const leftAvail = Math.max(1, Math.floor(centerX - centerHalf - edge));
@@ -441,7 +479,7 @@ function renderLed(led) {
     const s1 = drawMarquee(leftText, edge, leftAvail, sideFs, centerY, led._scrollX, 'right');
     const s2 = drawMarquee(rightText, rightX, rightAvail, sideFs, centerY, led._scrollX, 'left');
     o.fillStyle = '#ff4245'; o.textAlign = 'center'; o.font = `900 ${numberFs}px ${font}`;
-    const numberMetrics = o.measureText(lineName);
+    const numberMetrics = measureBusText(o, lineName);
     const numberOffsetX = Number.isFinite(numberMetrics.actualBoundingBoxLeft) && Number.isFinite(numberMetrics.actualBoundingBoxRight)
       ? (numberMetrics.actualBoundingBoxLeft - numberMetrics.actualBoundingBoxRight) / 2
       : 0;
@@ -452,8 +490,8 @@ function renderLed(led) {
     const text = String(cfg.text || '');
     let fs = Math.min(ch * 0.78, 24);
     o.fillStyle = '#ffa31a'; o.textAlign = 'center'; o.font = `800 ${fs}px ${font}`;
-    while (o.measureText(text).width > cw - 8 && fs > 10) { fs -= 1; o.font = `800 ${fs}px ${font}`; }
-    if (o.measureText(text).width <= cw - 8) {
+    while (measureBusText(o, text).width > cw - 8 && fs > 10) { fs -= 1; o.font = `800 ${fs}px ${font}`; }
+    if (measureBusText(o, text).width <= cw - 8) {
       o.fillText(text, cw / 2, inkCenteredY(text, ch / 2));
       led._scrollSpan = 0;
     } else {
@@ -487,11 +525,11 @@ function renderLed(led) {
     const line = String(cfg.lineName || '公交').replace(/路$/, '') || '公交';
     const x0 = arrowW + 5, avail = Math.max(1, cw - x0);
     let nfs = Math.min(ch * 0.9, 29); o.font = `900 ${nfs}px ${font}`;
-    while (o.measureText(line).width > avail * 0.42 && nfs > 8) { nfs -= 1; o.font = `800 ${nfs}px ${font}`; }
+    while (measureBusText(o, line).width > avail * 0.42 && nfs > 8) { nfs -= 1; o.font = `800 ${nfs}px ${font}`; }
     o.fillStyle = '#ff4245'; o.textAlign = 'left'; o.fillText(line, x0, inkCenteredY(line, centerY));
-    const lx = x0 + o.measureText(line).width + 4;
+    const lx = x0 + measureBusText(o, line).width + 4;
     let lfs = Math.min(ch * 0.64, 18); o.font = `800 ${lfs}px ${font}`;
-    while (o.measureText(label).width > cw - lx && lfs > 8) { lfs -= 1; o.font = `700 ${lfs}px ${font}`; }
+    while (measureBusText(o, label).width > cw - lx && lfs > 8) { lfs -= 1; o.font = `700 ${lfs}px ${font}`; }
     o.fillStyle = '#ffa31a'; o.fillText(label, lx, inkCenteredY(label, centerY));
   } else {
     const text = cfg.text || '';
@@ -510,6 +548,7 @@ function renderLed(led) {
       pixels[j] = lit ? (d[i] > 2*d[i+1] ? label : body) : LED_DIM;
       pixels[j+1] = pixels[j+w] = lit ? glow : LED_BG;
     }
+    rememberLedInitial(rasterKey,led,image,true);
     g.putImageData(image, 0, 0);
     return;
   }
@@ -520,6 +559,7 @@ function renderLed(led) {
       pixels[j] = r > 90 ? (r > d[i + 1] * 2 ? LED_RED : LED_AMBER) : LED_DIM;
     }
   }
+  rememberLedInitial(rasterKey,led,image,false);
   g.putImageData(image, 0, 0);
 }
 function drawLed(led, value, sub) {
@@ -717,7 +757,7 @@ function indexOfPart(src) {
 }
 function indexedCopy(geometry) {
   if (geometry.index) return new THREE.BufferGeometry().copy(geometry);
-  const g = geometry.clone();
+  const g = copyBusPart(geometry);
   g.setIndex(indexOfPart(g));
   return g;
 }
@@ -742,6 +782,53 @@ function bakePart(o, transform, c) {
 function fixedLocalMatrix(o){
   o.updateMatrix();o.matrixAutoUpdate=false;o._fixedLocalMatrix=true;return o;
 }
+// Static vehicle parts with a conventional indexed layout can be transformed
+// into their final slices directly. Atypical shapes still use mergeGeometries.
+function packedFloat(a, size) {
+  return (a?.constructor === THREE.Float32BufferAttribute || a?.constructor === THREE.BufferAttribute) &&
+    a.array instanceof Float32Array && a.itemSize === size && !a.normalized && a.gpuType === THREE.FloatType;
+}
+function mergeIndexedParts(list) {
+  let vertices = 0, indices = 0;
+  for (const {geometry: g} of list) {
+    const {position, normal, uv} = g.attributes, idx = g.index;
+    if (idx?.constructor !== THREE.Uint16BufferAttribute || idx.normalized || idx.itemSize !== 1 ||
+        !packedFloat(position, 3) || !packedFloat(normal, 3) || !packedFloat(uv, 2) ||
+        position.count !== normal.count || position.count !== uv.count ||
+        g.morphTargetsRelative || Object.keys(g.morphAttributes).length ||
+        Object.keys(g.attributes).length !== 3) return null;
+    vertices += position.count; indices += idx.count;
+  }
+  // 65535 is reserved for primitive restart. Leave wide meshes to Three.
+  if (vertices > 65535) return null;
+  const index = new THREE.Uint16BufferAttribute(indices, 1);
+  const position = new Float32Array(vertices * 3), normal = new Float32Array(vertices * 3);
+  const uv = new Float32Array(vertices * 2);
+  let base = 0, dst = 0;
+  for (const o of list) {
+    o.updateMatrix();
+    const src = o.geometry, a = src.attributes, end = base + a.position.count;
+    const p = position.subarray(base * 3, end * 3), n = normal.subarray(base * 3, end * 3);
+    p.set(a.position.array); n.set(a.normal.array); uv.set(a.uv.array, base * 2);
+    // Keep one temporary geometry per part: Three generates UUIDs from the
+    // game's random stream. The original matrix and normal operations still
+    // round to Float32 once, but no longer need private copies of index / UV.
+    const part = new THREE.BufferGeometry();
+    part.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    part.setAttribute('normal', new THREE.BufferAttribute(n, 3));
+    part.applyMatrix4(o.matrix);
+    part.dispose();
+    const ids = src.index.array;
+    for (let i = 0; i < ids.length; i++) index.array[dst++] = base + ids[i];
+    base = end;
+  }
+  const merged = new THREE.BufferGeometry().setIndex(index);
+  const data = {position, normal, uv};
+  for (const name of Object.keys(list[0].geometry.attributes)) {
+    merged.setAttribute(name, new THREE.BufferAttribute(data[name], name === 'uv' ? 2 : 3));
+  }
+  return merged;
+}
 function mergeStatic(parent, skip) {
   parent.updateMatrix();
   const by = new Map();
@@ -752,15 +839,19 @@ function mergeStatic(parent, skip) {
   }
   for (const [m, list] of by) {
     if (list.length < 2) continue;
-    const geos = list.map(o => {
-      o.updateMatrix();
-      const g = indexedCopy(o.geometry);
-      for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
-      return g.applyMatrix4(o.matrix);
-    });
-    const mm = fixedLocalMatrix(new THREE.Mesh(mergeGeometries(geos), m));
+    let merged = mergeIndexedParts(list);
+    if (!merged) {
+      const geos = list.map(o => {
+        o.updateMatrix();
+        const g = indexedCopy(o.geometry);
+        for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
+        return g.applyMatrix4(o.matrix);
+      });
+      merged = mergeGeometries(geos);
+      geos.forEach(g => g.dispose());
+    }
+    const mm = fixedLocalMatrix(new THREE.Mesh(merged, m));
     mm.castShadow = list.some(o => o.castShadow); mm.receiveShadow = list.some(o => o.receiveShadow);
-    geos.forEach(g => g.dispose());
     list.forEach(o => parent.remove(o));
     parent.add(mm);
   }
@@ -2672,10 +2763,18 @@ export function createPlayerCarMesh(typeKey = 'sedan', color = 0xd8dde3, hire=nu
     fadeIn(k) {
       if (!g.userData._fadeMats) {
         const list = [];
-        g.traverse(o => { if (o.isMesh && !skip.has(o) && o.material && !o.material.transparent) { o.material = o.material.clone(); o.material.transparent = true; list.push(o.material); } });
+        g.traverse(o => { if (o.isMesh && !skip.has(o) && o.material && !o.material.transparent) {
+          o.material = o.material.clone();
+          // The fade clone is private even when the original came from MAT.
+          o.material.userData.shared = false;
+          o.material.transparent = true; list.push(o.material);
+        } });
         g.userData._fadeMats = list;
       }
-      for (const m of g.userData._fadeMats) { m.opacity = k; m.transparent = k < 0.999; m.depthWrite = k > 0.5; m.needsUpdate = true; }
+      for (const m of g.userData._fadeMats) {
+        m.opacity = k; m.depthWrite = k > 0.5;
+        if(m.transparent !== (k < 0.999)){m.transparent=k < 0.999;m.needsUpdate=true;}
+      }
       if (k >= 0.999) g.userData._fadeMats = [] ;
     },
   });

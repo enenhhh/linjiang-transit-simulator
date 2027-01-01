@@ -1,7 +1,7 @@
 import {T1,stops,limits,pos,pose,clamp} from './ops.js';
 import {ACCESS_WIDTH,ACCESS_Y,METRO_ACCESS_Y,metroApronRects,metroApronPoint} from './ped_access.js';
 import {tramArrivalStatus,tramArrivalLabel} from './public_info.js';
-import {THREE,MB,C,group,finish,white,dark,ink,red,steel,gold,aqua,screen,text,person,dispose,buildTrain,updateTrain} from './model.js';
+import {THREE,MB,C,group,finish,white,dark,ink,red,steel,gold,aqua,screen,text,person,dispose,TrainShapes,buildTrain,updateTrain} from './model.js';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const at=(p,u,y)=>[p.x+Math.cos(p.h)*u,y,p.z-Math.sin(p.h)*u];
 const rail=C(0xa6b0b5),slab=C(0x87928e),turf=C(0x748b68);
@@ -176,7 +176,10 @@ const gates=limits.map(g=>({p:pos(g.s),g}));
 const tiles=[];for(let lo=-24;lo<T1.len+24;lo+=192)tiles.push({lo,p:pos(lo+96)});
 const stations=stops.map(st=>pos(st.s));
 export class TramView{
- constructor(scene,net){this.scene=scene;this.net=net;this.models=new Map();this.tiles=new Map();this.stations=new Map();this.heads=new Map();this.delay=0}
+ constructor(scene,net){
+  this.scene=scene;this.net=net;this.shapes=new TrainShapes();
+  this.models=new Map();this.tiles=new Map();this.stations=new Map();this.heads=new Map();this.delay=0
+ }
  update(p,live,dt){
   const n=this.net;
   if((this.delay-=dt)<=0||!this.where||dist(this.where,p)>55){
@@ -203,11 +206,21 @@ export class TramView{
   }
   for(const o of this.heads.values())aspect(o,n);
   for(const [t,o] of this.models)if(!live.includes(t)){dispose(o.r);this.models.delete(t)}
+  let prepare=false;
   for(const t of live){
    let o=this.models.get(t);const d=dist(pose(t),p),fine=t===n.focal||d<(o?.fine?105:75);
-   if(!o||o.fine!==fine){if(o)dispose(o.r);o=buildTrain(this.scene,fine);this.models.set(t,o)}
+   if(!o||o.fine!==fine){
+    if(o)dispose(o.r);
+    o=buildTrain(this.scene,fine,this.shapes);this.models.set(t,o)
+   }else if(!fine&&d<105)prepare=true;
    updateTrain(o,t,n.seconds)
   }
+  // Only in the existing LOD overlap, once per tick, never on first sight.
+  if(prepare)this.shapes.prepare(dt)
  }
- dispose(){for(const map of [this.tiles,this.stations,this.models,this.heads]){for(const o of map.values())dispose(o.r||o);map.clear()}if(this.yard)dispose(this.yard)}
+ dispose(){
+  for(const map of [this.tiles,this.stations,this.models,this.heads]){for(const o of map.values())dispose(o.r||o);map.clear()}
+  if(this.yard)dispose(this.yard);
+  this.shapes.dispose()
+ }
 }

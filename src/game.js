@@ -668,12 +668,17 @@ export class Game {
     const sim = this.simClock ??= new SimTickClock(), wasActive=!this.paused && !this.ended && !this._serviceChoice;
     if (!this.ended && !this._serviceChoice) this.input.pollPad(dt);   // pad can resume; never replay paused wall time
     const active = !this.paused && !this.ended && !this._serviceChoice;
-    if (wasActive && active) sim.advance(raw*(this._inspectRate??1), tick => {
-      if (this.paused || this.ended || this._serviceChoice) return false;
-      this.update(tick);
-      if (this.metroView && !this.paused && !this.ended)
-        this.metroOps.update(tick, { clockOwner:false, timeOfDay:this.tod, focus:{x:this.phys.x,z:this.phys.z}, wet:this.weather==='rain' });
-    });
+    if (wasActive && active) {
+      this.cityFlow?.beginReceiptFrame?.();
+      try {
+        sim.advance(raw*(this._inspectRate??1), tick => {
+          if (this.paused || this.ended || this._serviceChoice) return false;
+          this.update(tick);
+          if (this.metroView && !this.paused && !this.ended)
+            this.metroOps.update(tick, { clockOwner:false, timeOfDay:this.tod, focus:{x:this.phys.x,z:this.phys.z}, wet:this.weather==='rain' });
+        });
+      } finally { this.cityFlow?.endReceiptFrame?.(); }
+    }
     this.world?.finishVisualFrame?.();
     this.traffic?.finishVisualFrame?.();
     this.passengers?.finishVisualFrame?.();
@@ -859,7 +864,7 @@ export class Game {
       this.world.updateArrivalBoards({ arrivals: predictStopArrivals(city, this.transfer ? this.traffic.getBuses() : [...this.traffic.getBuses(), playerBus]),
         tod: this.tod, weather: this.weather, simT: this.simT, timeScale: S.timeScale || 4 });
     }
-    this.audio.update({ speed: P.speed, motorLoad: P.motorLoad, motorRpm: P.motorRpm, regen: P.regen, inside: this.rig.inside, rough: !!e.rough, bump: P.bump, latAccel: P.latAccel, indicator: inp.indicator, indicatorBlink: this.blink, bus: this.driverPower.lv, ready:this.driverPower.ready, drive: this.type && this.type.drive, soundProfile:this.type?.soundProfile, tractionEffort:ctrl.throttle, brakeEffort:ctrl.brake, doorProgress:this.doorT[0], doorDt:dt, poles: this._polesUp !== false, doorsMoving: this.doorT.some((v, i) => v > 0.02 && v < 0.98) });
+    this.audio.update({ speed: P.speed, motorLoad: P.motorLoad, motorRpm: P.motorRpm, regen: P.regen, inside: this.rig.inside, rough: !!e.rough, bump: P.bump, latAccel: P.latAccel, indicator: inp.indicator, indicatorBlink: this.blink, bus: this.driverPower.lv, ready:this.driverPower.ready, drive: this.type && this.type.drive, soundProfile:this.type?.soundProfile, vehicleKey:this.type?.key, vehicleUnit:'player', wheelRadius:P.wheelR, gearRatio:P.gearRatio, driveForce:P.driveForce, maxDriveForce:P.maxForce, brakeForce:P.brakeForce, maxBrakeForce:P.maxBrakeDecel*P.mass, brakePressure:P._brk, tractionEffort:ctrl.throttle, brakeEffort:ctrl.brake, doorProgress:this.doorT[0], doorDt:dt, poles: this._polesUp !== false, doorsMoving: this.doorT.some((v, i) => v > 0.02 && v < 0.98) });
     this.audio.updateScene?.(dt, { mode: 'busDriver', listener: P, camera: this.camera, cabin: this.rig.inside,
       trams: this.traffic.trams, buses: this.traffic.buses, occupied: this.bus, cars: this.traffic.cars.length, hour: this.tod, wet: this.weather === 'rain' });
     this.safetyWarnings.update(dt, { speed: P.speed, indicator: inp.indicator, reversing: inp.gear === 'R', inside: this.rig.inside,
@@ -1356,6 +1361,7 @@ export class Game {
     this.metroOps?.dispose();
     try { this.metroView?.dispose(); } catch (e) { console.warn(e); }
     for (const s of [this.traffic, this.passengers, this.world]) try { s?.dispose?.(); } catch (e) { console.warn(e); }
+    this.cityFlow?.stopSession?.();
     this.scene.traverse(o => {
       if (o.geometry) o.geometry.dispose?.();
       const m = o.material; if (m) (Array.isArray(m) ? m : [m]).forEach(x => { for (const k in x) if (x[k] && x[k].isTexture) x[k].dispose(); x.dispose?.(); });

@@ -1,6 +1,6 @@
 // A scheduled departure owns the same real manifest from far/near logic.
 import {T1,stops,endIndex,SPEC} from './tram/ops.js';
-const seats=44,doors=4,id=i=>'tram:'+stops[i].id;
+const seats=44,doors=4,stopIds=stops.map(s=>'tram:'+s.id),id=i=>stopIds[i];
 export class FlowTramPassengers {
  constructor(network,flow){
   this.network=network;this.flow=flow;this.access=new Set(network.city.tramPedAccess.map(a=>a.station));
@@ -64,7 +64,10 @@ export class FlowTramPassengers {
  finish(run,time){this.flow.queuePhysicalTram(time,'finish',{...this.info(run),stop:id(endIndex(run.dir))});}
  updateQueues(){
   if(this.network.time<this.nextQueue)return;this.nextQueue=this.network.time+.5;
-  for(let i=0;i<stops.length;i++)for(const [j,dir] of [[0,1],[1,-1]])
-   this.network.queues[i][j]=this.access.has(i)?this.flow.waiting(id(i),'tram:T1:'+dir):0;
+  for(let i=0;i<stops.length;i++){
+   const q=this.network.queues[i],accessible=this.access.has(i);
+   q[0]=accessible?this.flow.waiting(id(i),'tram:T1:1'):0;
+   q[1]=accessible?this.flow.waiting(id(i),'tram:T1:-1'):0;
+  }
  }
 }

@@ -121,10 +121,14 @@ async function buildTicket(city,state,ticket,override,extended=false){
    if(!extended)ticket.progress=(x.now-x.start)/Math.max(1,x.target-x.start);
  },breathe);
  if(!success||ticket.cancelled||extended&&ticket.extendedCancelled)return null;
- f.worker?.terminate();f.worker=null;
+ f._detachWorker(); // release the history worker and any suspended road-index slice
  f.warm={...f.warm,groups:work.groups,extended};
  ticket.baseline=f;ticket.work=work;ticket.complete=true;ticket.progress=1;
- if(extended)ticket.extendedComplete=true;
+  if(extended){
+    // A completed expansion supersedes the short checkpoint. Both the
+    // resolved promise and ticket.flow otherwise pin its entire old ledger.
+    ticket.extendedComplete=true;ticket.flow=f;ticket.promise=Promise.resolve(f);
+  }
  return f;
 }
 function extendTicket(city,state,ticket){

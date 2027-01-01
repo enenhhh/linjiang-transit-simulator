@@ -12,8 +12,11 @@ export function C(hex){
 }
 export const group=parent=>{const g=new THREE.Group();parent.add(g);return g};
 export const white=C(0xeff3ed),dark=C(0x162c39),steel=C(0x7f9197),red=C(0xed4527),ink=C(0x0c1b25),gold=C(0xf5b343),aqua=C(0x138b94);
-export function finish(parent,m,options={}){
+export function finish(parent,m,options){
  const geo=m.build();m.free();
+ return lambert(parent,geo,options)
+}
+function lambert(parent,geo,options={}){
  const {fill,...props}=options;const mat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide,...props});
  if(fill){
   mat.onBeforeCompile=shader=>{
@@ -179,9 +182,42 @@ function displays(model, train, time, s) {
     });
   }
 }
-const PI=Math.PI;
-function carriage(parent,end,fine,displays){
- const g=group(parent),m=new MB(),glass=new MB(),glow=new MB(),doors=[];
+const PI=Math.PI,leverX=.563,leverZ=3.697;
+// Per view, never per train: 2 LODs x 3 bodies, 2 leaves, a lever and 7 seated groups.
+// Keep only MB inputs. build() slices all five arrays and creates a fresh geometry
+// (and UUID) at the original call site. No renderer resources or live nodes here.
+export class TrainShapes{
+ constructor(){this.coarse=[];this.fine=[];this.people=[];this.buffers=[];this.wait=0}
+ buffer(cap){const m=new MB(cap);this.buffers.push(m);return m}
+ body(end,fine){
+  const cars=fine?this.fine:this.coarse;
+  return cars[end+1]??=carriageShape(this,end,fine)
+ }
+ prepare(dt){
+  // A catch-up frame can contain six ticks. Spread the three pure CPU jobs
+  // across frames; body() always fills any gaps synchronously on a real switch.
+  if(this.fine.length===3||(this.wait-=dt)>0)return;
+  this.wait=.2;
+  this.body(this.fine.length-1,true)
+ }
+ dispose(){
+  for(const m of this.buffers)m.free();
+  this.buffers.length=this.coarse.length=this.fine.length=this.people.length=0;
+  this.leaves=this.driver=null;this.wait=0
+ }
+}
+function doorShape(shapes,d){
+ const w=shapes.buffer(256);
+ w.box(0,.78,0,.066,.616,.68,red);w.box(0,2.21,0,.065,.137,.68,red);
+ for(const j of [-1,1])w.box(0,1.607,j*.305,.066,1.17,.073,red);
+ w.box(0,1.559,-d*.246,.08,1.29,.035,ink);w.box(0,1.058,0,.074,.087,.68,dark);
+ w.box(0,.865,-d*.24,.104,.106,.078,C(0x51df88));
+ return w
+}
+function carriageShape(shapes,end,fine){
+ const m=shapes.buffer(fine?16384:8192),glass=shapes.buffer(256),glow=shapes.buffer(256);
+ if(fine)shapes.leaves??=[doorShape(shapes,-1),doorShape(shapes,1)];
+ let knob;
  const B=(...a)=>m.box(...a),T=(a,b,r,col)=>m.tube(a,b,r,8,col);
  const paint=C(0xdddcd0),seat=C(0x137381),rail=C(0xf5b321),floor=C(0x81949b),blue=C(0x123b53);
  const start=end<0?-4.00:-4.86,finishZ=end>0?4.00:4.86;
@@ -203,7 +239,7 @@ function carriage(parent,end,fine,displays){
  for(let k=-2;k<3;k++)B(0,3.232,k*.69,1.42,.026,.49,dark);
  const centers=end?[end*1.43]:[-2.55,2.55];
  for(const k of [-1,1]){
-  const x=k*1.262,side=k*PI/2;
+  const x=k*1.262;
   B(x,2.476,zc,.079,.405,L,dark);B(x,2.704,zc,.085,.105,L,red);
   B(x,2.821,zc,.085,.135,L,white);
   let z0=start;
@@ -224,17 +260,9 @@ function carriage(parent,end,fine,displays){
   }
   for(const z of centers){
    B(x,.439,z,.1,.054,1.39,gold);
-   for(const d of [-1,1]){
-    if(!fine){
-     B(x,.78,z+d*.345,.066,.616,.68,red);B(x,2.21,z+d*.345,.066,.137,.68,red);
-     B(x,1.607,z+d*.65,.066,1.17,.073,red);glass.box(x,1.55,z+d*.345,.031,1.18,.625,dark);continue
-    }
-    const leaf=group(g),w=new MB();
-    w.box(0,.78,0,.066,.616,.68,red);w.box(0,2.21,0,.065,.137,.68,red);
-    for(const j of [-1,1])w.box(0,1.607,j*.305,.066,1.17,.073,red);
-    w.box(0,1.559,-d*.246,.08,1.29,.035,ink);w.box(0,1.058,0,.074,.087,.68,dark);
-    w.box(0,.865,-d*.24,.104,.106,.078,C(0x51df88));
-    finish(leaf,w,{fill:true});doors.push({leaf,x,z,d,k})
+   if(!fine)for(const d of [-1,1]){
+    B(x,.78,z+d*.345,.066,.616,.68,red);B(x,2.21,z+d*.345,.066,.137,.68,red);
+    B(x,1.607,z+d*.65,.066,1.17,.073,red);glass.box(x,1.55,z+d*.345,.031,1.18,.625,dark)
    }
   }
   for(const z of [-3.42,3.42]){
@@ -268,11 +296,7 @@ function carriage(parent,end,fine,displays){
    }
    const z=end?-2.1*end:0;
    B(k*1.188,2.375,z,.087,.448,1.735,ink);
-   displays.lcd.mount(g,k*1.135,2.375,z,1.62,.405,-side);
   }
-  const sideZ=end?-1.9*end:0;
-  if(fine)displays.dest.mount(g,k*1.31,2.445,sideZ,1.54,.241,side);
-  if(!end&&fine)displays.brand.mount(g,k*1.31,.831,0,2.56,.344,side)
  }
  // Through gangway and flexible bellows at the two articulations.
  if(!end)for(const d of [-1,1]){
@@ -313,7 +337,6 @@ function carriage(parent,end,fine,displays){
   F(0,1.012,4.82,2.23,.296,.21,ink);F(0,.58,4.92,.78,.166,.152,ink);
   F(0,.288,4.73,2.08,.159,.31,blue);F(0,2.579,4.17,2.343,.487,.61,dark);
   F(0,2.84,4.104,2.24,.14,.47,red);
-  displays.dest.mount(g,0,2.535,4.487*end,1.92,.302,end<0?PI:0);
   for(const k of [-1,1]){
    m.beam([1.20*k,1.09,4.82*end],[1.117*k,2.73,4.23*end],.135,.156,ink);
    m.beam([1.22*k,1.09,4.59*end],[1.20*k,2.73,4.09*end],.1,.41,red);
@@ -329,11 +352,6 @@ function carriage(parent,end,fine,displays){
   // Glazed cab partition, route strip and driver's desk.
   glass.box(0,1.696,2.526*end,.942,.781,.031,C(0x273e4b));
   F(0,2.364,2.535,1.53,.518,.128,ink);
-  if(fine)displays.lcd.mount(g,0,2.364,2.461*end,1.46,.365,end>0?PI:0);
-  if(fine&&end>0){
-   const driver=displays.driver=group(g),d=new MB();
-   driver.position.set(0,.543,3.034);driver.rotation.y=-Math.PI/2;person(d,0,0,0,1,8,true);finish(driver,d,{fill:true});
-  }
   F(0,.916,2.54,.967,.922,.061,blue);
   F(0,1.16,4.051,2.33,.46,.926,dark);
   F(0,1.339,4.168,2.25,.075,.59,C(0x415964));
@@ -348,13 +366,8 @@ function carriage(parent,end,fine,displays){
    for(const k of [-1,1])F(.79*k,2.28,4.233,.463,.066,.092,dark);
   }
   if(fine&&end>0){
-   displays.cab.mount(g,0,1.53,3.929,.886,.346,PI);
-   displays.lcd.mount(g,-.818,1.563,3.915,.532,.146,PI);
-   displays.side.mount(g,.824,1.604,3.916,.515,.221,PI);
    // 主控手柄、刻度、按键和紧急制动按钮
-   const leverX = 0.563,
-     leverZ = 3.697,
-     panel = C(3623768),
+   const panel = C(3623768),
      metal = C(11978442),
      grip = C(3359567);
    F(leverX, 1.376, leverZ, 0.377, 0.08, 0.292, ink);
@@ -365,8 +378,7 @@ function carriage(parent,end,fine,displays){
      F(leverX - 0.069, 1.426, leverZ + 0.014 * i, 0.03, 0.004, 0.004, steel);
    }
    F(leverX + 0.067, 1.426, leverZ - 0.113, 0.065, 0.004, 0.009, red);
-   const arm = (displays.arm = group(g)),
-     knob = new MB();
+   knob=shapes.buffer(2048);
    knob.tube([0, 0, 0], [0, 0.137, 0], 0.021, 10, metal);
    knob.tube([0, 0, 0], [0, 0.086, 0], 0.037, 10, grip);
    knob.tube([-0.121, 0.145, 0], [0.121, 0.145, 0], 0.037, 12, grip);
@@ -385,10 +397,6 @@ function carriage(parent,end,fine,displays){
    knob.box(0, 0.164, -0.032, 0.11, 0.004, 0.007, steel);
    knob.box(0, 0.182, 0, 0.116, 0.009, 0.028, panel);
    knob.box(0, 0.182, 0, 0.009, 0.011, 0.029, white);
-   finish(arm, knob, {
-     fill: true,
-   });
-   arm.position.set(leverX, 1.394, leverZ);
    F(0, 1.398, 3.742, 0.679, 0.018, 0.228, ink);
    for (let i = 0; i < 6; i++) F(0, 1.407, 3.665 + 0.029 * i, 0.604, 0.008, 0.01, panel);
    F(-0.672, 1.397, 3.756, 0.53, 0.023, 0.248, panel);
@@ -405,27 +413,71 @@ function carriage(parent,end,fine,displays){
    m.beam([.792,1.56,4.574],[-.54,1.56,4.576],.024,.04,ink)
   }
  }
+ return {m,glass,glow,knob,centers}
+}
+// Preserve the original per-side order: door leaves, signs, then the end cab.
+// Even the first call to personGeometry(sit) may allocate UUIDs, so keep it here.
+function carriage(parent,end,fine,displays,shapes){
+ const g=group(parent),doors=[];
+ const {m,glass,glow,knob,centers}=shapes.body(end,fine);
+ if(fine)for(const k of [-1,1]){
+  const x=k*1.262,side=k*PI/2;
+  for(const z of centers)for(const d of [-1,1]){
+   const leaf=group(g);
+   lambert(leaf,shapes.leaves[d<0?0:1].build(),{fill:true});
+   doors.push({leaf,x,z,d,k})
+  }
+  displays.lcd.mount(g,k*1.135,2.375,end?-2.1*end:0,1.62,.405,-side);
+  displays.dest.mount(g,k*1.31,2.445,end?-1.9*end:0,1.54,.241,side);
+  if(!end)displays.brand.mount(g,k*1.31,.831,0,2.56,.344,side)
+ }
+ if(end){
+  displays.dest.mount(g,0,2.535,4.487*end,1.92,.302,end<0?PI:0);
+  if(fine)displays.lcd.mount(g,0,2.364,2.461*end,1.46,.365,end>0?PI:0)
+ }
+ if(fine&&end>0){
+  const driver=displays.driver=group(g);
+  driver.position.set(0,.543,3.034);driver.rotation.y=-PI/2;
+  if(!shapes.driver){
+   shapes.driver=shapes.buffer(1024);
+   person(shapes.driver,0,0,0,1,8,true)
+  }
+  lambert(driver,shapes.driver.build(),{fill:true});
+  displays.cab.mount(g,0,1.53,3.929,.886,.346,PI);
+  displays.lcd.mount(g,-.818,1.563,3.915,.532,.146,PI);
+  displays.side.mount(g,.824,1.604,3.916,.515,.221,PI);
+  const arm=displays.arm=group(g);
+  lambert(arm,knob.build(),{fill:true});
+  arm.position.set(leverX,1.394,leverZ)
+ }
  if(fine){
   const shade=new THREE.Mesh(new THREE.PlaneGeometry(2.85,9.84),new THREE.MeshBasicMaterial({color:0x0a1520,transparent:true,opacity:.49,depthWrite:false}));
   shade.rotation.x=-Math.PI/2;shade.position.y=.12;g.add(shade)
  }
- finish(g,m,{fill:true,emissive:0x0c1016});
- finish(g,glass,{transparent:true,opacity:fine?.17:.69,depthWrite:false});
- const light=new THREE.Mesh(glow.build(),new THREE.MeshBasicMaterial({vertexColors:true}));glow.free();g.add(light);
+ lambert(g,m.build(),{fill:true,emissive:0x0c1016});
+ lambert(g,glass.build(),{transparent:true,opacity:fine?.17:.69,depthWrite:false});
+ g.add(new THREE.Mesh(glow.build(),new THREE.MeshBasicMaterial({vertexColors:true})));
  return {g,doors,end}
 }
-export function buildTrain(parent,fine=true){
+export function buildTrain(parent,fine=true,sharedShapes){
+ const shapes=sharedShapes??new TrainShapes();
  const r=group(parent),o={r,fine,lcd:fine?screen(1024,256):null,dest:screen(768,120),brand:fine?screen(768,104):null};
  if(fine){
   o.cab=screen(768,300);o.side=screen(512,220);
  }
  o.brand?.draw(c=>{c.fillStyle='#eaf0ed';c.fillRect(0,0,768,104);text(c,'临江有轨   LINJIANG TRAM',384,52,47,'#0d4356','center',900)});
- o.parts=[-1,0,1].map(e=>carriage(r,e,fine,o));
+ o.parts=[-1,0,1].map(e=>carriage(r,e,fine,o,shapes));
  o.people=[];
  if(fine)for(const p of o.parts)for(const k of [-1,1]){
-  const m=new MB();for(let i=0;i<2;i++)person(m,k*.948,.47,p.end?(-3.15+i*1.56)*p.end:(i?1.41:-1.19),-k,7+3*i+2*k+p.end,true);
-  o.people.push(finish(p.g,m,{fill:true,emissive:0x0e100d}))
+  const slot=o.people.length;
+  let m=shapes.people[slot];
+  if(!m){
+   m=shapes.people[slot]=shapes.buffer(2048);
+   for(let i=0;i<2;i++)person(m,k*.948,.47,p.end?(-3.15+i*1.56)*p.end:(i?1.41:-1.19),-k,7+3*i+2*k+p.end,true)
+  }
+  o.people.push(lambert(p.g,m.build(),{fill:true,emissive:0x0e100d}))
  }
+ if(!sharedShapes)shapes.dispose();
  return o
 }
 function displayNotch(train) {

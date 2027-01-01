@@ -1,0 +1,39 @@
+{
+  "compare": {
+    "V5": {
+      "samples": 132300,
+      "maxDelta": 7.450580596923828e-8,
+      "rms": 0.06889755285415083,
+      "peak": 0.3109179735183716,
+      "baselineBank": 27,
+      "newBank": 27,
+      "v3": false
+    },
+    "car": {
+      "samples": 132300,
+      "maxDelta": 3.725290298461914e-8,
+      "rms": 0.023745552296931385,
+      "peak": 0.07970031350851059,
+      "baselineBank": 0,
+      "newBank": 0,
+      "v3": false
+    }
+  },
+  "controls": {
+    "zero": 0,
+    "first": 0.6141786931708758,
+    "heavy": 1,
+    "coast": 0,
+    "stageEnergy": 0.9999999999999999
+  },
+  "brakeEvents": [
+    2.5
+  ],
+  "lifecycle": {
+    "created": 12,
+    "released": true,
+    "remaining": false,
+    "nodeMax": 177,
+    "avgBuildMs": 49.61666666778425
+  }
+}

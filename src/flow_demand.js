@@ -213,8 +213,26 @@ export function createFlowDemand(city,net,options={}){
       originZone:site.idx,destinationZone:dest.idx,originType:KINDS[srcType],destinationType:KINDS[k],
       accessM:a.m,egressM:b.m,accessChoices:site.accessOptions.get(a.id),egressChoices:dest.egressOptions.get(b.id),railEvent:railEvent?.id??null});
   }
-  function minute(m){
+  // The preview may run out of time while generating a minute. Keep one
+  // private generator with its local RNG; never expose a partial, unsorted
+  // minute. The real demand clock finishes the same work without a deadline.
+  let preparing;
+  function minute(m,until=Infinity){
     if(minutes.has(m))return minutes.get(m);
+    if(until!==Infinity && performance.now()>=until)return null;
+    // Only retain a suspended iterator. If speculation throws, the next real
+    // request must start a fresh deterministic minute, not a closed iterator.
+    const it=preparing?.m===m?preparing.it:minuteSteps(m);
+    preparing=null;
+    do{
+      const step=it.next();
+      if(step.done)return step.value;
+    }while(until===Infinity||performance.now()<until);
+    preparing={m,it};
+    return null;
+  }
+  function* minuteSteps(m){
+    let work=0;
     const d=Math.floor(m/1440),clock=mod(m,1440),a=dayData(d),r=random(mix(a.daySeed^mix(clock+1))),out=[];
     for(let i=0;i<channels.length;i++){
       const [src,k,pur,share,we,hol]=channels[i];
@@ -223,7 +241,8 @@ export function createFlowDemand(city,net,options={}){
       for(let j=0;j<5;j++){const q=phases[src][j];if(!q.total)continue;
         const count=nround(coef*(q.total/pools[src].total)*shape(i,clock-shifts[j]-a.offset[i]),r);
         for(let rest=count;rest>0;){const n=Math.min(rest,1+Math.floor(r()*7)),site=draw(q,r);
-          trip(out,site,k,n*weight,m*60+r()*60,pur,r,src);rest-=n}
+          trip(out,site,k,n*weight,m*60+r()*60,pur,r,src);rest-=n;
+          if((++work&7)===0)yield;}
       }}
     for(const e of a.rail){
       if(e.firstExit>=m*60+60)break;
@@ -232,7 +251,8 @@ export function createFlowDemand(city,net,options={}){
       const target=x=>Math.floor(e.count*arrivalsCDF(x)+1e-8);
       let rem=target(u)-target(l);
       while(rem>0){const n=Math.min(rem,1+Math.floor(r()*7)),toKind=r();
-        trip(out,e.site,toKind<.62?0:toKind<.82?1:toKind<.9?3:6,n,e.firstExit+e.spread*(l+(u-l)*r()),'rail-arrival',r,4,e);rem-=n}
+        trip(out,e.site,toKind<.62?0:toKind<.82?1:toKind<.9?3:6,n,e.firstExit+e.spread*(l+(u-l)*r()),'rail-arrival',r,4,e);rem-=n;
+        if((++work&7)===0)yield;}
     }
     out.sort((x,y)=>x.departSec-y.departSec);
     // Stable group IDs including calendar date; people in a cohort are distinct
@@ -240,11 +260,25 @@ export function createFlowDemand(city,net,options={}){
     for(let n=0;n<out.length;n++)out[n].demandId=(a.daySeed>>>0).toString(36)+'/'+clock+'/'+n;
     minutes.set(m,out);if(minutes.size>2)minutes.delete(minutes.keys().next().value);return out;
   }
-  function step(t0,t1,emit){if(!(t1>t0)||!Number.isFinite(t0)||!Number.isFinite(t1))return 0;let count=0;
-    for(let m=Math.floor(t0/60),end=Math.ceil(t1/60);m<end;m++)for(const v of minute(m)){
-      if(v.departSec>=t1)break;if(v.departSec>=t0){emit(v);count+=v.count}}
+  function visit(t0,t1,emit,until){
+    if(!(t1>t0)||!Number.isFinite(t0)||!Number.isFinite(t1))return 0;
+    let count=0;
+    for(let m=Math.floor(t0/60),end=Math.ceil(t1/60);m<end;m++){
+      const list=minute(m,until);
+      if(!list)return null;
+      for(const v of list){
+        if(v.departSec>=t1)break;
+        if(v.departSec>=t0){emit(v);count+=v.count;}
+      }
+    }
     return count;
   }
-  return {step,zones,catchments,baseDailyTrips:base,railArrivals:(day=0)=>dayData(day).rail,
+  function step(t0,t1,emit){return visit(t0,t1,emit,Infinity);}
+  // Only return complete slices. No group is committed or dispatched here.
+  function upcomingTrips(t0,t1,until=Infinity){
+    const trips=[];
+    return visit(t0,t1,v=>trips.push(v),until)===null?null:trips;
+  }
+  return {step,upcomingTrips,zones,catchments,baseDailyTrips:base,railArrivals:(day=0)=>dayData(day).rail,
     dayKind:(day=0)=>dayData(day).kind,cacheSize:()=>({days:days.size,minutes:minutes.size,links:link.size})};
 }
