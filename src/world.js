@@ -1,4 +1,5 @@
 import { DirectionalSignalView } from './signal_lamps.js';
+import { countdownDisplay } from './signal_lamp_layout.js';
 import { StreetFronts } from './street_fronts.js';
 import { HallRenderer } from './hub_scene.js';
 import { stopBoards } from './stop_zones.js';
@@ -258,7 +259,7 @@ export class World {
         }
       }
       instances.select(scene, camera);
-      if (!this.root.visible || !camera.layers.test(this.sigLamps.layers)) return;
+      if (!this.root.visible || !this.sigLamps || !camera.layers.test(this.sigLamps.layers)) return;
       const view = localFrustum(camera, this.root);
       this._updateSignals(view);
       for (const tile of this.skyTiles) tile.stream.select(view, camera);
@@ -994,11 +995,17 @@ export class World {
   }
 
   // ---------- 信号灯 ----------
-  _signals() {
-    const sigs = signalPlacements(this.city);
+  _signals(){this.sigs=[];} // defer: geometry is configured from the real existing controller during loading.
+  configureSignals(signals){
+    if(this._signalController===signals&&this.sigLamps)return;
+    if(this.sigLamps)throw new Error('signal render layout already configured');
+    this._signalController=signals;this._signalsNow=signals;this._buildSignalMeshes(signals);
+  }
+  _buildSignalMeshes(signals) {
+    const sigs = signalPlacements(this.city,signals);
     this.sigs = sigs;
     const poles = new THREE.Mesh(buildSignalPoles(sigs), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.4 }));
-    poles.castShadow = true; this.root.add(poles);
+    poles.castShadow = true; this.root.add(poles);cullStaticMesh(poles,320,false);
     const n = sigs.length;
     const lampG = new THREE.CircleGeometry(0.17, 12);
     const lampM = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false });
@@ -1020,17 +1027,17 @@ export class World {
         // 主灯：红/黄/绿 横排（从驾驶者看：左红 中黄 右绿）
         const off = (k - 1) * 0.4;
         const x = s.head.x + fx * front - s.lx * -off, z = s.head.z + fz * front - s.lz * -off;
-        this.sigLamps.setMatrixAt(i * 6 + k, mat(x,5.12,z,s.h,...(s.railOnly?[0,0,0]:[1,1,1])));
+        this.sigLamps.setMatrixAt(i * 6 + k, mat(x,5.12,z,s.h,...((s.directional||s.railOnly)?[0,0,0]:[1,1,1])));
         // 副灯竖排
-        this.sigLamps.setMatrixAt(i * 6 + 3 + k,mat(s.x+fx*.16,3-k*.36,s.z+fz*.16,s.h,...(s.railOnly?[0,0,0]:[1,1,1])));
+        this.sigLamps.setMatrixAt(i * 6 + 3 + k,mat(s.x+fx*.16,3-k*.36,s.z+fz*.16,s.h,...((s.directional||s.railOnly)?[0,0,0]:[1,1,1])));
         this.sigLamps.setColorAt(i * 6 + k, col); this.sigLamps.setColorAt(i * 6 + 3 + k, col);
       }
-      this.sigDigits.setMatrixAt(i,mat(s.cd.x+fx*.13,5.12,s.cd.z+fz*.13,s.h,...(s.railOnly?[0,0,0]:[1,1,1])));
+      this.sigDigits.setMatrixAt(i,mat(s.cd.x+fx*.13,s.cd.y,s.cd.z+fz*.13,s.h,...(s.countdownEnabled?[1,1,1]:[0,0,0])));
       this.sigDigits.setColorAt(i, col);
     });
     this.root.add(this.sigLamps, this.sigDigits);
     this._sigCol = { red: new THREE.Color(4, 0.15, 0.1), yellow: new THREE.Color(3.5, 2.2, 0.1), green: new THREE.Color(0.1, 3, 0.9), off: new THREE.Color(0.1, 0.1, 0.1) };
-    this._sigKey = new Array(n).fill('');this._sigBlank=new THREE.Color(0);
+    this._sigKey = new Array(n).fill('');this._digitKey=new Array(n).fill('');this._sigBlank=new THREE.Color(0);
     this._lampStream = instanceStream(this.sigLamps, 6);
     this._digitStream = instanceStream(this.sigDigits);
     this.sigLamps.frustumCulled = this.sigDigits.frustumCulled = false;
@@ -1047,46 +1054,43 @@ export class World {
       s.box.min.toArray(sigBounds,i*8+2);s.box.max.toArray(sigBounds,i*8+5);
     }
     this._sigSelector=exactStaticSelector(sigBounds);
+    this._directionSignals=new DirectionalSignalView(this.root,this.city,sigs,signals);
   }
 
-  // Read genuine directional indications through the same existing controller.
-  // Four shared streams replace the previous per-pole mutable canvas panels.
+  // Every approach has either its ordinary circular head or its real
+  // directional bank, never both. All approaches share one digit stream.
   _updateSignals(view) {
-    const signals=this._signalsNow;
-    const directions=this._directionSignals;
+    const signals=this._signalsNow,directions=this._directionSignals;
     directions?.begin();
-    const C = this._sigCol, cell = this.cellAttr.array; let dirty = false;
-    const blink = (this.time % 1) < 0.5;
-    let n = 0;
-    const selected=this._sigSelector(view.planes);
-    for (const j of selected) {
-      const s = this.sigs[j];
-      const i = n++;
-      this._lampStream.put(j, i); this._digitStream.put(j, i);
-      if (!signals) continue;
-      const bank=signals.arrowBank?.(s.node,s.edge);
-      directions?.select(j,signals);
-      const st=signals.rawState(s.node,s.edge);
-      const color=st?st.color:(blink?'yellow':'none');
-      const countKnown=!!st&&!st.uncertain&&!(st.tram&&st.color==='red')&&Number.isFinite(st.remain);
-      const remain=countKnown?Math.max(0,Math.min(99,Math.ceil(st.remain))):0;
-      const key=color+remain+(countKnown?'*':'')+(bank||'');
-      if (key === this._sigKey[i]) continue;
-      this._sigKey[i] = key; dirty = true;
-      for (let k = 0; k < 3; k++) {
-        const on = bank!=='rail-only'&&(k === 0 ? 'red' : k === 1 ? 'yellow' : 'green') === color ? C[color] : C.off;
-        this.sigLamps.setColorAt(i * 6 + k, on); this.sigLamps.setColorAt(i * 6 + 3 + k, on);
+    const C=this._sigCol,cell=this.cellAttr.array;
+    let n=0,d=0,lampsDirty=false,digitsDirty=false;
+    const blink=(this.time%1)<.5,selected=this._sigSelector(view.planes);
+    if(signals)for(const j of selected){
+      const s=this.sigs[j];directions?.select(j,signals);
+      const ordinary=signals.rawState(s.node,s.edge);
+      if(!s.directional&&!s.railOnly){
+        const i=n++,color=ordinary?ordinary.color:(blink?'yellow':'none');
+        this._lampStream.put(j,i);
+        if(color!==this._sigKey[i]){
+          this._sigKey[i]=color;lampsDirty=true;
+          for(let k=0;k<3;k++){const on=(k===0?'red':k===1?'yellow':'green')===color?C[color]:C.off;this.sigLamps.setColorAt(i*6+k,on);this.sigLamps.setColorAt(i*6+3+k,on);}
+        }
       }
-      this.sigDigits.setColorAt(i,countKnown&&bank!=='rail-only'?C[color]:this._sigBlank);
-      cell[i * 2] = remain % 10; cell[i * 2 + 1] = 9 - Math.floor(remain / 10);
+      if(s.countdownEnabled){
+        const i=d++,timer=countdownDisplay(signals,s,ordinary),remain=timer.remain??0;
+        this._digitStream.put(j,i);
+        s.timerColor=timer.color;s.timerRemain=timer.remain;
+        const key=timer.color+remain;
+        if(key!==this._digitKey[i]){
+          this._digitKey[i]=key;digitsDirty=true;
+          this.sigDigits.setColorAt(i,timer.remain==null?this._sigBlank:C[timer.color]);
+          cell[i*2]=remain%10;cell[i*2+1]=9-Math.floor(remain/10);
+        }
+      }
     }
-    directions?.finish();
-    this._lampStream.finish(n); this._digitStream.finish(n);
-    if (dirty) {
-      uploadPrefix(this.sigLamps.instanceColor, n * 18);
-      uploadPrefix(this.sigDigits.instanceColor, n * 3);
-      uploadPrefix(this.cellAttr, n * 2);
-    }
+    directions?.finish();this._lampStream.finish(n);this._digitStream.finish(d);
+    if(lampsDirty)uploadPrefix(this.sigLamps.instanceColor,n*18);
+    if(digitsDirty){uploadPrefix(this.sigDigits.instanceColor,d*3);uploadPrefix(this.cellAttr,d*2);}
   }
 
   // ---------- 雨 ----------
@@ -1255,7 +1259,7 @@ export class World {
     this.roadMat.color.setScalar(lerp(1, 0.6, this.wet));
     this.walkMat.roughness = lerp(0.9, 0.45, this.wet);
     this._updateRain(dt, weather === 'rain' && !this.isUnderground && !this.visitInside);
-    if(env.signals){this._signalsNow=env.signals;if(!this._directionSignals)this._directionSignals=new DirectionalSignalView(this.root,this.city,this.sigs,env.signals,this.sigDigits.material);}
+    if(env.signals){if(!this.sigLamps)this.configureSignals(env.signals);this._signalsNow=env.signals;}
     // 地下：短距离暗雾、背景近黑；过渡区（出入口斜井 / 洞口附近）按 k 混合
     if (this.ug) {
       // 过渡区：天空（背景）保持，雾只部分混合，保证从斜井/洞口能看到地面与天空

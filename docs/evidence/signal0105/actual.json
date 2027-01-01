@@ -1,0 +1,577 @@
+{
+  "settings": {
+    "rev": 12,
+    "quality": "medium",
+    "resolution": 1,
+    "viewScale": 0.75,
+    "shadowQuality": "auto",
+    "shadows": false,
+    "reflections": "static",
+    "mobileBoost": true,
+    "dynamicResolution": false,
+    "fpsLimit": 0,
+    "timeMode": "fixed",
+    "timeOfDay": 8,
+    "timeScale": 4,
+    "eventDay": "workday",
+    "weather": "clear",
+    "maxBuses": 36,
+    "trafficDensity": 1,
+    "passengerRate": 1,
+    "difficulty": "easy",
+    "driverSeed": 7331,
+    "showFps": true,
+    "controlMode": "touch",
+    "volMaster": 0.65,
+    "voiceAnnounce": true
+  },
+  "scene": {
+    "site": 2426,
+    "roads": [
+      "南环路",
+      "空港新城环路",
+      "空港新城环路"
+    ],
+    "line": "56路",
+    "traffic": [
+      80,
+      24,
+      2,
+      96
+    ],
+    "railNetwork": true,
+    "s": {
+      "node": 2426,
+      "edge": 12730,
+      "x": 6489.702396637359,
+      "z": 7622.12801706223,
+      "h": 2.898111448618337,
+      "arm": 8.75,
+      "lx": -0.9705045992449695,
+      "lz": -0.24108260585193905,
+      "railBank": false,
+      "railOnly": false,
+      "countdownTurn": "left",
+      "directional": true,
+      "bank": "right-main",
+      "countdownEnabled": true,
+      "headAt": 8.15,
+      "cdAt": 3.2366666666666664,
+      "cdY": 5.36,
+      "directionOffsets": {
+        "uturn": 8.27,
+        "left": 5.753333333333333,
+        "right": 0.7199999999999998
+      },
+      "head": {
+        "x": 6497.612009121205,
+        "z": 7624.092840299923
+      },
+      "cd": {
+        "x": 6492.843596523582,
+        "z": 7622.908321096505,
+        "y": 5.36
+      },
+      "box": {
+        "isBox3": true,
+        "min": {
+          "x": 6488.702396637359,
+          "y": 2,
+          "z": 7621.12801706223
+        },
+        "max": {
+          "x": 6500.455967859771,
+          "y": 6.85,
+          "z": 7625.550897251042
+        }
+      },
+      "timerColor": "green",
+      "timerRemain": 36
+    },
+    "signal": {
+      "color": "green",
+      "remain": 35.316666666666706,
+      "arrow": true,
+      "allowRedRight": false
+    },
+    "hud": {
+      "color": "green",
+      "remain": 36,
+      "arrow": true,
+      "turn": "right",
+      "uncertain": false,
+      "dist": 34.9999999999998
+    },
+    "bank": "right-main",
+    "drawn": [
+      {
+        "node": 1952,
+        "edge": 12395,
+        "turn": "uturn",
+        "color": "red",
+        "remain": 31,
+        "permissive": false,
+        "x": 4221.622337110539,
+        "z": 8870.652263267595
+      },
+      {
+        "node": 1952,
+        "edge": 12395,
+        "turn": "left",
+        "color": "red",
+        "remain": 31,
+        "permissive": false,
+        "x": 4221.476927870898,
+        "z": 8868.29841699731
+      },
+      {
+        "node": 1952,
+        "edge": 12395,
+        "turn": "right",
+        "color": "none",
+        "remain": null,
+        "permissive": true,
+        "x": 4221.186109391616,
+        "z": 8863.590724456739
+      },
+      {
+        "node": 2120,
+        "edge": 10691,
+        "turn": "uturn",
+        "color": "green",
+        "remain": 20,
+        "permissive": false,
+        "x": 6586.367144547121,
+        "z": 9475.718803280488
+      },
+      {
+        "node": 2120,
+        "edge": 10691,
+        "turn": "left",
+        "color": "green",
+        "remain": 20,
+        "permissive": false,
+        "x": 6587.239148683269,
+        "z": 9478.088451732589
+      },
+      {
+        "node": 2120,
+        "edge": 10691,
+        "turn": "right",
+        "color": "green",
+        "remain": 20,
+        "permissive": false,
+        "x": 6588.983156955568,
+        "z": 9482.827748636788
+      },
+      {
+        "node": 2142,
+        "edge": 6700,
+        "turn": "uturn",
+        "color": "green",
+        "remain": 7,
+        "permissive": false,
+        "x": 5892.508753185303,
+        "z": 8521.396222027894
+      },
+      {
+        "node": 2142,
+        "edge": 6700,
+        "turn": "left",
+        "color": "green",
+        "remain": 7,
+        "permissive": false,
+        "x": 5894.986489415615,
+        "z": 8520.909962659862
+      },
+      {
+        "node": 2142,
+        "edge": 6700,
+        "turn": "right",
+        "color": "green",
+        "remain": 7,
+        "permissive": false,
+        "x": 5899.9419618762395,
+        "z": 8519.9374439238
+      },
+      {
+        "node": 2426,
+        "edge": 979,
+        "turn": "uturn",
+        "color": "red",
+        "remain": 41,
+        "permissive": false,
+        "x": 6518.645297651313,
+        "z": 7657.247355906616
+      },
+      {
+        "node": 2426,
+        "edge": 979,
+        "turn": "left",
+        "color": "red",
+        "remain": 41,
+        "permissive": false,
+        "x": 6519.295522935752,
+        "z": 7659.764736902706
+      },
+      {
+        "node": 2426,
+        "edge": 979,
+        "turn": "right",
+        "color": "none",
+        "remain": null,
+        "permissive": true,
+        "x": 6520.595973504631,
+        "z": 7664.799498894887
+      },
+      {
+        "node": 2426,
+        "edge": 12730,
+        "turn": "uturn",
+        "color": "green",
+        "remain": 36,
+        "permissive": false,
+        "x": 6497.728469673115,
+        "z": 7624.121770212626
+      },
+      {
+        "node": 2426,
+        "edge": 12730,
+        "turn": "left",
+        "color": "green",
+        "remain": 36,
+        "permissive": false,
+        "x": 6495.2860330983485,
+        "z": 7623.515045654565
+      },
+      {
+        "node": 2426,
+        "edge": 12730,
+        "turn": "right",
+        "color": "green",
+        "remain": 36,
+        "permissive": false,
+        "x": 6490.401159948816,
+        "z": 7622.301596538444
+      },
+      {
+        "node": 10895,
+        "edge": 15928,
+        "turn": "uturn",
+        "color": "red",
+        "remain": 22,
+        "permissive": false,
+        "x": 6112.105396055996,
+        "z": 9612.487776926386
+      },
+      {
+        "node": 10895,
+        "edge": 15928,
+        "turn": "left",
+        "color": "red",
+        "remain": 22,
+        "permissive": false,
+        "x": 6114.530930102952,
+        "z": 9611.786057903517
+      },
+      {
+        "node": 10895,
+        "edge": 15928,
+        "turn": "right",
+        "color": "none",
+        "remain": null,
+        "permissive": true,
+        "x": 6119.381998196864,
+        "z": 9610.382619857777
+      }
+    ],
+    "timer": {
+      "turn": "left",
+      "color": "green",
+      "remain": 36,
+      "x": 6492.843596523582,
+      "z": 7622.908321096505
+    },
+    "noCircle": true,
+    "oneController": true,
+    "directionCount": 1262,
+    "arrowAtlas": "512x1024",
+    "instances": [
+      18,
+      18,
+      6
+    ],
+    "activeRailLocks": [
+      1299,
+      1294,
+      1009,
+      1015,
+      1023,
+      1008,
+      1290,
+      1241,
+      1296,
+      137,
+      626,
+      1021,
+      1288
+    ]
+  },
+  "detail": {
+    "camera": [
+      6497.364878843649,
+      5.9,
+      7611.666748944272
+    ],
+    "head": {
+      "x": 6497.612009121205,
+      "z": 7624.092840299923
+    },
+    "arrow": [
+      {
+        "turn": "uturn",
+        "color": "red",
+        "remain": 31,
+        "node": 1952,
+        "edge": 12395
+      },
+      {
+        "turn": "left",
+        "color": "red",
+        "remain": 31,
+        "node": 1952,
+        "edge": 12395
+      },
+      {
+        "turn": "right",
+        "color": "none",
+        "remain": null,
+        "node": 1952,
+        "edge": 12395
+      },
+      {
+        "turn": "uturn",
+        "color": "green",
+        "remain": 20,
+        "node": 2120,
+        "edge": 10691
+      },
+      {
+        "turn": "left",
+        "color": "green",
+        "remain": 20,
+        "node": 2120,
+        "edge": 10691
+      },
+      {
+        "turn": "right",
+        "color": "green",
+        "remain": 20,
+        "node": 2120,
+        "edge": 10691
+      },
+      {
+        "turn": "uturn",
+        "color": "green",
+        "remain": 7,
+        "node": 2142,
+        "edge": 6700
+      },
+      {
+        "turn": "left",
+        "color": "green",
+        "remain": 7,
+        "node": 2142,
+        "edge": 6700
+      },
+      {
+        "turn": "right",
+        "color": "green",
+        "remain": 7,
+        "node": 2142,
+        "edge": 6700
+      },
+      {
+        "turn": "uturn",
+        "color": "red",
+        "remain": 41,
+        "node": 2426,
+        "edge": 979
+      },
+      {
+        "turn": "left",
+        "color": "red",
+        "remain": 41,
+        "node": 2426,
+        "edge": 979
+      },
+      {
+        "turn": "right",
+        "color": "none",
+        "remain": null,
+        "node": 2426,
+        "edge": 979
+      },
+      {
+        "turn": "uturn",
+        "color": "green",
+        "remain": 36,
+        "node": 2426,
+        "edge": 12730
+      },
+      {
+        "turn": "left",
+        "color": "green",
+        "remain": 36,
+        "node": 2426,
+        "edge": 12730
+      },
+      {
+        "turn": "right",
+        "color": "green",
+        "remain": 36,
+        "node": 2426,
+        "edge": 12730
+      },
+      {
+        "turn": "uturn",
+        "color": "red",
+        "remain": 22,
+        "node": 10895,
+        "edge": 15928
+      },
+      {
+        "turn": "left",
+        "color": "red",
+        "remain": 22,
+        "node": 10895,
+        "edge": 15928
+      },
+      {
+        "turn": "right",
+        "color": "none",
+        "remain": null,
+        "node": 10895,
+        "edge": 15928
+      }
+    ],
+    "timer": {
+      "turn": "left",
+      "color": "green",
+      "remain": 36,
+      "pos": {
+        "x": 6492.843596523582,
+        "z": 7622.908321096505,
+        "y": 5.36
+      }
+    },
+    "noCircle": true
+  },
+  "ordinary": {
+    "node": 2426,
+    "edge": 12315,
+    "directional": false,
+    "head": {
+      "x": 6477.84201657824,
+      "z": 7632.030362207722
+    },
+    "timer": {
+      "x": 6478.862369931714,
+      "z": 7631.224831926445,
+      "y": 5.12
+    },
+    "timerTurn": "left",
+    "color": "green",
+    "remain": 36
+  },
+  "rail": {
+    "locked": true,
+    "node": 626,
+    "edge": 332,
+    "road": "滨江南路",
+    "bank": "rail-signal",
+    "heads": [
+      {
+        "turn": "uturn",
+        "color": "red",
+        "remain": null,
+        "permissive": false,
+        "x": -2448.482110705117,
+        "z": 385.329603812719,
+        "offset": 12.52,
+        "raw": {
+          "color": "red",
+          "remain": 11.6,
+          "tram": true,
+          "allowRedRight": false
+        }
+      },
+      {
+        "turn": "left",
+        "color": "red",
+        "remain": 31,
+        "permissive": false,
+        "x": -2448.0137205719957,
+        "z": 382.41702579948145,
+        "offset": 9.57,
+        "raw": {
+          "color": "red",
+          "remain": 30.165656087469984
+        }
+      },
+      {
+        "turn": "straight",
+        "color": "red",
+        "remain": 31,
+        "permissive": false,
+        "x": -2447.5453304388748,
+        "z": 379.50444778624393,
+        "offset": 6.62,
+        "raw": {
+          "color": "red",
+          "remain": 30.165656087469984
+        }
+      },
+      {
+        "turn": "right",
+        "color": "red",
+        "remain": 31,
+        "permissive": false,
+        "x": -2446.608550172632,
+        "z": 373.6792917597689,
+        "offset": 0.7200000000000006,
+        "raw": {
+          "color": "red",
+          "remain": 30.165656087469984,
+          "allowRedRight": false
+        }
+      }
+    ],
+    "timer": {
+      "turn": "straight",
+      "color": "red",
+      "remain": 31,
+      "x": -2447.0769403057534,
+      "z": 376.5918697730064
+    },
+    "noCircle": true,
+    "locks": [
+      1299,
+      1294,
+      1009,
+      1015,
+      1023,
+      1008,
+      1290,
+      1241,
+      1296,
+      137,
+      626,
+      1021,
+      1288
+    ]
+  },
+  "errors": [],
+  "net": [],
+  "method": "实际单文件离线菜单发车；诊断定位至2426合法车道，原相位时间选择后推进物理，真实WebGL截图；近照移动真实游戏相机。非FPS或自由驾驶完整测试。"
+}

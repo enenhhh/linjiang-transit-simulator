@@ -1,0 +1,56 @@
+{
+  "signals": 1093,
+  "poles": 3866,
+  "fullDirectionalApproaches": 395,
+  "heads": 1262,
+  "banks": {
+    "natural-left": 759,
+    "rail-signal": 295,
+    "rail-only": 202,
+    "stem-uturn": 3,
+    "right-main": 3
+  },
+  "nTimers": 3866,
+  "nCircles": 3471,
+  "skipped": 0,
+  "threeOrMore": 394,
+  "minHeadSpacing": 0.9899999999999998,
+  "checks": 154992,
+  "permissiveRedRightShownDark": 16299,
+  "explicitRedRightShownRed": 412,
+  "unknownTimers": 5720,
+  "knownTimers": 31180,
+  "sameControlStates": true,
+  "site2426": [
+    {
+      "edge": 979,
+      "turns": [
+        "uturn",
+        "left",
+        "right"
+      ],
+      "primary": "left",
+      "offset": 3.3199999999999994,
+      "headOffsets": {
+        "uturn": 8.52,
+        "left": 5.92,
+        "right": 0.7199999999999989
+      }
+    },
+    {
+      "edge": 12730,
+      "turns": [
+        "uturn",
+        "left",
+        "right"
+      ],
+      "primary": "left",
+      "offset": 3.2366666666666664,
+      "headOffsets": {
+        "uturn": 8.27,
+        "left": 5.753333333333333,
+        "right": 0.7199999999999998
+      }
+    }
+  ]
+}

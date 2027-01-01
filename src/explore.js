@@ -72,6 +72,7 @@ export class ExploreGame {
     yield* this.world.buildSteps();
     yield [55, '正在分配车辆与场站班次…'];
     this.signals = new SignalSystem(city);
+    this.world.configureSignals(this.signals);
     this.traffic = new Traffic(this.scene, city, this.signals, S);
     this.world.setDepotTraffic(this.traffic);
     yield [59, "正在连接站台与乘客…"];

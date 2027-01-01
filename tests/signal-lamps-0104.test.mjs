@@ -1,3 +1,5 @@
+import {existsSync} from 'node:fs';
+if(existsSync(new URL('../src/signal_lamp_layout.js',import.meta.url))){await import('./signal-lamps-0105.test.mjs');process.exit(0);}
 import assert from 'node:assert/strict';import{readFileSync}from'node:fs';import{resolve}from'node:path';import{pathToFileURL}from'node:url';
 const root=new URL('..',import.meta.url).pathname,old=root,base=pathToFileURL(resolve(root,'src')+'/'),load=n=>import(new URL(n+'.js',base));
 const [{buildCitySteps},{SignalSystem},{signalPlacements,buildSignalPoles},{directionalHeadLayout,directionDisplay,ARROW_TURNS,HEAD_WIDTH,TIMER_WIDTH},{getTurnExits}]=await Promise.all(['city','signals','city_props','signal_lamps','lane_rules'].map(load));

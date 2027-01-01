@@ -92,6 +92,7 @@ export class Game {
     // ---------- 系统 ----------
     yield [60, '正在调度车流与乘客…'];
     this.signals = new SignalSystem(city);
+    this.world.configureSignals(this.signals);
     this.traffic = new Traffic(this.scene, city, this.signals, S); this.traffic.gfx = this.gfx;
     this.traffic.bindTramFlow(this.cityFlow,this.tod);
     this.world.setDepotTraffic(this.traffic);

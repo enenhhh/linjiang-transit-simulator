@@ -1,4 +1,5 @@
 import {T1} from './tram/line.js';
+import {approachVisualLayout} from './signal_lamp_layout.js';
 import { platformGate } from './brt_gates.js';
 import { stopZones } from './stop_zones.js';
 import { buildZoneFront } from './stop_zone_render.js';
@@ -279,7 +280,7 @@ export function* buildSheltersSteps(city, atlas, stopList = city.stops, arrivalA
 }
 
 // 信号灯：每个 signal 路口每个进口方向一组
-export function signalPlacements(city) {
+export function signalPlacements(city,signals=null) {
   const list = [];
   const rail=city.seed===20261029?new Set(T1.gates.map(g=>g.node)):new Set();
   for (const n of city.nodes) {
@@ -300,7 +301,7 @@ export function signalPlacements(city) {
       // A split rail bank needs room for individual heads, including the
       // ordinary circular indication where that junction already has one.
       const arm=railBank?Math.max(railOnly?4.45:6.65,Math.min(hw+.5,13)):Math.min(hw+.5,9);
-      list.push({ node:n.id,edge:id,x:px,z:pz,h:Math.atan2(-ux,-uz),arm,lx:rx,lz:rz,railBank:!!railBank,railOnly:!!railOnly });
+      list.push(approachVisualLayout(city,{node:n.id,edge:id,x:px,z:pz,h:Math.atan2(-ux,-uz),arm,lx:rx,lz:rz,railBank:!!railBank,railOnly:!!railOnly},signals));
     }
   }
   return list;
@@ -314,15 +315,19 @@ export function buildSignalPoles(sigs) {
     const ax = s.x - s.lx * s.arm / 2, az = s.z - s.lz * s.arm / 2;
     g.box(ax, 6.2, az, s.arm, 0.18, 0.18, s.h, col);
     // 灯箱 + 倒计时箱
-    const headAt=s.railBank ? .8 : s.arm-.6,cdAt=s.railBank?2.05:s.arm-1.9;
-    const hx=s.x-s.lx*headAt,hz=s.z-s.lz*headAt;
-    const cx=s.x-s.lx*cdAt,cz=s.z-s.lz*cdAt;
-    if(!s.railOnly){
+    const hx=s.x-s.lx*s.headAt,hz=s.z-s.lz*s.headAt;
+    const cx=s.x-s.lx*s.cdAt,cz=s.z-s.lz*s.cdAt;
+    // A full directional bank has no redundant circular primary or
+    // secondary lamp. One cabinet per approach is reserved for its timer.
+    if(!s.directional&&!s.railOnly){
       g.box(hx,4.9,hz,1.25,.45,.35,s.h,dark);
-      g.box(cx,4.85,cz,.85,.55,.25,s.h,dark);
       g.box(s.x,2.6,s.z,.35,1.1,.3,s.h,dark);
     }
-    s.head = { x: hx, z: hz }; s.cd = { x: cx, z: cz };
+    if(s.countdownEnabled){
+      g.box(cx,s.cdY-.27,cz,.85,.55,.25,s.h,dark);
+      if(s.directional)g.box(cx,s.cdY+.28,cz,.15,Math.max(.1,6.2-s.cdY-.28),.15,s.h,col);
+    }
+    s.head={x:hx,z:hz};s.cd={x:cx,z:cz,y:s.cdY};
   }
   return g.build();
 }
