@@ -188,7 +188,7 @@ export class ExploreHUD {
     $.nav.classList.toggle('lost', !!n.lost); $.nav.classList.toggle('arrive', st.type === 'arrive');
     if (this._navIc !== st.type) { this._navIc = st.type; $.navIc.innerHTML = turnIcon(st.type); }
     $.navD.textContent = n.lost ? '…' : dv; $.navU.textContent = n.lost ? '' : du;
-    $.navS.textContent = n.lost ? '已偏离路线' : st.type === 'arrive' ? '前方到达' : (STEP_TEXT[st.type] || '直行') + (st.road ? ' 进入' : '');
+    $.navS.textContent = n.lost ? '已偏离路线' : st.type === 'arrive' ? '前方到达' : (st.borrowRight?'右转 · 可借道':STEP_TEXT[st.type] || '直行') + (st.road ? ' 进入' : '');
     $.navR.textContent = n.lost ? '正在重新规划…' : st.road || (st.type === 'arrive' ? '目的地' : '');
     const af = n.after;
     $.navThen.textContent = !n.lost && af && af.s - st.s < 260 && st.type !== 'arrive' ? '随后 ' + stepText(af) : '';

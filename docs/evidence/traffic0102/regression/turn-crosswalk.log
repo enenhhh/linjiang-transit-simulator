@@ -1,0 +1,12 @@
+{"node":96,"tt":"right","dt":0.05,"weather":"rain","walking":true,"minClearance":2.11,"haltSeconds":16.45,"lastAdvanceS":17.95,"travelDuringLast5sM":0,"enteredBeforeRelease":null,"clearedAfterRemoval":4.75}
+{"node":96,"tt":"right","dt":0.05,"weather":"rain","walking":false,"minClearance":null,"haltSeconds":0,"lastAdvanceS":11,"travelDuringLast5sM":0,"enteredBeforeRelease":11,"clearedAfterRemoval":null}
+{"node":96,"tt":"left","dt":0.05,"weather":"rain","walking":true,"minClearance":2.11,"haltSeconds":13.65,"lastAdvanceS":20.55,"travelDuringLast5sM":0,"enteredBeforeRelease":null,"clearedAfterRemoval":4.55}
+{"node":96,"tt":"left","dt":0.05,"weather":"rain","walking":false,"minClearance":null,"haltSeconds":0,"lastAdvanceS":11.65,"travelDuringLast5sM":0,"enteredBeforeRelease":11.65,"clearedAfterRemoval":null}
+{"node":96,"tt":"right","dt":0.1,"weather":"rain","walking":true,"minClearance":2.11,"haltSeconds":16.3,"lastAdvanceS":18.2,"travelDuringLast5sM":0,"enteredBeforeRelease":null,"clearedAfterRemoval":4.7}
+{"node":96,"tt":"right","dt":0.1,"weather":"rain","walking":false,"minClearance":null,"haltSeconds":0,"lastAdvanceS":10.9,"travelDuringLast5sM":0,"enteredBeforeRelease":10.9,"clearedAfterRemoval":null}
+{"node":96,"tt":"left","dt":0.1,"weather":"rain","walking":true,"minClearance":2.11,"haltSeconds":13.7,"lastAdvanceS":20.6,"travelDuringLast5sM":0,"enteredBeforeRelease":null,"clearedAfterRemoval":4.4}
+{"node":96,"tt":"left","dt":0.1,"weather":"rain","walking":false,"minClearance":null,"haltSeconds":0,"lastAdvanceS":11.6,"travelDuringLast5sM":0,"enteredBeforeRelease":11.600000000000001,"clearedAfterRemoval":null}
+{"node":96,"tt":"right","dt":0.2,"weather":"rain","walking":true,"minClearance":2.11,"haltSeconds":16.6,"lastAdvanceS":18,"travelDuringLast5sM":0,"enteredBeforeRelease":null,"clearedAfterRemoval":4.4}
+{"node":96,"tt":"right","dt":0.2,"weather":"rain","walking":false,"minClearance":null,"haltSeconds":0,"lastAdvanceS":10.8,"travelDuringLast5sM":0,"enteredBeforeRelease":10.8,"clearedAfterRemoval":null}
+{"node":96,"tt":"left","dt":0.2,"weather":"rain","walking":true,"minClearance":2.11,"haltSeconds":13.6,"lastAdvanceS":20.4,"travelDuringLast5sM":0,"enteredBeforeRelease":null,"clearedAfterRemoval":4.2}
+{"node":96,"tt":"left","dt":0.2,"weather":"rain","walking":false,"minClearance":null,"haltSeconds":0,"lastAdvanceS":11.4,"travelDuringLast5sM":0,"enteredBeforeRelease":11.4,"clearedAfterRemoval":null}

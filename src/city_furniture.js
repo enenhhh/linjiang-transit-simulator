@@ -1,6 +1,7 @@
 import { stopExtent } from './stop_zones.js';
 // 街道家具（分块合并几何）：垃圾桶、消防栓、长椅、护栏、报刊亭、共享单车、路名牌、交通标志、
 // 路边停车位与停放车辆、灌木带、花坛
+import { sharedRightApproach,isBrtLane } from './lane_rules.js';
 import { speedSignIndex } from './city_tex2.js';
 import { GeoBuilder, hex } from './city_geo.js';
 import { depotDrivewayAt } from './bus_depot_layout.js';
@@ -145,7 +146,9 @@ export function* buildFurnitureSteps(city,rnd,signUV,nameUV,roadNames,edgeList=c
       if (L < 30) continue;
       // 入口限速牌 + 公交专用道牌
       { const p = P(along(12), sd * (hw + 0.7)); sign(p[0], p[1], faceIn, speedSignIndex(e.speedLimit)); }
-      if (e.busLane && L > 80) { const p = P(along(40), sd * (hw + 0.7)); sign(p[0], p[1], faceIn, 3, 1.0, 2.6); }
+      if (e.busLane && L > 80) { const p = P(along(40), sd * (hw + 0.7)); sign(p[0], p[1], faceIn, isBrtLane(e,sd)?3:60, 1.0, 2.6); }
+      const share=sharedRightApproach(city,e,sd);
+      if(share){const p=P(along(L-share.start-6),sd*(hw+.7));sign(p[0],p[1],faceIn,61,1.15,2.6);}
       // 人行横道牌（接近路口出口端）
       if (!rural && L > 60 && city.nodes[sd > 0 ? e.b : e.a].signal) { const p = P(along(L - 18), sd * (hw + 0.7)); sign(p[0], p[1], faceIn, 4); }
       if (rural) {

@@ -117,6 +117,9 @@ for (const signals of [null, green]) for (const [lane, height, space] of [[0,0,5
   t._crossBusy = () => false;
   assert.equal(t._junctionStop(a, 3, {}), 3, '行人专相位路口不随机闯红');
   signals.nodes.clear();
+  // changeSignal clears stale runRed at the first new red phase (including the previous call).
+  // Set the scripted reckless decision on the already observed red, not on an unobserved phase.
+  a.decision.runRed = true;
   assert.equal(t._rightRedClear(a, 314), true);
   assert.equal(t._junctionStop(a, 3, {}), Infinity, '其余路口保留原激进行为');
 }

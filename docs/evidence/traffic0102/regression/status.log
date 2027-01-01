@@ -1,0 +1,19 @@
+PASS signal-entry-reds
+PASS shared-right-0101
+PASS signal-right-turn-20270101
+PASS right-turn-certificates
+FAIL road-policy
+FAIL road-bus-exit-crosswalk
+PASS turn-crosswalk
+PASS tram-conflicts
+PASS tram-body-2909
+PASS human-clock
+PASS driving-controls
+PASS perf3109-frame-visual
+PASS traffic3101-taxi-chain
+PASS flow-receipts-3112
+PASS release-version
+PASS roundabout-bus-queue
+
+PASS road-policy-revised (旧夹具本身确定性失效；生产不变)
+PASS road-bus-exit-crosswalk-revised (22工况+8保护；生产不变)

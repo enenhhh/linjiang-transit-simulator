@@ -35,7 +35,8 @@ function nonNegative(value, name) {
 
 export class IntersectionController {
   // 可选的几何判交函数只处理同时带 path 的请求；普通独占键保留原语义。
-  constructor(pathsConflict = null, platoons = false) {
+  constructor(pathsConflict = null, platoons = false, bypassPolicy = null) {
+    this._bypassPolicy=bypassPolicy;
     this._platoons=platoons; this._time=0;
     this._pathsConflict = pathsConflict;
     this._nodes = new Map(); // node -> { records: Map(id -> record), occupancy: Map(key -> record) }
@@ -197,7 +198,8 @@ export class IntersectionController {
         if(this._platoons && record.path && state.records.size>=5) {
           record.blockedSince??=this._time;
           const age=this._time-record.blockedSince;
-          if(age>=5 && (age-5)%12<4 && [...blockers].some(id=>state.records.get(id)?.granted)){
+          const rule=this._bypassPolicy?.get(record.node), start=rule?.start??5, period=rule?.period??12, span=rule?.span??4;
+          if(age>=start && (age-start)%period<span && [...blockers].some(id=>state.records.get(id)?.granted)){
             record.blockedBy=blockers;
             continue;
           }

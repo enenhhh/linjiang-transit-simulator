@@ -1,0 +1,24 @@
+车长 / 出口解锁位置 (m): 4.6 4.409
+车长 / 出口解锁位置 (m): 7.2 5.620
+无灯交叉车流：16/16，未获准进入 0
+node:internal/modules/run_main:107
+    triggerUncaughtException(
+    ^
+
+AssertionError [ERR_ASSERTION]: 其余路口保留原激进行为
+
+3 !== Infinity
+
+    at file:///workspace/scratch/4d2c11a3ebb9/perf0101/3115/tests/road-policy.test.mjs:121:10
+    at ModuleJob.run (node:internal/modules/esm/module_job:561:25)
+    at async node:internal/modules/esm/loader:647:26
+    at async asyncRunEntryPointWithESMLoader (node:internal/modules/run_main:101:5) {
+  generatedMessage: false,
+  code: 'ERR_ASSERTION',
+  actual: 3,
+  expected: Infinity,
+  operator: 'strictEqual',
+  diff: 'simple'
+}
+
+Node.js v24.24.0

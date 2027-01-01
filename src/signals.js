@@ -269,13 +269,26 @@ export class SignalSystem {
     if(lock){
       const g=this.nodes.get(nodeId)?.groups.get(inEdgeId);
       const yellow=lock.age<2.6 && g && this._groupState(this.nodes.get(nodeId),g).color!=='red';
-      return {color:yellow?'yellow':'red',remain:yellow?2.6-lock.age:Math.max(1,12-lock.age),tram:true};
+      return {color:yellow?'yellow':'red',remain:yellow?2.6-lock.age:Math.max(1,12-lock.age),tram:true,allowRedRight:false};
     }
     const info = this.nodes.get(nodeId);
     if (!info) return null;
     const g = info.groups.get(inEdgeId);
     if (!g) return null;
-    return this._groupState(info, g);
+    const st=this._groupState(info,g);
+    if(turn==='right'&&(this.city.edges[inEdgeId]?.noRightOnRed||info.noRightOnRed?.has?.(inEdgeId)||this.tramLocks?.has(nodeId)||info.pedOnlyB))
+      return {...st,allowRedRight:false};
+    return st;
+  }
+
+  // Unified movement snapshot for bus and roaming drivers. A circular red
+  // does not itself prohibit a safe right turn; an explicit arrow/ban/rail
+  // restriction does. Physical yielding remains responsible for clearance.
+  entryReds(node,edge) {
+    return Object.fromEntries(['straight','left','right','uturn'].map(turn=>{
+      const st=this.rawState(node,edge,turn);
+      return [turn,st?.color==='red' && !(turn==='right' && st.allowRedRight!==false&&!st.tram&&!st.arrow)];
+    }));
   }
 
   getState(nodeId, inEdgeId, turn='straight') {

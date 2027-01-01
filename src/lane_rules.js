@@ -66,11 +66,15 @@ export function getTurnExits(city, edgeOrId, dirSign) {
 
 /**
  * 现有图集：0 直行、1 左转、2 右转、3 直右、4 直左。
- * 掉头及图集无法表达的复合转向返回 null，调用方应省略贴花而非画错误箭头。
+ * 另有5 左直右、6 左右、7 掉头；空功能返回 null。
  */
+export const ROAD_ARROW_CELLS=8;
 export function arrowTypeFor(turns) {
   const set = turns instanceof Set ? turns : new Set(turns || []);
   const straight = set.has('straight'), left = set.has('left'), right = set.has('right');
+  if (straight && left && right) return 5;
+  if (!straight && left && right) return 6;
+  if (!straight && !left && !right && set.has('uturn')) return 7;
   if (straight && left && !right) return 4;
   if (straight && right && !left) return 3;
   if (straight && !left && !right) return 0;
@@ -80,6 +84,73 @@ export function arrowTypeFor(turns) {
 }
 
 function add(set, turn) { if (turn) set.add(turn); }
+
+// Ordinary surface approaches only. This is a geometric *design*, not a right-of-way grant.
+const sharingByCity = new WeakMap();
+export function sharedRightApproach(city,edge,dirSign,exits=null){
+  if (!edge?.busLane || edge.brt || edge.lanes<3 || edge.gradeSep || edge.ramp ||
+      edge.bridge || edge.closed || edge.outer || edge.roundaboutRole || edge.tram || edge.tramMixed ||
+      !Array.isArray(city.stops) || !city.usableLength || city.usableLength(edge)<110) return null;
+  const node=city.nodes[dirSign>0?edge.b:edge.a];
+  if(!node?.signal||node.outer||node.edges?.length!==4||node.roundaboutId||node.grade)return null;
+  let cache=sharingByCity.get(city);
+  if(!cache||cache.stops!==city.stops||cache.depots!==city.busDepots) {
+    const stops=new Map();
+    for(const st of city.stops) {
+      const key=st.edge*2+(st.dirSign>0?1:0);
+      (stops.get(key)??(stops.set(key,[]),stops.get(key))).push(st);
+    }
+    // Depot access locations are also bus movements; don't place a weave
+    // across a station entry simply because it is not a passenger stop.
+    for(const depot of city.busDepots||[]){
+      const s=depot.gate;if(!Number.isFinite(s?.s)||!Number.isInteger(s.edge))continue;
+      for(const d of [-1,1]){
+        const key=s.edge*2+(d>0?1:0);
+        (stops.get(key)??(stops.set(key,[]),stops.get(key))).push(s);
+      }
+    }
+    sharingByCity.set(city,cache={stops:city.stops,depots:city.busDepots,byEdge:new Map(),stopMap:stops});
+  }
+  const key=edge.id*2+(dirSign>0?1:0);
+  if(cache.byEdge.has(key))return cache.byEdge.get(key);
+  const result=(()=>{
+    const outs=exits??getTurnExits(city,edge,dirSign);
+    const right=outs.filter(o=>o.turn==='right'),straight=outs.filter(o=>o.turn==='straight');
+    if(right.length!==1||straight.length!==1)return null;
+    const r=right[0], st=straight[0];
+    if(r.edge.busLane||r.edge.closed||r.edge.gradeSep||r.edge.ramp||r.edge.roundaboutRole||
+       st.edge.lanes<edge.lanes || st.edge.closed || st.edge.tramMixed || st.edge.gradeSep ||
+       node.edges.some(id=>city.edges[id]?.tramMixed||city.edges[id]?.tram))return null;
+    const ang=Math.atan2((edge.dir.x*r.edge.dir.z-edge.dir.z*r.edge.dir.x)*dirSign*r.dirSign,
+       (edge.dir.x*r.edge.dir.x+edge.dir.z*r.edge.dir.z)*dirSign*r.dirSign);
+    if(ang<1.0||ang>2.15)return null;
+    const U=city.usableLength(edge),start=80,guide=30;
+    // A stop's painted bay extends up to 10m beyond its centre. Keep the
+    // weaving and the terminal guide well away from any berth or bus depot.
+    if((cache.stopMap.get(key)||[]).some(s=>U-s.s<start+18))return null;
+    const nearExit=(o,distance)=>(cache.stopMap.get(o.edgeId*2+(o.dirSign>0?1:0))||[]).some(s=>s.s<distance);
+    // A queued exit bay close enough to occupy the junction needs separate
+    // design. Keep these approaches on the existing policy.
+    if(nearExit(r,36)||nearExit(st,28)||city.usableLength(r.edge)<(r.edge.lanes>=2?20:25))return null;
+    // Both paths share the entry stripe, so a shallow intersection near the
+    // common origin is normal following. Reject late diagonal crossings.
+    if(city.turnCurve){
+      const A=city.turnCurve(node.id,edge,dirSign,edge.lanes-1,r.edge,r.dirSign,r.edge.lanes-1);
+      const B=city.turnCurve(node.id,edge,dirSign,edge.lanes-1,st.edge,st.dirSign,st.edge.lanes-1);
+      const cross=(a,b,c,d)=>a*d-b*c;
+      for(let i=1;i<A.length;i++)for(let j=1;j<B.length;j++){
+        const a=A[i-1],b=A[i],c=B[j-1],d=B[j],ax=b.x-a.x,az=b.z-a.z,bx=d.x-c.x,bz=d.z-c.z,den=cross(ax,az,bx,bz);
+        if(Math.abs(den)<1e-8)continue;
+        const u=cross(c.x-a.x,c.z-a.z,bx,bz)/den,v=cross(c.x-a.x,c.z-a.z,ax,az)/den;
+        if(u>1e-5&&u<1+1e-5&&v>1e-5&&v<1+1e-5&&Math.hypot(a.x+u*ax-A[0].x,a.z+u*az-A[0].z)>15)return null;
+      }
+    }
+    if(node.edges.some(id=>city.edges[id]?.depotAccess||city.edges[id]?.yardAccess))return null;
+    return {start,guide,lane:edge.lanes-1,edgeId:edge.id,dirSign,rightEdge:r.edgeId,rightDir:r.dirSign};
+  })();
+  cache.byEdge.set(key,result);
+  return result;
+}
 
 /**
  * 建立一个进口的车道功能表。
@@ -94,6 +165,7 @@ export function getApproachLanes(city, edgeOrId, dirSign) {
   const count = Math.max(0, edge.lanes || 0), sets = Array.from({ length: count }, () => new Set());
   const left = available.has('left'), right = available.has('right'), straight = available.has('straight'), uturn = available.has('uturn');
 
+  const sharedRight = sharedRightApproach(city, edge,dirSign,exits);
   if (count === 1) {
     for (const turn of available) sets[0].add(turn);
   } else if (count > 1) {
@@ -114,6 +186,9 @@ export function getApproachLanes(city, edgeOrId, dirSign) {
     }
   }
 
+  // Keep two through lanes on a three-lane peak approach. Where there are
+  // four lanes, a dedicated left still leaves two general through lanes.
+  if(sharedRight&&count>=4&&left&&straight)sets[0].delete('straight');
   const restriction = busLaneRestriction(edge, dirSign), brt = isBrtLane(edge, dirSign);
   // 二臂、同宽、同路权的道路折点只是路弯。方向看似转向，但不是两道合流；
   // 保留真正掉头权限，并让两条车道都能沿弯继续，标线与 AI 共用此判断。
@@ -133,19 +208,20 @@ export function getApproachLanes(city, edgeOrId, dirSign) {
       exits: exits.filter(r => set.has(r.turn)),
     };
   });
-  return { edge, edgeId: edge.id, dirSign, node, nodeId, exits, lanes, continuation:through?.edgeId, busLane: !!edge.busLane, brt, restriction };
+  return { edge, edgeId: edge.id, dirSign, node, nodeId, exits, lanes, continuation:through?.edgeId, busLane: !!edge.busLane, brt, restriction, sharedRight };
 }
 
 /** 指定转向在当前公交道时段/车辆权限下可用的车道索引。 */
 export function allowedLaneIndices(approach, turn, options = {}) {
   if (!approach?.edge) return [];
-  const maxLane = maxUsableLane(approach.edge, approach.dirSign, options);
+  const maxLane = turn==='right'&&approach.sharedRight?approach.sharedRight.lane:maxUsableLane(approach.edge, approach.dirSign, options);
   return approach.lanes.filter(l => l.laneIdx <= maxLane && l.turns.includes(turn)).map(l => l.laneIdx);
 }
 
 export function canLaneTurn(approach, laneIdx, turn, options = {}) {
-  if(!approach?.edge || !Number.isInteger(laneIdx) || laneIdx<0 ||
-     laneIdx>maxUsableLane(approach.edge,approach.dirSign,options))return false;
+  if(!approach?.edge || !Number.isInteger(laneIdx) || laneIdx<0)return false;
+  const maxLane=turn==='right'&&approach.sharedRight?approach.sharedRight.lane:maxUsableLane(approach.edge,approach.dirSign,options);
+  if(laneIdx>maxLane)return false;
   return approach.lanes[laneIdx]?.turns.includes(turn)??false;
 }
 

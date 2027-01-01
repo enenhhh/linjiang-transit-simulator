@@ -22,7 +22,7 @@ import { fleetBusWrap } from './bus_liveries.js';
 import { edgeSample, canDrive, outgoingLegs, heightOverlap } from './road_vehicle.js';
 import { wireStops, wireShift } from './wire_shift.js';
 import { solveTrolleyRouteContact, updateTrolleyLatch } from './trolley_contact.js';
-import { getApproachLanes, canLaneTurn, preferredLane, maxUsableLane } from './lane_rules.js';
+import { getApproachLanes, canLaneTurn, preferredLane, maxUsableLane, busLaneRestriction } from './lane_rules.js';
 import { separateArrival, carTurnCurve, signalSeparated, reservationConflict, bookedTurnMatches, reservePath, sweepClass, independentRightTurn, segmentAngles, REAR_CLEARANCE } from './junction_paths.js';
 import { IntersectionController } from './intersection_control.js';
 import { assignStopBerths } from './stop_berths.js';
@@ -673,7 +673,7 @@ class Agent {
     // 常用状态在构造期一次定型；未触发的状态仍为 undefined，特别是
     // 节点 0、时间 0 和未设置必须可区分。随机数与业务初值仍由原处写入。
     // 身份、驾驶参数和车身
-    this.type = this.kind = this.bike = this.busOK = undefined;
+    this.type = this.kind = this.bike = this.busOK = this._busLaneDrain = undefined;
     this.driverStyle = this.driver = this.pers = this.P = undefined;
     this.vf = this.len = this.wid = this.height = undefined;
     this.mesh = undefined;
@@ -757,6 +757,7 @@ class BusAgent {
     this._lineIndex = this._lk = this._mLead = this._meetOffset = undefined;
     this._meetUntil = this._mergeStep = this._mergeYield = this._missedLink = undefined;
     this._missedStop = this._nl = this._opsDone = this._opsLeadKey = undefined;
+    this._rightRedLine=undefined;
     this._paVisit = this._pack = this._pass = this._passHold = undefined;
     this._pedWarningAt = this._pedWarningT = this._plGap = this._plV = undefined;
     this._playerTerminalDwell = this._poleGeometry = this._poleLat = this._poleLatch = undefined;
@@ -809,7 +810,11 @@ export class Traffic {
     this._playerCw = null;          // 玩家当前占用的斑马线 key
     this.cwSt = new Map();          // 斑马线状态 key -> { peds: 正在过街的行人, blockT/last: 车辆被挡计时, hold: 车辆放行到何时, want: 有人在等 }
     this.junctionOcc = new Map();   // 无信号路口占用 node -> Set(agent)
-    this.roadControl = new IntersectionController(reservationConflict,true);
+    const yieldNode=city.seed===20261029?city.nodes[1092]:null;
+    const shortYield=yieldNode&&!yieldNode.signal&&yieldNode.edges?.length===4&&[4091,11231,11274,13295].every(id=>yieldNode.edges.includes(id));
+    // The 1092 measured short receiving link gets an earlier bounded window
+    // for nonconflicting waiters; the active holder is never preempted.
+    this.roadControl = new IntersectionController(reservationConflict,true,shortYield?new Map([[1092,{start:3,period:10,span:6}]]):null);
     this._rcPaths = new Map();
     this._approachCache = new Map(); // 进口车道功能表缓存
     this._stopBerths = new Map();    // 站台泊位分配 stopId -> Map(busId -> { s, berth, queue })
@@ -887,9 +892,36 @@ export class Traffic {
     pool.push(m);
   }
   /** 公交车道规则：与 lane_rules.js / 路面箭头共用同一份权限逻辑。 */
-  maxLane(e, a) {
-    const dir = a && a.e === e ? a.dir : 1;
-    return maxUsableLane(e, dir, { busLanePeak: this.busLanePeak, busOK: !!(a && a.busOK) });
+  maxLane(e, a, dir = a?.e===e?a.dir:1) {
+    // Only a genuine upcoming right turn can plan to borrow the last lane.
+    // This is a planning window; _laneChange still gates the lateral move.
+    if (a?.e===e && dir===a.dir) {
+      const sh=this._borrowPlan(a);
+      if(sh && this.city.usableLength(e)-a.s<=sh.start+(a.driver?.signalTime??1.5)*a.v+a.len+6)
+        return sh.lane;
+    }
+    return maxUsableLane(e, dir, { busLanePeak: this.busLanePeak, busOK: !!a?.busOK });
+  }
+  _rightBorrow(a) {
+    if (!this.busLanePeak||a.busOK||a.bike||!a.e?.busLane||a.e.brt||a.decision?.tt!=='right')return null;
+    const sh=this._approach(a.e,a.dir)?.sharedRight;
+    return sh && sh.rightEdge===a.decision.edge?.id && sh.rightDir===a.decision.dir ? sh : null;
+  }
+  _borrowPlan(a){
+    const sh=this._rightBorrow(a);
+    return sh&&(a.decision.borrowOuter===true||a.lane===sh.lane||a.lc?.borrow)?sh:null;
+  }
+  _considerBorrow(a,U) {
+    const sh=this._rightBorrow(a);
+    if(!sh || a.decision.borrowOuter!=null || a.lc || a.lane===sh.lane || U-a.s>sh.start+30)return;
+    const remaining=U-a.s, off=(sh.lane-a.lanePos)*a.e.laneWidth;
+    // If a through bus or queued vehicle already occupies the rest of the
+    // outer lane, a right-turning car should use the existing marked backup,
+    // not merge merely to queue behind it or ask buses to brake.
+    const lead=this.probe(a,a.x,a.z,a.h+(a.hOff||0),remaining+8,a.wid,a.len,off);
+    const busy=lead.obj && (lead.gap<remaining-5) &&
+      (lead.obj.kind==='bus'||lead.v<4||lead.gap<remaining*.5);
+    a.decision.borrowOuter=!busy;
   }
   _approach(e, dir) {
     if (!e) return null;
@@ -1064,7 +1096,7 @@ export class Traffic {
     const a = new Agent(this._nid++);
     a.type = 'car'; a.kind = kind;
     a.busOK = !hire && kind === 'taxi' && rnd() < 0.05;
-    const lane = hire ? c.lane : Math.floor(rnd() * (this.maxLane(c.e, a) + 1));
+    const lane = hire ? c.lane : Math.floor(rnd() * (this.maxLane(c.e, a, c.dir) + 1));
     const p = this.city.laneCenter(c.e, c.dir, lane, c.s);
     if (!hire&&this.hash.query(p.x, p.z, 12, this._tmp).some(o => heightOverlap(p, o))) return false;
     const D = this._drivers.take(a);
@@ -1431,7 +1463,7 @@ export class Traffic {
     const ap = this._approach(a.e, a.dir);
     if (ap && ap.lanes.length) {
       const pref = preferredLane(ap, tt, { busLanePeak: this.busLanePeak, busOK: !!a.busOK, currentLane: a.lane });
-      if (pref >= 0) return pref;
+      if (pref >= 0) return Math.min(pref,m);
     }
     if (tt === 'left' || tt === 'uturn') return 0;
     if (tt === 'right') return m;
@@ -1442,7 +1474,8 @@ export class Traffic {
     if (!r) { a.deadEnd = true; return; }
     a.deadEnd = false; const ne = city.edges[r.edge];
     const tt = city.turnType(node, a.e, a.dir, a.lane, ne, r.dirSign);
-    a.decision = { node, edge: ne, dir: r.dirSign, tt };
+    a.decision = { node, edge: ne, dir: r.dirSign, tt, borrowOuter:null };
+    if(this._rightBorrow(a)&&!a.lc)a.lcCd=0;
     // A short two-arm continuation has too little room for a full lane
     // change after the seam. Read the *next* marked approach while there
     // is still space to indicate, wait for a real gap and change upstream.
@@ -1466,7 +1499,7 @@ export class Traffic {
     if (this._exitTurn(a, ne)) return a.lane >= m;                      // 内侧车道不得直接切入出口匝道
     const ap = this._approach(a.e, a.dir);
     if (ap && ap.lanes.length && ap.exits.some(ex => ex.turn === tt)) {
-      return canLaneTurn(ap, a.lane, tt, { busLanePeak: this.busLanePeak, busOK: !!a.busOK });
+      return canLaneTurn(ap,a.lane,tt,{busLanePeak:this.busLanePeak,busOK:!!a.busOK||a._busLaneDrain===a.e});
     }
     if (tt === 'left' || tt === 'uturn') return a.lane === 0;
     if (tt === 'right') return a.lane >= m;
@@ -1875,7 +1908,7 @@ export class Traffic {
     // instead of merging adjacent parallel turning streams onto a single lane.
     if (!a.bike && this.signals?.nodes?.get(d.node)?.rePaired && (d.tt==='left'||d.tt==='right') &&
         this.city.nodes[d.node]?.edges.length>=3 && !e.ramp && !d.edge.ramp && !e.gradeSep && !d.edge.gradeSep) {
-      const maxIn=maxUsableLane(e,a.dir,{busLanePeak:this.busLanePeak,busOK:!!a.busOK});
+      const maxIn=this.maxLane(e,a,a.dir);
       const maxOut=maxUsableLane(d.edge,d.dir,{busLanePeak:this.busLanePeak,busOK:!!a.busOK});
       if (Number.isInteger(a.lane) && a.lane>=0 && a.lane<=maxIn && maxOut>0) {
         const marks=this._approach(e,a.dir).lanes;
@@ -1891,8 +1924,8 @@ export class Traffic {
         this._approach(e,a.dir)?.continuation===d.edge.id) {
       return Math.min(a.lane,maxUsableLane(d.edge,d.dir,{busLanePeak:this.busLanePeak,busOK:!!a.busOK}));
     }
-    return a.bike ? d.edge.lanes - 1 : (e.ramp && !d.edge.ramp && isMotorway(d.edge)) ? this.maxLane(d.edge, a)
-      : (d.tt === 'right' ? this.maxLane(d.edge, a) : d.tt === 'left' || d.tt === 'uturn' ? 0 : Math.min(a.lane, this.maxLane(d.edge, a)));
+    return a.bike ? d.edge.lanes - 1 : (e.ramp && !d.edge.ramp && isMotorway(d.edge)) ? this.maxLane(d.edge, a, d.dir)
+      : (d.tt === 'right' ? this.maxLane(d.edge, a, d.dir) : d.tt === 'left' || d.tt === 'uturn' ? 0 : Math.min(a.lane, this.maxLane(d.edge, a, d.dir)));
   }
   /**
    * 防御性让行：本车轨迹与“已经在路口里/已经来不及停下”的车辆（含玩家、公交）要占用的区域相交时，
@@ -2555,8 +2588,8 @@ export class Traffic {
         a.e===held.e&&a.dir===held.dir&&a.lane===held.lane&&a.decision?.edge===held.out&&a.decision.dir===held.od;
       if (sig.color === 'red') {
         stop = !clearing;
-        if (!sig.tram && !this.signals.tramLocks?.has(node) && a.decision && a.decision.tt === 'right' && !a.bike && distLine < 4 && a.v < 2.5 && this._rightRedClear(a, node)) { stop = false; a._rightRed = true; }
-        if (!sig.tram && !this.signals.tramLocks?.has(node) && a.reckless && a.kind === 'ebike' && a.decision && distLine < 40 && !this.signals?.nodes?.get(node)?.pedOnlyB) {
+        if (!sig.tram && sig.allowRedRight!==false && !sig.arrow && !this.signals.tramLocks?.has(node) && a.decision && a.decision.tt === 'right' && !a.bike && distLine < 4 && a.v < 2.5 && this._rightRedClear(a, node)) { stop = false; a._rightRed = true; }
+        if (!sig.tram && !sig.arrow && !this.signals.tramLocks?.has(node) && a.reckless && a.kind === 'ebike' && a.decision && distLine < 40 && !this.signals?.nodes?.get(node)?.pedOnlyB) {
           if (a.decision.runRed === undefined) a.decision.runRed = rnd() < 0.08;
           if (a.decision.runRed && !this._crossBusy(a, node)) stop = false;     // 红灯且横向无来车时穿行
         }
@@ -2743,29 +2776,29 @@ export class Traffic {
   }
   /** 路口附近是否有横向/对向移动车辆 */
   /** 红灯右转：入口/出口斑马线没有行人，横向进口道与路口内没有会冲突的来车 */
-  _rightRedClear(a, node) {
+  _rightRedClear(a, node, incoming=a.e, outgoing=a.decision?.edge, bus=false) {
     if (this.signals?.nodes?.get(node)?.pedOnlyB) return false; // 专用行人相位，所有机动车均停
-    const n = this.city.nodes[node]; if (!n || !a.decision) return false;
-    if ((this.cwOcc.get(node + ':' + a.e.id) || 0) > 0 || (this.cwOcc.get(node + ':' + a.decision.edge.id) || 0) > 0) return false;
+    const n = this.city.nodes[node]; if (!n || !incoming || !outgoing) return false;
+    if ((this.cwOcc.get(node + ':' + incoming.id) || 0) > 0 || (this.cwOcc.get(node + ':' + outgoing.id) || 0) > 0) return false;
     for (const p of this.peds) if (heightOverlap(a, p) && p.mode === 'waitCross' && p.node === node) return false;
     const pj = this.player && !this.player.ped && heightOverlap(a, this.player) ? this._playerLane() : null;
-    if (pj && (pj.inJunction === node || (pj.node === node && pj.e !== a.e && pj.d < 50 && Math.abs(this.player.speed || 0) > 1.5))) return false;
+    if (pj && (pj.inJunction === node || (pj.node === node && pj.e !== incoming && pj.d < 50 && Math.abs(this.player.speed || 0) > 1.5))) return false;
     // Only add an exception when another group has steady green, never during a
     // yellow/all-red clearance. Player, buses, bikes, unknown shapes and pedestrians keep priority.
-    const compatible=r=>r.decision?.tt==='right' && this.signals.rawState(node,r.e.id,r.decision?.tt)?.color==='green' && this._signalSplit(a,r,node);
+    const compatible=r=>!bus&&r.decision?.tt==='right' && this.signals.rawState(node,r.e.id,r.decision?.tt)?.color==='green' && this._signalSplit(a,r,node);
     const list = this.hash.query(n.x, n.z, this.city.nodeRadius(n) + 75, this._tmp, true);
     for (const o of list) {
       if (!heightOverlap(a, o)) continue;
       const r = o.ref; if (!r || r === a || o.kind === 'ped' || o.kind === 'player') continue;
-      if (r.mode === 'turn') { if (r.jn === node && !(r.decision && r.decision.tt === 'right' && r.e === a.e) && !compatible(r)) return false; continue; }
+      if (r.mode === 'turn') { if (r.jn === node && !(r.decision && r.decision.tt === 'right' && r.e === incoming) && !compatible(r)) return false; continue; }
       if (o.kind === 'bus') {
         // 驶来的公交（以前被漏掉：公交没有 mode 字段，右转车会直接拐到公交面前）
         if (r.state !== 'drive' || (r.v || 0) < 1.5) continue;
         if (r.roadNode === node) return false;
-        if (r._nl && r._nl.node === node && r._nl.edge !== a.e.id && r._nl.d < Math.max(45, r.v * 4.5)) return false;
+        if (r._nl && r._nl.node === node && r._nl.edge !== incoming.id && r._nl.d < Math.max(45, r.v * 4.5)) return false;
         continue;
       }
-      if (r.mode !== 'lane' || !r.e || r.e === a.e) continue;
+      if (r.mode !== 'lane' || !r.e || r.e === incoming) continue;
       if (this.endNode(r.e, r.dir) !== node) continue;
       const dO = this.city.usableLength(r.e) - r.s;
       if (dO < 45 && (r.v || 0) > 1.5 && !compatible(r)) return false;
@@ -2886,6 +2919,7 @@ export class Traffic {
       if(observed){ inspectLimit(observed,'dead-end',0);inspectEnd(observed,this,a,{posted:e.speedLimit/3.6}); }
       return;
     }
+    this._considerBorrow(a,U);
     if (a.decision && U - a.s < 30 && !a.lc && !this._laneOK(a, a.decision.tt)) this._fixDecision(a);
     if (a.bike) this._bikeDrift(a, dt);
     // 1) 跟车
@@ -2959,6 +2993,14 @@ export class Traffic {
         const pace=Math.max(2.5,Math.min((metres-5)/run,(metres-20)*.24));
         acc=Math.min(acc,(pace-a.v)*.85);
       }
+    }
+    // Right-turn weaving begins upstream; a comfortable pace leaves enough
+    // longitudinal distance for indication and a real safe gap in 50m.
+    const share=this._borrowPlan(a);
+    if(share && a.lanePos < share.lane-.05){
+      const metres=U-a.s-(share.start-a.len*.5);
+      const cap=Math.sqrt(9*9+2*1.55*Math.max(0,metres));
+      acc=Math.min(acc,(cap-a.v)*.9);
     }
     // 2) 停止线
     const distLine = U - a.s - a.len * 0.5 - 0.3;
@@ -3312,6 +3354,7 @@ export class Traffic {
       if (a._rcNode != null) this._rcRelease(a, a.ts - L);
       this.junctionOcc.get(a.jn)?.delete(a); a.jn = null;
       a.e = d.edge; a.dir = d.dir; a.lane = a.outLane; a.lanePos = a.lane;
+      if(a._busLaneDrain!==a.e || a.lane< a.e.lanes-1)a._busLaneDrain=undefined;
       if (a.lcCarry) { a.lanePos = a.lcCarry.pos; a.lc = a.lcCarry.lc; a.lcCarry = null; }
       a.s = a.ts - L; a.mode = 'lane'; a.decision = null; a.prevColor = null; a._ranRed = false; a.yieldT = 0;
       a.latExtra = a.latExtraOut || 0;
@@ -3354,7 +3397,16 @@ export class Traffic {
         if (lc.t >= (a.driver?.signalTime ?? 1.5)) {
           // 排队中的走走停停不能让变道计划延伸到停止线内。低速时横移进度按 v/3.5 积分。
           const dur = comfortableDuration(this,a,lc,U,clamp((a.driver?.laneTime ?? 2.5) + a.v * .075, 2.5, 4.4));
-          if ((!isMotorway(e) || e.ramp) && U - a.s - a.len / 2 - .3 < Math.max(3.5, a.v) * dur + 3) {
+          if(lc.borrow&&U-a.s>lc.borrow.start-a.len*.5-.3)return;
+          if(lc.borrow){
+            const rem=U-a.s,off=(lc.borrow.lane-a.lanePos)*e.laneWidth;
+            const lead=this.probe(a,a.x,a.z,a.h+(a.hOff||0),rem+8,a.wid,a.len,off);
+            if(lead.obj&&(lead.gap<rem-5)&&(lead.obj.kind==='bus'||lead.v<4)){
+              a.decision.borrowOuter=false;a.lc=null;a.lcCd=1;return;
+            }
+          }
+          const guide=lc.borrow?.guide??0;
+          if ((!isMotorway(e) || e.ramp) && U - a.s - a.len / 2 - .3 < guide+Math.max(3.5,a.v,lc.borrow?9:0) * dur + 3) {
             a.lc = null; a.overtake = null; a.lcCd = 2;
             return;
           }
@@ -3390,8 +3442,10 @@ export class Traffic {
       if (Math.abs(a.lanePos - lc.target) < 0.5 && Math.round(a.lanePos) === lc.target) a.lane = lc.target;
       if (k >= 1) {
         a.lane = lc.target; a.lanePos = a.lane; a.lc = null; a.overtake = null;
+        if(a._busLaneDrain===e&&a.lane<e.lanes-1)a._busLaneDrain=undefined;
         if (lc.returning) { a.lcCd = 4; return; }
         a.lcCd = a.P.cool * (0.6 + rnd() * 0.8);
+        if(this._rightBorrow(a) && a.lane<e.lanes-1)a.lcCd=Math.min(a.lcCd,1);
         this.stats.laneChanges++; this._markCutIn(a);
       }
       return;
@@ -3456,6 +3510,7 @@ export class Traffic {
       let bestGain = (bikeAhead || slowAhead) ? 0.02 : a.P.th, best = null;
       for (const t of [a.lane - 1, a.lane + 1]) {
         if (t < 0 || t > m) continue;
+        if(this._rightBorrow(a)&&t===e.lanes-1)continue;
         // Once two marked turn lanes both lead to this movement, do not weave
         // from one queue to the other across the final approach of a skew signal.
         // Mandatory changes to reach a legal lane are handled before this loop.
@@ -3484,8 +3539,10 @@ export class Traffic {
       if (best === null) { a.lcCd = 1 + rnd(); return; }
       want = best;
     }
-    if (!this._lcSafe(a, want, mandatory)) { a.lcCd = mandatory ? 0.5 : 1.5; return; }
-    a.lc = { target: want, phase: 'signal', started:this.time, t: 0, from: a.lanePos, latV: 0, mandatory };
+    const sh=this._borrowPlan(a),borrow=sh&&want===sh.lane?sh:null;
+    // Never ask a bus to surrender priority in order to borrow its lane.
+    if (!this._lcSafe(a, want, mandatory&&!borrow)) { a.lcCd = mandatory ? 0.5 : 1.5; return; }
+    a.lc = { borrow, target: want, phase: 'signal', started:this.time, t: 0, from: a.lanePos, latV: 0, mandatory };
     // 空间哈希的包装对象逐帧重建，只有 ref 才能稳定指向同一辆车。
     a.overtake = blockedStopped && leadCur.obj.kind !== 'player' && leadCur.obj.kind !== 'bike' &&
       leadCur.obj.kind !== 'ped' ? leadCur.obj.ref : null;
@@ -5055,7 +5112,7 @@ export class Traffic {
         continue;
       }
       const st = this.signals && (this.signals.rawState ? this.signals.rawState(L.node, L.edge,L.tt) : this.signals.getState(L.node, L.edge));
-      if (st?.tram && d<0) continue; // let a committed bus clear
+      if ((st?.tram||st?.arrow||b._rightRedLine===L) && d<0) continue; // let a committed bus clear
       if (st) { sigLine = { L, d, st }; break; }
     }
     b._nl = nextLine ? { node: nextLine.L.node, edge: nextLine.L.edge, tt: nextLine.L.tt, d: nextLine.d } : null;
@@ -5072,7 +5129,12 @@ export class Traffic {
     let stop = null;
     if (sigLine) {
       const d = sigLine.d, st = sigLine.st;
-      if (st.color === 'red') stop = { d, kind: 'red' };
+      if (st.color === 'red') {
+        const L=sigLine.L, e=this.city.edges[L.edge], out=this.city.edges[L.edgeOut];
+        const permissive=!st.tram&&!st.arrow&&st.allowRedRight!==false&&L.tt==='right'&&d>=0&&d<4&&b.v<2.5&&!this.signals.tramLocks?.has(L.node)&&e&&out&&
+          this._rightRedClear(b,L.node,e,out,true);
+        if(permissive)b._rightRedLine=L;else{if(d>=0&&b._rightRedLine===L)b._rightRedLine=null;stop = { d, kind: 'red' };}
+      }
       else if (st.color === 'yellow') {
         const need = (b.v * b.v) / (2 * Math.max(0.5, d - 1.2));
         const remaining=st.remain/Math.max(.5,this.signals.timeScale||1);
@@ -5583,7 +5645,7 @@ export class Traffic {
     }
     if (b.v <= .01 && b.acc < 0) b.acc = 0;
     if(b._humanInspect)endCommand(b,targetAcc,humanV,dt);
-    if(sigLine)detectLine(this,b,sigLine.L.node+':'+sigLine.L.edge,sigLine.d-b.v*dt,sigLine.st.color);
+    if(sigLine)detectLine(this,b,sigLine.L.node+':'+sigLine.L.edge,sigLine.d-b.v*dt,sigLine.st.color,b._rightRedLine===sigLine.L);
     const advanced = b.v > 0 ? closurePosition(b,b.v * dt) : b.s;
     b.s = b._jc?.L.closing && stop && stop.d >= 0 ? Math.min(advanced,b.s + Math.max(0,stop.d - .05)) : advanced;
     if (connecting) {
@@ -6620,7 +6682,18 @@ export class Traffic {
     }
     this._weather = ctx.weather || 'clear'; this._tod = ctx.timeOfDay ?? 12;
     const tod = ctx.timeOfDay ?? 12;
-    this.busLanePeak = (tod >= 7 && tod < 9) || (tod >= 17 && tod < 19);
+    const peak=(tod >= 7 && tod < 9) || (tod >= 17 && tod < 19);
+    if (this.busLanePeak===false && peak) {
+      for (const a of this.cars) {
+        if(a.busOK)continue;
+        if(a.mode==='turn'){
+          const d=a.decision;
+          if(busLaneRestriction(d?.edge,d?.dir)==='peak'&&a.outLane===d.edge.lanes-1)a._busLaneDrain=d.edge;
+        } else if(busLaneRestriction(a.e,a.dir)==='peak' &&
+            (a.lanePos>a.e.lanes-1.5||a.lc?.target===a.e.lanes-1))a._busLaneDrain=a.e;
+      }
+    }
+    this.busLanePeak=peak;
     const S = this.settings;
     const night = tod < 6 || tod > 18.5 || this._weather === 'fog' || this._weather === 'rain';
     const R = S.trafficRadius ?? this.radius;

@@ -1,3 +1,4 @@
+import { sharedRightApproach } from './lane_rules.js';
 // 道路导航（第 11 轮）：起点 → 终点的行车路线、逐个路口的转向提示、行进中的进度/偏航判断。
 // 纯数据，不依赖 three / DOM，node 下可测。游览模式（开车 / 骑车 / 步行）和公交驾驶共用。
 const wrapA = (a) => { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; };
@@ -15,7 +16,7 @@ export const turnTypeOf = (dh) => (Math.abs(dh) > 2.4 ? 'uturn' : dh > 0.6 ? 'le
 export function stepText(st) {
   if (!st) return '';
   if (st.type === 'arrive') return st.road ? `到达 ${st.road}` : '到达目的地';
-  const t = STEP_TEXT[st.type] || '直行';
+  const t = st.borrowRight?'右转，可提前借道':STEP_TEXT[st.type] || '直行';
   return st.road ? `${t} 进入 ${st.road}` : t;
 }
 export function fmtNavDist(d) { return d >= 1000 ? [(d / 1000).toFixed(1), '公里'] : d >= 100 ? [String(Math.round(d / 10) * 10), '米'] : [String(Math.max(0, Math.round(d / 5) * 5)), '米']; }
@@ -109,6 +110,17 @@ export function planRoad(city, from, to, opt = {}) {
   }
   if (P.length < 2) return null;
   const steps = stepsFromPoints(city, P, opt.destName || '');
+  if(mode==='drive'){
+    // Navigation is road-level (not an enforced lane trajectory). Advertise
+    // the same optional signed borrow zone when the verified turn matches.
+    const hints=new Set();
+    for(let k=0;k+1<L.length;k++){
+      const l=L[k],nx=L[k+1],e=city.edges[l.edge],q=sharedRightApproach(city,e,l.dirSign);
+      if(q && q.rightEdge===nx.edge && q.rightDir===nx.dirSign)
+        hints.add(l.dirSign>0?e.b:e.a);
+    }
+    for(const st of steps)if(st.type==='right'&&hints.has(st.node))st.borrowRight=true;
+  }
   const roads = []; for (const st of steps) if (st.road && st.type !== 'arrive' && roads[roads.length - 1] !== st.road) roads.push(st.road);
   return { mode, points: P, length: s, time, steps, legs: L, via: roads, dest: { x: to.x, z: to.z, name: opt.destName || '' }, firstRoad: ea.name || '' };
 }

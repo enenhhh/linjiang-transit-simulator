@@ -1,6 +1,6 @@
 {
   "name": "bussim",
-  "version": "2026.1231.15",
+  "version": "2027.101.2",
   "description": "城市公交模拟：浏览器里的公交驾驶 / 城市漫游 / 地铁驾驶",
   "main": "index.js",
   "scripts": {

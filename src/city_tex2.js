@@ -29,6 +29,8 @@ export function signAtlas() {
   cell(7, () => { g.fillStyle = '#0d47a1'; g.fillRect(4, 4, 120, 120); g.fillStyle = '#fff'; g.font = `bold 34px ${FONT}`; g.fillText('公交', 64, 44); g.fillText('车站', 64, 88); });
   cell(8, () => { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(8, 12); g.lineTo(120, 12); g.lineTo(64, 116); g.closePath(); g.fill(); g.fillStyle = '#d32f2f'; g.beginPath(); g.moveTo(16, 17); g.lineTo(112, 17); g.lineTo(64, 106); g.closePath(); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.moveTo(36, 28); g.lineTo(92, 28); g.lineTo(64, 80); g.closePath(); g.fill(); g.fillStyle = '#111'; g.font = `bold 22px ${FONT}`; g.fillText('让', 64, 44); });
   cell(9, () => { g.fillStyle = '#111'; g.beginPath(); g.moveTo(64, 6); g.lineTo(124, 116); g.lineTo(4, 116); g.closePath(); g.fill(); g.fillStyle = '#fdd835'; g.beginPath(); g.moveTo(64, 18); g.lineTo(112, 108); g.lineTo(16, 108); g.closePath(); g.fill(); g.fillStyle = '#111'; g.beginPath(); g.arc(52, 54, 7, 0, 7); g.arc(78, 60, 6, 0, 7); g.fill(); g.fillRect(48, 62, 8, 24); g.fillRect(74, 67, 7, 20); });
+  cell(60,()=>{g.fillStyle='#155eae';g.fillRect(4,4,120,120);g.fillStyle='#fff';g.font='bold 26px '+FONT;g.fillText('公交专用',64,26);g.font='bold 24px Arial';g.fillText('7–9',64,64);g.fillText('17–19',64,99);});
+  cell(61,()=>{g.fillStyle='#155eae';g.fillRect(4,4,120,120);g.fillStyle='#fff';g.font='bold 28px '+FONT;g.fillText('允许右转',64,32);g.fillText('车辆借道',64,65);g.font='bold 18px '+FONT;g.fillText('直行公交优先',64,101);});
   cell(63, () => { g.fillStyle = '#8a8f94'; g.fillRect(0, 0, S, S); });
   const t = tex(c);
   const uv = (i) => { const x = i % 8, y = Math.floor(i / 8); return [x / 8 + 0.002, 1 - (y + 1) / 8 + 0.002, (x + 1) / 8 - 0.002, 1 - y / 8 - 0.002]; };

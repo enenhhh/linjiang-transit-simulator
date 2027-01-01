@@ -1,0 +1,10 @@
+{"actor":"bus","scenario":"round-clear","crossed":null,"finished":null,"maxV":0.6370576421276692,"zero":0,"finalSpeed":0,"redRuns":0}
+{"actor":"bus","scenario":"arrow-red","crossed":null,"finished":null,"maxV":0.6370576421276692,"zero":0,"finalSpeed":0,"redRuns":0}
+{"actor":"bus","scenario":"round-conflict","crossed":null,"finished":null,"maxV":0.6370576421276692,"zero":0,"finalSpeed":0,"redRuns":0}
+{"actor":"bus","scenario":"round-queue","crossed":null,"finished":null,"maxV":0.49805555555555553,"zero":0,"finalSpeed":0,"redRuns":0}
+{"actor":"bus","scenario":"round-ped","crossed":null,"finished":null,"maxV":0.6370576421276692,"zero":0,"finalSpeed":0,"redRuns":0}
+{"actor":"car","scenario":"round-clear","crossed":1.9,"finished":12.016666666666667,"maxV":4.9006049269064755,"zero":0,"finalSpeed":4.9006049269064755,"redRuns":0}
+{"actor":"car","scenario":"arrow-red","crossed":1.9,"finished":12.016666666666667,"maxV":4.9006049269064755,"zero":0,"finalSpeed":4.9006049269064755,"redRuns":0}
+{"actor":"car","scenario":"round-conflict","crossed":null,"finished":null,"maxV":0.9375681215530186,"zero":0,"finalSpeed":0,"redRuns":0}
+{"actor":"car","scenario":"round-queue","crossed":null,"finished":null,"maxV":0.4888888888888889,"zero":0,"finalSpeed":0,"redRuns":0}
+{"actor":"car","scenario":"round-ped","crossed":null,"finished":null,"maxV":0.9375681215530186,"zero":0,"finalSpeed":0,"redRuns":0}

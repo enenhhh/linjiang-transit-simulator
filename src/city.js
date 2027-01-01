@@ -1,3 +1,4 @@
+import { sharedRightApproach } from './lane_rules.js';
 import { installShortBusExtensions } from './bus_short_extensions.js';
 import { completeLocalStops } from './bus_infill.js';
 import { improveBrtService } from './brt_service_plan.js';
@@ -717,10 +718,11 @@ export function buildIndex(city) {
       const b = e.median / 2 + (e.lanes - 1) * e.laneWidth;
       if (U - s < 30 && Math.abs(alat - b) < 0.5) crossedSolid = true;
     }
+    const share=e.busLane&&inSeg?sharedRightApproach(city,e,dirSign):null;
     const position=city.sampleEdge(e,Math.max(0,Math.min(1,along/e.length)));
     const laneLateral=e.oneway?lat*dirSign-laneLat:alat-laneLat;
     return { edge: e.id, dirSign, laneIdx, s, y:position.y,pitch:position.pitch*dirSign,grade:e.grade||0, lateral: laneLateral, dist: Math.hypot(Math.max(0, Math.abs(along - Math.min(e.length, Math.max(0, along)))), laneLateral),
       onRoad: Math.abs(position.y-y)<2.5 && ((alat <= hw && along >= -endTol && along <= e.length + endTol) || inJunction !== null), inJunction, crossedSolid,
-      busLane: !!e.busLane && laneIdx === e.lanes - 1 };
+      busLane: !!e.busLane && laneIdx === e.lanes - 1, busBorrow: !!share&&laneIdx===share.lane&&U-s<=share.start };
   };
 }

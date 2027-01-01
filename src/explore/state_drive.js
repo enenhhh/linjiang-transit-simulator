@@ -120,19 +120,14 @@ export class DrivingState extends PlayerState {
       if(j.red[turn])this._redWarning();
       return;
     }
-    if (!prev || prev.inJunction != null || ln.inJunction == null || P.speed < 2) return;
+    if (!prev || prev.inJunction != null || ln.inJunction == null || P.speed <= 0) return;
     const e = G.city.edges[prev.edge]; if (!e) return;
     const endNode = prev.dirSign > 0 ? e.b : e.a;
     if (endNode !== ln.inJunction) return;
     const head = Math.atan2(e.dir.x * prev.dirSign, e.dir.z * prev.dirSign);
     if (Math.cos(head - P.h) < 0.5) return;
-    if(G.signals.tramLocks?.has(endNode)){
-      this._entryReds={node:endNode,edge:e.id,dir:prev.dirSign,red:Object.fromEntries(
-        ['straight','left','right','uturn'].map(turn=>[turn,G.signals.rawState(endNode,e.id,turn)?.color==='red']))};
-      return;
-    }
-    const st = G.signals.rawState ? G.signals.rawState(endNode, e.id) : null;
-    if (st?.color==='red')this._redWarning();
+    if(G.signals.isSignalized(endNode)||G.signals.tramLocks?.has(endNode))
+      this._entryReds={node:endNode,edge:e.id,dir:prev.dirSign,red:G.signals.entryReds(endNode,e.id)};
   }
   _redWarning(){
     const G=this.G;

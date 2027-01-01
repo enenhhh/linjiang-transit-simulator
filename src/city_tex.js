@@ -1,3 +1,4 @@
+import { ROAD_ARROW_CELLS } from './lane_rules.js';
 import { paintStopBoard } from './stop_zone_render.js';
 import { loopDirection } from './bus_directions.js';
 // 程序化 CanvasTexture：沥青、立面、窗灯、路面标识、数字屏、站牌
@@ -105,30 +106,33 @@ export function facadeTextures(style, seed) {
 }
 
 // 路面标识图集：0 直行 1 左转 2 右转 3 直右 4 直左；另「公交专用」单独
+// Each arrow stays inside its own 128px tile, including the entire head.
+// Extra cells express genuine compound movements and dedicated U-turn lanes.
+
 export function arrowAtlas() {
-  const [c, g] = canvas(640, 256);
-  g.clearRect(0, 0, 640, 256);
-  g.fillStyle = '#fff';
-  const shaft = (cx) => { g.fillRect(cx - 9, 120, 18, 130); };
-  const head = (cx, cy, ang) => { g.save(); g.translate(cx, cy); g.rotate(ang); g.beginPath(); g.moveTo(0, -46); g.lineTo(-30, 10); g.lineTo(30, 10); g.closePath(); g.fill(); g.restore(); };
-  const bendTo = (cx, dir) => { g.fillRect(cx - 9, 90, 18, 160); g.fillRect(dir > 0 ? cx - 9 : cx - 52, 82, 61, 18); head(cx + dir * 58, 91, dir * Math.PI / 2); };
-  // 0
-  shaft(64); g.fillRect(55, 50, 18, 80); head(64, 46, 0);
-  // 1 左
-  bendTo(192, -1);
-  // 2 右
-  bendTo(320, 1);
-  // 3 直右
-  g.fillRect(439, 50, 18, 200); head(448, 46, 0); g.fillRect(448, 140, 40, 16); head(500, 148, Math.PI / 2);
-  // 4 直左
-  g.fillRect(567, 50, 18, 200); head(576, 46, 0); g.fillRect(536, 140, 40, 16); head(524, 148, -Math.PI / 2);
-  const t = tex(c, false); return t;
+  const [c,g]=canvas(128*ROAD_ARROW_CELLS,256);
+  g.clearRect(0,0,c.width,c.height);g.fillStyle='#fff';
+  const poly=p=>{g.beginPath();g.moveTo(...p[0]);for(let k=1;k<p.length;k++)g.lineTo(...p[k]);g.closePath();g.fill();};
+  const cell=(i,f)=>{g.save();g.translate(i*128,0);f();g.restore();};
+  const stem=(y=90)=>g.fillRect(56,y,16,246-y);
+  const up=()=>{stem(42);poly([[64,8],[36,55],[92,55]]);};
+  const turn=(d,y=90)=>{g.fillRect(d<0?31:64,y-8,33,16);
+    poly(d<0?[[10,y],[43,y-27],[43,y+27]]:[[118,y],[85,y-27],[85,y+27]]);};
+  cell(0,up);
+  cell(1,()=>{stem();turn(-1);});
+  cell(2,()=>{stem();turn(1);});
+  cell(3,()=>{up();turn(1,140);});
+  cell(4,()=>{up();turn(-1,140);});
+  cell(5,()=>{up();turn(-1,140);turn(1,140);});
+  cell(6,()=>{stem();turn(-1);turn(1);});
+  cell(7,()=>{g.fillRect(85,63,16,183);g.fillRect(31,53,70,16);g.fillRect(26,63,16,76);poly([[34,172],[9,132],[59,132]]);});
+  return tex(c,false);
 }
 
 export function busLaneText() {
-  // 左半：黄色「公交专用」；右半：白色「BRT专用道」（BRT 专用道路面文字）
-  const [c, g] = canvas(256, 512);
-  g.clearRect(0, 0, 256, 512);
+  // 3格：普通高峰专用、全天BRT、公交直行/车辆右转共用导向说明
+  const [c, g] = canvas(384, 512);
+  g.clearRect(0, 0, 384, 512);
   g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillStyle = '#f2c230';
   g.font = 'bold 118px "Microsoft YaHei","PingFang SC",sans-serif';
@@ -141,8 +145,13 @@ export function busLaneText() {
   g.fillStyle = '#ffffff';
   ['道', '用', '专'].forEach((ch, i) => g.fillText(ch, 192, 64 + i * 128));
   g.font = 'bold 66px Arial,"Helvetica Neue",sans-serif';
-  g.fillText('BRT', 192, 64 + 3 * 128, 116);
-  return tex(c, false);
+  g.fillText('BRT',192,64+3*128,116);
+  g.font = 'bold 94px "Microsoft YaHei","PingFang SC",sans-serif';
+  for(const [i,ch] of ['右转','借道','直行','公交'].entries()){
+    g.fillStyle=i>=2?'#f2c230':'#ffffff';
+    g.fillText(ch,320,64+i*128,120);
+  }
+  return tex(c,false);
 }
 
 // 倒计时数字图集 10×10（00–99），白字黑底，由 instanceColor 着色

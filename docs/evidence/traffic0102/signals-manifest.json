@@ -1,0 +1,14 @@
+{
+  "baseline": "perf0101/3115 (2026123115 public baseline)",
+  "scope": "verified short-link fairness + unified red-right and shared player entry indications; no new arrow phase activated, no broad guard",
+  "patchSHA256": "c039e081639c730cd3a99e8fe45550ebdbdd7e63e66004e8819d173551a80b89",
+  "files": {
+    "src/intersection_control.js": "38315e32c318e354d44ea5ac40de7cb81c4d9c27a1456abdf7b103229d176be5",
+    "src/traffic.js": "e432980b7c1d1aafb37552d2cdc4a7a6d47a4d3190a5c75a198c20a3937376b1",
+    "src/signals.js": "c4224fa22a09d632dd16179e9c77713aa3680f5ae907a01bc7da4fc12200c423",
+    "src/game.js": "bf52651aeda201c32d0d52863b09f5512025245d2242b76f6fa0b2d283979664",
+    "src/explore/state_drive.js": "1ca5a85d96f9ea351f3b085cbd3b10ca2edc3a78f2c21fabf90c1dd58d103a9a",
+    "tests/signal-entry-reds.test.mjs": "7bb3510772ed38d5b21eafd174a6e8d8bdc06a394e8ec2914c12e81fab353dba",
+    "tests/signal-right-turn-20270101.test.mjs": "a7f02b596b872b32d31dc08892e0d16760f7f2fac69147f746c5475e2e50bc78"
+  }
+}

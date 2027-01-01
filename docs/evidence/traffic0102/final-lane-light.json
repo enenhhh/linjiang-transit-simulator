@@ -1,0 +1,785 @@
+[
+  {
+    "edge": 13334,
+    "dir": 1,
+    "node": 1209,
+    "dt": 0.016666666666666666,
+    "seed": 7331,
+    "profile": "light",
+    "shared": {
+      "start": 80,
+      "guide": 30,
+      "lane": 2,
+      "edgeId": 13334,
+      "dirSign": 1,
+      "rightEdge": 10916,
+      "rightDir": -1
+    },
+    "demand": [
+      {
+        "id": 1,
+        "t": 0,
+        "kind": "right",
+        "lane": 1,
+        "exit": 10916,
+        "dir": -1
+      },
+      {
+        "id": 8,
+        "t": 2,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 12550,
+        "dir": -1
+      },
+      {
+        "id": 13,
+        "t": 4,
+        "kind": "bus",
+        "lane": 2,
+        "exit": 12550,
+        "dir": -1
+      },
+      {
+        "id": 2,
+        "t": 12,
+        "kind": "right",
+        "lane": 1,
+        "exit": 10916,
+        "dir": -1
+      },
+      {
+        "id": 9,
+        "t": 19,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 12550,
+        "dir": -1
+      },
+      {
+        "id": 3,
+        "t": 24,
+        "kind": "right",
+        "lane": 1,
+        "exit": 10916,
+        "dir": -1
+      },
+      {
+        "id": 4,
+        "t": 36,
+        "kind": "right",
+        "lane": 1,
+        "exit": 10916,
+        "dir": -1
+      },
+      {
+        "id": 10,
+        "t": 36,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 12550,
+        "dir": -1
+      },
+      {
+        "id": 14,
+        "t": 40,
+        "kind": "bus",
+        "lane": 2,
+        "exit": 12550,
+        "dir": -1
+      },
+      {
+        "id": 5,
+        "t": 48,
+        "kind": "right",
+        "lane": 1,
+        "exit": 10916,
+        "dir": -1
+      },
+      {
+        "id": 11,
+        "t": 53,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 12550,
+        "dir": -1
+      },
+      {
+        "id": 6,
+        "t": 60,
+        "kind": "right",
+        "lane": 1,
+        "exit": 10916,
+        "dir": -1
+      },
+      {
+        "id": 12,
+        "t": 70,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 12550,
+        "dir": -1
+      },
+      {
+        "id": 7,
+        "t": 72,
+        "kind": "right",
+        "lane": 1,
+        "exit": 10916,
+        "dir": -1
+      }
+    ],
+    "metrics": {
+      "right": {
+        "demand": 7,
+        "done": 7,
+        "unresolved": 0,
+        "cappedTotal": 249.1833333333333,
+        "meanTravel": 35.59761904761904,
+        "meanQueue": 2.066666666666706,
+        "p95": 52.8,
+        "undrained": 0
+      },
+      "straight": {
+        "demand": 5,
+        "done": 5,
+        "unresolved": 0,
+        "cappedTotal": 199.66666666666666,
+        "meanTravel": 39.93333333333333,
+        "meanQueue": 12.129999999999844,
+        "p95": 68.66666666666667,
+        "undrained": 0
+      },
+      "bus": {
+        "demand": 2,
+        "done": 2,
+        "unresolved": 0,
+        "cappedTotal": 93.16666666666666,
+        "meanTravel": 46.58333333333333,
+        "meanQueue": 16.658333333333033,
+        "p95": 67.03333333333333,
+        "undrained": 0
+      }
+    },
+    "travel": {
+      "right": [
+        {
+          "id": 1,
+          "total": 29.416666666666668,
+          "queue": 0.016666666666666666,
+          "borrow": true
+        },
+        {
+          "id": 2,
+          "total": 30.166666666666664,
+          "queue": 0.5166666666666657,
+          "borrow": false
+        },
+        {
+          "id": 3,
+          "total": 29.633333333333333,
+          "queue": 0,
+          "borrow": true
+        },
+        {
+          "id": 4,
+          "total": 31.299999999999997,
+          "queue": 0,
+          "borrow": true
+        },
+        {
+          "id": 5,
+          "total": 31.516666666666666,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 6,
+          "total": 52.8,
+          "queue": 13.933333333333607,
+          "borrow": false
+        },
+        {
+          "id": 7,
+          "total": 44.349999999999994,
+          "queue": 0,
+          "borrow": false
+        }
+      ],
+      "bus": [
+        {
+          "id": 13,
+          "total": 26.133333333333333,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 14,
+          "total": 67.03333333333333,
+          "queue": 33.316666666666066,
+          "borrow": false
+        }
+      ],
+      "straight": [
+        {
+          "id": 8,
+          "total": 19.333333333333332,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 9,
+          "total": 22.516666666666666,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 10,
+          "total": 68.66666666666667,
+          "queue": 38.96666666666579,
+          "borrow": false
+        },
+        {
+          "id": 11,
+          "total": 51.93333333333334,
+          "queue": 20.63333333333344,
+          "borrow": false
+        },
+        {
+          "id": 12,
+          "total": 37.21666666666667,
+          "queue": 1.0499999999999972,
+          "borrow": false
+        }
+      ]
+    },
+    "illegal": [],
+    "wrong": [],
+    "contacts": [],
+    "hard": 0,
+    "borrowed": 3,
+    "highest": 7,
+    "pending": [],
+    "live": []
+  },
+  {
+    "edge": 10366,
+    "dir": 1,
+    "node": 127,
+    "dt": 0.016666666666666666,
+    "seed": 7331,
+    "profile": "light",
+    "shared": {
+      "start": 80,
+      "guide": 30,
+      "lane": 3,
+      "edgeId": 10366,
+      "dirSign": 1,
+      "rightEdge": 4182,
+      "rightDir": -1
+    },
+    "demand": [
+      {
+        "id": 1,
+        "t": 0,
+        "kind": "right",
+        "lane": 2,
+        "exit": 4182,
+        "dir": -1
+      },
+      {
+        "id": 8,
+        "t": 2,
+        "kind": "straight",
+        "lane": 2,
+        "exit": 12248,
+        "dir": 1
+      },
+      {
+        "id": 13,
+        "t": 4,
+        "kind": "bus",
+        "lane": 3,
+        "exit": 12248,
+        "dir": 1
+      },
+      {
+        "id": 2,
+        "t": 12,
+        "kind": "right",
+        "lane": 2,
+        "exit": 4182,
+        "dir": -1
+      },
+      {
+        "id": 9,
+        "t": 19,
+        "kind": "straight",
+        "lane": 2,
+        "exit": 12248,
+        "dir": 1
+      },
+      {
+        "id": 3,
+        "t": 24,
+        "kind": "right",
+        "lane": 2,
+        "exit": 4182,
+        "dir": -1
+      },
+      {
+        "id": 4,
+        "t": 36,
+        "kind": "right",
+        "lane": 2,
+        "exit": 4182,
+        "dir": -1
+      },
+      {
+        "id": 10,
+        "t": 36,
+        "kind": "straight",
+        "lane": 2,
+        "exit": 12248,
+        "dir": 1
+      },
+      {
+        "id": 14,
+        "t": 40,
+        "kind": "bus",
+        "lane": 3,
+        "exit": 12248,
+        "dir": 1
+      },
+      {
+        "id": 5,
+        "t": 48,
+        "kind": "right",
+        "lane": 2,
+        "exit": 4182,
+        "dir": -1
+      },
+      {
+        "id": 11,
+        "t": 53,
+        "kind": "straight",
+        "lane": 2,
+        "exit": 12248,
+        "dir": 1
+      },
+      {
+        "id": 6,
+        "t": 60,
+        "kind": "right",
+        "lane": 2,
+        "exit": 4182,
+        "dir": -1
+      },
+      {
+        "id": 12,
+        "t": 70,
+        "kind": "straight",
+        "lane": 2,
+        "exit": 12248,
+        "dir": 1
+      },
+      {
+        "id": 7,
+        "t": 72,
+        "kind": "right",
+        "lane": 2,
+        "exit": 4182,
+        "dir": -1
+      }
+    ],
+    "metrics": {
+      "right": {
+        "demand": 7,
+        "done": 7,
+        "unresolved": 0,
+        "cappedTotal": 191.53333333333333,
+        "meanTravel": 27.36190476190476,
+        "meanQueue": 2.816666666666695,
+        "p95": 52.93333333333334,
+        "undrained": 0
+      },
+      "straight": {
+        "demand": 5,
+        "done": 5,
+        "unresolved": 0,
+        "cappedTotal": 173.15,
+        "meanTravel": 34.63,
+        "meanQueue": 13.256666666666437,
+        "p95": 64.66666666666667,
+        "undrained": 0
+      },
+      "bus": {
+        "demand": 2,
+        "done": 2,
+        "unresolved": 0,
+        "cappedTotal": 46.3,
+        "meanTravel": 23.15,
+        "meanQueue": 0,
+        "p95": 26.183333333333334,
+        "undrained": 0
+      }
+    },
+    "travel": {
+      "right": [
+        {
+          "id": 1,
+          "total": 27.233333333333334,
+          "queue": 0.016666666666666666,
+          "borrow": true
+        },
+        {
+          "id": 2,
+          "total": 23.799999999999997,
+          "queue": 0.6500000000000004,
+          "borrow": false
+        },
+        {
+          "id": 3,
+          "total": 21.299999999999997,
+          "queue": 0,
+          "borrow": true
+        },
+        {
+          "id": 4,
+          "total": 21.21666666666667,
+          "queue": 0,
+          "borrow": true
+        },
+        {
+          "id": 5,
+          "total": 20.299999999999997,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 6,
+          "total": 24.75,
+          "queue": 0,
+          "borrow": true
+        },
+        {
+          "id": 7,
+          "total": 52.93333333333334,
+          "queue": 19.050000000000196,
+          "borrow": false
+        }
+      ],
+      "bus": [
+        {
+          "id": 13,
+          "total": 26.183333333333334,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 14,
+          "total": 20.116666666666667,
+          "queue": 0,
+          "borrow": false
+        }
+      ],
+      "straight": [
+        {
+          "id": 8,
+          "total": 23.95,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 9,
+          "total": 17.833333333333336,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 10,
+          "total": 16.666666666666664,
+          "queue": 1.0499999999999972,
+          "borrow": false
+        },
+        {
+          "id": 11,
+          "total": 64.66666666666667,
+          "queue": 43.66666666666546,
+          "borrow": false
+        },
+        {
+          "id": 12,
+          "total": 50.03333333333333,
+          "queue": 21.56666666666672,
+          "borrow": false
+        }
+      ]
+    },
+    "illegal": [],
+    "wrong": [],
+    "contacts": [],
+    "hard": 0,
+    "borrowed": 4,
+    "highest": 6,
+    "pending": [],
+    "live": []
+  },
+  {
+    "edge": 13366,
+    "dir": -1,
+    "node": 1292,
+    "dt": 0.016666666666666666,
+    "seed": 7331,
+    "profile": "light",
+    "shared": null,
+    "demand": [
+      {
+        "id": 1,
+        "t": 0,
+        "kind": "right",
+        "lane": 1,
+        "exit": 3881,
+        "dir": -1
+      },
+      {
+        "id": 8,
+        "t": 2,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 540,
+        "dir": -1
+      },
+      {
+        "id": 13,
+        "t": 4,
+        "kind": "bus",
+        "lane": 2,
+        "exit": 540,
+        "dir": -1
+      },
+      {
+        "id": 2,
+        "t": 12,
+        "kind": "right",
+        "lane": 1,
+        "exit": 3881,
+        "dir": -1
+      },
+      {
+        "id": 9,
+        "t": 19,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 540,
+        "dir": -1
+      },
+      {
+        "id": 3,
+        "t": 24,
+        "kind": "right",
+        "lane": 1,
+        "exit": 3881,
+        "dir": -1
+      },
+      {
+        "id": 4,
+        "t": 36,
+        "kind": "right",
+        "lane": 1,
+        "exit": 3881,
+        "dir": -1
+      },
+      {
+        "id": 10,
+        "t": 36,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 540,
+        "dir": -1
+      },
+      {
+        "id": 14,
+        "t": 40,
+        "kind": "bus",
+        "lane": 2,
+        "exit": 540,
+        "dir": -1
+      },
+      {
+        "id": 5,
+        "t": 48,
+        "kind": "right",
+        "lane": 1,
+        "exit": 3881,
+        "dir": -1
+      },
+      {
+        "id": 11,
+        "t": 53,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 540,
+        "dir": -1
+      },
+      {
+        "id": 6,
+        "t": 60,
+        "kind": "right",
+        "lane": 1,
+        "exit": 3881,
+        "dir": -1
+      },
+      {
+        "id": 12,
+        "t": 70,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 540,
+        "dir": -1
+      },
+      {
+        "id": 7,
+        "t": 72,
+        "kind": "right",
+        "lane": 1,
+        "exit": 3881,
+        "dir": -1
+      }
+    ],
+    "metrics": {
+      "right": {
+        "demand": 7,
+        "done": 6,
+        "unresolved": 1,
+        "cappedTotal": 239.96666666666667,
+        "meanTravel": 21.994444444444444,
+        "meanQueue": 0.002777777777777778,
+        "p95": 22.28333333333333,
+        "undrained": 0
+      },
+      "straight": {
+        "demand": 5,
+        "done": 5,
+        "unresolved": 0,
+        "cappedTotal": 93.16666666666667,
+        "meanTravel": 18.633333333333333,
+        "meanQueue": 0.20999999999999944,
+        "p95": 21.16666666666667,
+        "undrained": 0
+      },
+      "bus": {
+        "demand": 2,
+        "done": 2,
+        "unresolved": 0,
+        "cappedTotal": 44.9,
+        "meanTravel": 22.45,
+        "meanQueue": 0,
+        "p95": 22.5,
+        "undrained": 0
+      }
+    },
+    "travel": {
+      "right": [
+        {
+          "id": 1,
+          "total": 21.916666666666668,
+          "queue": 0.016666666666666666,
+          "borrow": false
+        },
+        {
+          "id": 2,
+          "total": 21.9,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 3,
+          "total": 22.066666666666663,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 4,
+          "total": 21.9,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 5,
+          "total": 21.900000000000006,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 6,
+          "total": 22.28333333333333,
+          "queue": 0,
+          "borrow": false
+        }
+      ],
+      "bus": [
+        {
+          "id": 13,
+          "total": 22.4,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 14,
+          "total": 22.5,
+          "queue": 0,
+          "borrow": false
+        }
+      ],
+      "straight": [
+        {
+          "id": 8,
+          "total": 17,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 9,
+          "total": 17.366666666666667,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 10,
+          "total": 20.799999999999997,
+          "queue": 1.0499999999999972,
+          "borrow": false
+        },
+        {
+          "id": 11,
+          "total": 21.16666666666667,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 12,
+          "total": 16.83333333333333,
+          "queue": 0,
+          "borrow": false
+        }
+      ]
+    },
+    "illegal": [],
+    "wrong": [
+      {
+        "id": 7,
+        "kind": "right",
+        "wanted": 3881,
+        "actual": 14597,
+        "t": 98.81666666666666
+      }
+    ],
+    "contacts": [],
+    "hard": 0,
+    "borrowed": 0,
+    "highest": 5,
+    "pending": [],
+    "live": []
+  }
+]

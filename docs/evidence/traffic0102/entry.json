@@ -1,0 +1,208 @@
+{
+  "route": "社区7",
+  "initial": {
+    "t": 47870.800000000745,
+    "ticks": 1,
+    "pendingSeconds": 0.0008333333333333352,
+    "time": 28800.066666666666,
+    "target": 28800.066666666666,
+    "history": {
+      "start": 28560,
+      "target": 28800,
+      "seconds": 240,
+      "replayedDemandSeconds": 240,
+      "deferredSeconds": 0,
+      "routes": 574,
+      "cpuWallMs": 8993.400000000373,
+      "groups": 574,
+      "extended": false,
+      "waitMs": 3867.2000000011176,
+      "cacheReady": false
+    },
+    "queued": 0,
+    "receipts": 0,
+    "live": {
+      "generated": 7701,
+      "planning": 0,
+      "walking": 5730,
+      "waiting": 717,
+      "bus": 232,
+      "metro": 32,
+      "tram": 0,
+      "completed": 0,
+      "abandoned": 604,
+      "reroutes": 24,
+      "visits": 3851,
+      "extraDwellSec": 375.4,
+      "physicalStops": 0,
+      "physicalDwellSec": 0,
+      "hireWait": 378,
+      "hireRide": 8
+    },
+    "conserved": true,
+    "stops": [
+      [
+        "海棠华庭南",
+        0,
+        0
+      ],
+      [
+        "新华路浣花东路口",
+        0,
+        0
+      ],
+      [
+        "玉兰名苑",
+        0,
+        0
+      ],
+      [
+        "梧桐府",
+        0,
+        0
+      ],
+      [
+        "百合华庭东",
+        0,
+        0
+      ]
+    ],
+    "audio": {
+      "state": "running",
+      "v5": true,
+      "bank": 27,
+      "imported": false,
+      "status": "V5程序合成 · 已准备"
+    }
+  },
+  "settled": {
+    "t": 64780.70000000112,
+    "ticks": 79,
+    "pendingSeconds": 21.50223333333371,
+    "time": 28805.26666666659,
+    "target": 28805.26666666659,
+    "history": {
+      "start": 28560,
+      "target": 28800,
+      "seconds": 240,
+      "replayedDemandSeconds": 240,
+      "deferredSeconds": 0,
+      "routes": 574,
+      "cpuWallMs": 8993.400000000373,
+      "groups": 574,
+      "extended": false,
+      "waitMs": 3867.2000000011176,
+      "cacheReady": false
+    },
+    "queued": 0,
+    "receipts": 0,
+    "live": {
+      "generated": 7701,
+      "planning": 0,
+      "walking": 5662,
+      "waiting": 769,
+      "bus": 248,
+      "metro": 32,
+      "tram": 0,
+      "completed": 0,
+      "abandoned": 604,
+      "reroutes": 24,
+      "visits": 3928,
+      "extraDwellSec": 400.99999999999994,
+      "physicalStops": 0,
+      "physicalDwellSec": 0,
+      "hireWait": 378,
+      "hireRide": 8
+    },
+    "conserved": true,
+    "stops": [
+      [
+        "海棠华庭南",
+        0,
+        0
+      ],
+      [
+        "新华路浣花东路口",
+        0,
+        0
+      ],
+      [
+        "玉兰名苑",
+        0,
+        0
+      ],
+      [
+        "梧桐府",
+        0,
+        0
+      ],
+      [
+        "百合华庭东",
+        0,
+        0
+      ]
+    ],
+    "audio": {
+      "state": "running",
+      "v5": true,
+      "bank": 27,
+      "imported": false,
+      "status": "V5程序合成 · 已准备"
+    }
+  },
+  "sha256": "c95c4f2389be64b9734c8c4fa48f73073b2561f007294dcecc07f0b65956e571",
+  "entryMs": 22746,
+  "start": {
+    "t": 41889.59999999963,
+    "line": "社区7",
+    "ready": true,
+    "doors": false,
+    "gear": "D",
+    "traffic": {
+      "cars": 0,
+      "bikes": 0,
+      "buses": 0,
+      "peds": 0
+    }
+  },
+  "r": {
+    "observed": 63264.90000000037,
+    "eventStamp": 60058.09999999963,
+    "when": {
+      "tick": 61,
+      "debt": 20.261233333333692,
+      "speed": 0,
+      "driveForce": 0,
+      "brakeForce": 20400
+    },
+    "trusted": true,
+    "step": {
+      "dt": 0.016666666666666666,
+      "t": 63293.300000000745,
+      "control": {
+        "throttle": 0.249863019272617,
+        "brake": 0,
+        "steer": 0,
+        "handbrake": false,
+        "gear": "D"
+      },
+      "before": {
+        "tick": 61,
+        "debt": 20.40383333333332,
+        "speed": 0,
+        "driveForce": 0,
+        "brakeForce": 20400
+      },
+      "after": {
+        "tick": 61,
+        "debt": 20.40383333333332,
+        "speed": 0,
+        "driveForce": 251.80874258157775,
+        "brakeForce": 0
+      }
+    }
+  },
+  "released": 0,
+  "errors": [],
+  "network": []
+}

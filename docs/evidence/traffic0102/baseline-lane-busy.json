@@ -1,0 +1,1028 @@
+[
+  {
+    "edge": 13334,
+    "dir": 1,
+    "node": 1209,
+    "dt": 0.016666666666666666,
+    "seed": 7331,
+    "profile": "busy",
+    "shared": null,
+    "demand": [
+      {
+        "id": 1,
+        "t": 0,
+        "kind": "right",
+        "lane": 1,
+        "exit": 10916,
+        "dir": -1
+      },
+      {
+        "id": 10,
+        "t": 2,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 12550,
+        "dir": -1
+      },
+      {
+        "id": 17,
+        "t": 4,
+        "kind": "bus",
+        "lane": 2,
+        "exit": 12550,
+        "dir": -1
+      },
+      {
+        "id": 2,
+        "t": 9,
+        "kind": "right",
+        "lane": 1,
+        "exit": 10916,
+        "dir": -1
+      },
+      {
+        "id": 11,
+        "t": 13,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 12550,
+        "dir": -1
+      },
+      {
+        "id": 3,
+        "t": 18,
+        "kind": "right",
+        "lane": 1,
+        "exit": 10916,
+        "dir": -1
+      },
+      {
+        "id": 18,
+        "t": 22,
+        "kind": "bus",
+        "lane": 2,
+        "exit": 12550,
+        "dir": -1
+      },
+      {
+        "id": 12,
+        "t": 24,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 12550,
+        "dir": -1
+      },
+      {
+        "id": 4,
+        "t": 27,
+        "kind": "right",
+        "lane": 1,
+        "exit": 10916,
+        "dir": -1
+      },
+      {
+        "id": 13,
+        "t": 35,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 12550,
+        "dir": -1
+      },
+      {
+        "id": 5,
+        "t": 36,
+        "kind": "right",
+        "lane": 1,
+        "exit": 10916,
+        "dir": -1
+      },
+      {
+        "id": 19,
+        "t": 40,
+        "kind": "bus",
+        "lane": 2,
+        "exit": 12550,
+        "dir": -1
+      },
+      {
+        "id": 6,
+        "t": 45,
+        "kind": "right",
+        "lane": 1,
+        "exit": 10916,
+        "dir": -1
+      },
+      {
+        "id": 14,
+        "t": 46,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 12550,
+        "dir": -1
+      },
+      {
+        "id": 7,
+        "t": 54,
+        "kind": "right",
+        "lane": 1,
+        "exit": 10916,
+        "dir": -1
+      },
+      {
+        "id": 15,
+        "t": 57,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 12550,
+        "dir": -1
+      },
+      {
+        "id": 20,
+        "t": 58,
+        "kind": "bus",
+        "lane": 2,
+        "exit": 12550,
+        "dir": -1
+      },
+      {
+        "id": 8,
+        "t": 63,
+        "kind": "right",
+        "lane": 1,
+        "exit": 10916,
+        "dir": -1
+      },
+      {
+        "id": 16,
+        "t": 68,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 12550,
+        "dir": -1
+      },
+      {
+        "id": 9,
+        "t": 72,
+        "kind": "right",
+        "lane": 1,
+        "exit": 10916,
+        "dir": -1
+      }
+    ],
+    "metrics": {
+      "right": {
+        "demand": 9,
+        "done": 6,
+        "unresolved": 3,
+        "cappedTotal": 593,
+        "meanTravel": 31.333333333333332,
+        "meanQueue": 0.1138888888888885,
+        "p95": 34.18333333333334,
+        "undrained": 0
+      },
+      "straight": {
+        "demand": 7,
+        "done": 7,
+        "unresolved": 0,
+        "cappedTotal": 242.38333333333333,
+        "meanTravel": 34.62619047619047,
+        "meanQueue": 7.2428571428571775,
+        "p95": 63.233333333333334,
+        "undrained": 0
+      },
+      "bus": {
+        "demand": 4,
+        "done": 4,
+        "unresolved": 0,
+        "cappedTotal": 178.7,
+        "meanTravel": 44.675,
+        "meanQueue": 12.137499999999893,
+        "p95": 67.5,
+        "undrained": 0
+      }
+    },
+    "travel": {
+      "right": [
+        {
+          "id": 1,
+          "total": 27.416666666666668,
+          "queue": 0.016666666666666666,
+          "borrow": false
+        },
+        {
+          "id": 2,
+          "total": 30.85,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 3,
+          "total": 28.1,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 6,
+          "total": 34.18333333333334,
+          "queue": 0.6666666666666643,
+          "borrow": false
+        },
+        {
+          "id": 7,
+          "total": 33.83333333333333,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 8,
+          "total": 33.61666666666666,
+          "queue": 0,
+          "borrow": false
+        }
+      ],
+      "bus": [
+        {
+          "id": 17,
+          "total": 28.916666666666664,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 18,
+          "total": 29.43333333333333,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 19,
+          "total": 67.5,
+          "queue": 34.916666666665975,
+          "borrow": false
+        },
+        {
+          "id": 20,
+          "total": 52.849999999999994,
+          "queue": 13.633333333333596,
+          "borrow": false
+        }
+      ],
+      "straight": [
+        {
+          "id": 10,
+          "total": 19.333333333333332,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 11,
+          "total": 19.633333333333333,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 12,
+          "total": 21.483333333333334,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 13,
+          "total": 19.083333333333336,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 14,
+          "total": 63.233333333333334,
+          "queue": 23.849999999999923,
+          "borrow": false
+        },
+        {
+          "id": 15,
+          "total": 54.71666666666667,
+          "queue": 17.566666666666947,
+          "borrow": false
+        },
+        {
+          "id": 16,
+          "total": 44.89999999999999,
+          "queue": 9.283333333333374,
+          "borrow": false
+        }
+      ]
+    },
+    "illegal": [],
+    "wrong": [
+      {
+        "id": 4,
+        "kind": "right",
+        "wanted": 10916,
+        "actual": 10092,
+        "t": 59.05
+      },
+      {
+        "id": 5,
+        "kind": "right",
+        "wanted": 10916,
+        "actual": 10092,
+        "t": 111.95
+      },
+      {
+        "id": 9,
+        "kind": "right",
+        "wanted": 10916,
+        "actual": 10092,
+        "t": 121.25
+      }
+    ],
+    "contacts": [],
+    "hard": 0,
+    "borrowed": 0,
+    "highest": 10,
+    "pending": [],
+    "live": []
+  },
+  {
+    "edge": 10366,
+    "dir": 1,
+    "node": 127,
+    "dt": 0.016666666666666666,
+    "seed": 7331,
+    "profile": "busy",
+    "shared": null,
+    "demand": [
+      {
+        "id": 1,
+        "t": 0,
+        "kind": "right",
+        "lane": 2,
+        "exit": 4182,
+        "dir": -1
+      },
+      {
+        "id": 10,
+        "t": 2,
+        "kind": "straight",
+        "lane": 2,
+        "exit": 12248,
+        "dir": 1
+      },
+      {
+        "id": 17,
+        "t": 4,
+        "kind": "bus",
+        "lane": 3,
+        "exit": 12248,
+        "dir": 1
+      },
+      {
+        "id": 2,
+        "t": 9,
+        "kind": "right",
+        "lane": 2,
+        "exit": 4182,
+        "dir": -1
+      },
+      {
+        "id": 11,
+        "t": 13,
+        "kind": "straight",
+        "lane": 2,
+        "exit": 12248,
+        "dir": 1
+      },
+      {
+        "id": 3,
+        "t": 18,
+        "kind": "right",
+        "lane": 2,
+        "exit": 4182,
+        "dir": -1
+      },
+      {
+        "id": 18,
+        "t": 22,
+        "kind": "bus",
+        "lane": 3,
+        "exit": 12248,
+        "dir": 1
+      },
+      {
+        "id": 12,
+        "t": 24,
+        "kind": "straight",
+        "lane": 2,
+        "exit": 12248,
+        "dir": 1
+      },
+      {
+        "id": 4,
+        "t": 27,
+        "kind": "right",
+        "lane": 2,
+        "exit": 4182,
+        "dir": -1
+      },
+      {
+        "id": 13,
+        "t": 35,
+        "kind": "straight",
+        "lane": 2,
+        "exit": 12248,
+        "dir": 1
+      },
+      {
+        "id": 5,
+        "t": 36,
+        "kind": "right",
+        "lane": 2,
+        "exit": 4182,
+        "dir": -1
+      },
+      {
+        "id": 19,
+        "t": 40,
+        "kind": "bus",
+        "lane": 3,
+        "exit": 12248,
+        "dir": 1
+      },
+      {
+        "id": 6,
+        "t": 45,
+        "kind": "right",
+        "lane": 2,
+        "exit": 4182,
+        "dir": -1
+      },
+      {
+        "id": 14,
+        "t": 46,
+        "kind": "straight",
+        "lane": 2,
+        "exit": 12248,
+        "dir": 1
+      },
+      {
+        "id": 7,
+        "t": 54,
+        "kind": "right",
+        "lane": 2,
+        "exit": 4182,
+        "dir": -1
+      },
+      {
+        "id": 15,
+        "t": 57,
+        "kind": "straight",
+        "lane": 2,
+        "exit": 12248,
+        "dir": 1
+      },
+      {
+        "id": 20,
+        "t": 58,
+        "kind": "bus",
+        "lane": 3,
+        "exit": 12248,
+        "dir": 1
+      },
+      {
+        "id": 8,
+        "t": 63,
+        "kind": "right",
+        "lane": 2,
+        "exit": 4182,
+        "dir": -1
+      },
+      {
+        "id": 16,
+        "t": 68,
+        "kind": "straight",
+        "lane": 2,
+        "exit": 12248,
+        "dir": 1
+      },
+      {
+        "id": 9,
+        "t": 72,
+        "kind": "right",
+        "lane": 2,
+        "exit": 4182,
+        "dir": -1
+      }
+    ],
+    "metrics": {
+      "right": {
+        "demand": 9,
+        "done": 8,
+        "unresolved": 1,
+        "cappedTotal": 333.9166666666667,
+        "meanTravel": 23.739583333333336,
+        "meanQueue": 0.18541666666666645,
+        "p95": 25.916666666666664,
+        "undrained": 0
+      },
+      "straight": {
+        "demand": 7,
+        "done": 7,
+        "unresolved": 0,
+        "cappedTotal": 205.93333333333334,
+        "meanTravel": 29.41904761904762,
+        "meanQueue": 8.89999999999986,
+        "p95": 60.849999999999994,
+        "undrained": 0
+      },
+      "bus": {
+        "demand": 4,
+        "done": 4,
+        "unresolved": 0,
+        "cappedTotal": 154.68333333333334,
+        "meanTravel": 38.670833333333334,
+        "meanQueue": 12.045833333333153,
+        "p95": 62.39999999999999,
+        "undrained": 0
+      }
+    },
+    "travel": {
+      "right": [
+        {
+          "id": 1,
+          "total": 24.716666666666665,
+          "queue": 0.016666666666666666,
+          "borrow": false
+        },
+        {
+          "id": 2,
+          "total": 22.133333333333333,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 3,
+          "total": 25.916666666666664,
+          "queue": 1.466666666666665,
+          "borrow": false
+        },
+        {
+          "id": 4,
+          "total": 23.1,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 6,
+          "total": 22.16666666666667,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 7,
+          "total": 23.400000000000006,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 8,
+          "total": 24.150000000000006,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 9,
+          "total": 24.33333333333333,
+          "queue": 0,
+          "borrow": false
+        }
+      ],
+      "bus": [
+        {
+          "id": 17,
+          "total": 34.95,
+          "queue": 5.48333333333332,
+          "borrow": false
+        },
+        {
+          "id": 18,
+          "total": 36.016666666666666,
+          "queue": 7.816666666666645,
+          "borrow": false
+        },
+        {
+          "id": 19,
+          "total": 21.316666666666663,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 20,
+          "total": 62.39999999999999,
+          "queue": 34.883333333332644,
+          "borrow": false
+        }
+      ],
+      "straight": [
+        {
+          "id": 10,
+          "total": 24.083333333333332,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 11,
+          "total": 15.7,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 12,
+          "total": 21.316666666666663,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 13,
+          "total": 16.1,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 14,
+          "total": 15.649999999999999,
+          "queue": 0.04999999999999716,
+          "borrow": false
+        },
+        {
+          "id": 15,
+          "total": 60.849999999999994,
+          "queue": 36.966666666665844,
+          "borrow": false
+        },
+        {
+          "id": 16,
+          "total": 52.233333333333334,
+          "queue": 25.283333333333175,
+          "borrow": false
+        }
+      ]
+    },
+    "illegal": [],
+    "wrong": [
+      {
+        "id": 5,
+        "kind": "right",
+        "wanted": 4182,
+        "actual": 12248,
+        "t": 53.333333333333336
+      }
+    ],
+    "contacts": [],
+    "hard": 0,
+    "borrowed": 0,
+    "highest": 8,
+    "pending": [],
+    "live": []
+  },
+  {
+    "edge": 13366,
+    "dir": -1,
+    "node": 1292,
+    "dt": 0.016666666666666666,
+    "seed": 7331,
+    "profile": "busy",
+    "shared": null,
+    "demand": [
+      {
+        "id": 1,
+        "t": 0,
+        "kind": "right",
+        "lane": 1,
+        "exit": 3881,
+        "dir": -1
+      },
+      {
+        "id": 10,
+        "t": 2,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 540,
+        "dir": -1
+      },
+      {
+        "id": 17,
+        "t": 4,
+        "kind": "bus",
+        "lane": 2,
+        "exit": 540,
+        "dir": -1
+      },
+      {
+        "id": 2,
+        "t": 9,
+        "kind": "right",
+        "lane": 1,
+        "exit": 3881,
+        "dir": -1
+      },
+      {
+        "id": 11,
+        "t": 13,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 540,
+        "dir": -1
+      },
+      {
+        "id": 3,
+        "t": 18,
+        "kind": "right",
+        "lane": 1,
+        "exit": 3881,
+        "dir": -1
+      },
+      {
+        "id": 18,
+        "t": 22,
+        "kind": "bus",
+        "lane": 2,
+        "exit": 540,
+        "dir": -1
+      },
+      {
+        "id": 12,
+        "t": 24,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 540,
+        "dir": -1
+      },
+      {
+        "id": 4,
+        "t": 27,
+        "kind": "right",
+        "lane": 1,
+        "exit": 3881,
+        "dir": -1
+      },
+      {
+        "id": 13,
+        "t": 35,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 540,
+        "dir": -1
+      },
+      {
+        "id": 5,
+        "t": 36,
+        "kind": "right",
+        "lane": 1,
+        "exit": 3881,
+        "dir": -1
+      },
+      {
+        "id": 19,
+        "t": 40,
+        "kind": "bus",
+        "lane": 2,
+        "exit": 540,
+        "dir": -1
+      },
+      {
+        "id": 6,
+        "t": 45,
+        "kind": "right",
+        "lane": 1,
+        "exit": 3881,
+        "dir": -1
+      },
+      {
+        "id": 14,
+        "t": 46,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 540,
+        "dir": -1
+      },
+      {
+        "id": 7,
+        "t": 54,
+        "kind": "right",
+        "lane": 1,
+        "exit": 3881,
+        "dir": -1
+      },
+      {
+        "id": 15,
+        "t": 57,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 540,
+        "dir": -1
+      },
+      {
+        "id": 20,
+        "t": 58,
+        "kind": "bus",
+        "lane": 2,
+        "exit": 540,
+        "dir": -1
+      },
+      {
+        "id": 8,
+        "t": 63,
+        "kind": "right",
+        "lane": 1,
+        "exit": 3881,
+        "dir": -1
+      },
+      {
+        "id": 16,
+        "t": 68,
+        "kind": "straight",
+        "lane": 1,
+        "exit": 540,
+        "dir": -1
+      },
+      {
+        "id": 9,
+        "t": 72,
+        "kind": "right",
+        "lane": 1,
+        "exit": 3881,
+        "dir": -1
+      }
+    ],
+    "metrics": {
+      "right": {
+        "demand": 9,
+        "done": 7,
+        "unresolved": 2,
+        "cappedTotal": 452.23333333333335,
+        "meanTravel": 22.176190476190477,
+        "meanQueue": 0.0023809523809523807,
+        "p95": 22.683333333333337,
+        "undrained": 0
+      },
+      "straight": {
+        "demand": 7,
+        "done": 7,
+        "unresolved": 0,
+        "cappedTotal": 127.54999999999998,
+        "meanTravel": 18.221428571428568,
+        "meanQueue": 0.007142857142856737,
+        "p95": 21.58333333333333,
+        "undrained": 0
+      },
+      "bus": {
+        "demand": 4,
+        "done": 4,
+        "unresolved": 0,
+        "cappedTotal": 85.61666666666666,
+        "meanTravel": 21.404166666666665,
+        "meanQueue": 0,
+        "p95": 22.849999999999994,
+        "undrained": 0
+      }
+    },
+    "travel": {
+      "right": [
+        {
+          "id": 1,
+          "total": 21.916666666666668,
+          "queue": 0.016666666666666666,
+          "borrow": false
+        },
+        {
+          "id": 2,
+          "total": 22.333333333333332,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 3,
+          "total": 22.116666666666667,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 6,
+          "total": 21.900000000000006,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 7,
+          "total": 22.016666666666666,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 8,
+          "total": 22.683333333333337,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 9,
+          "total": 22.266666666666666,
+          "queue": 0,
+          "borrow": false
+        }
+      ],
+      "bus": [
+        {
+          "id": 17,
+          "total": 22.4,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 18,
+          "total": 22.53333333333333,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 19,
+          "total": 17.833333333333336,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 20,
+          "total": 22.849999999999994,
+          "queue": 0,
+          "borrow": false
+        }
+      ],
+      "straight": [
+        {
+          "id": 10,
+          "total": 17,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 11,
+          "total": 17.266666666666666,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 12,
+          "total": 17.799999999999997,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 13,
+          "total": 16.75,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 14,
+          "total": 19.78333333333333,
+          "queue": 0.04999999999999716,
+          "borrow": false
+        },
+        {
+          "id": 15,
+          "total": 17.36666666666666,
+          "queue": 0,
+          "borrow": false
+        },
+        {
+          "id": 16,
+          "total": 21.58333333333333,
+          "queue": 0,
+          "borrow": false
+        }
+      ]
+    },
+    "illegal": [],
+    "wrong": [
+      {
+        "id": 4,
+        "kind": "right",
+        "wanted": 3881,
+        "actual": 540,
+        "t": 45.31666666666666
+      },
+      {
+        "id": 5,
+        "kind": "right",
+        "wanted": 3881,
+        "actual": 540,
+        "t": 56.85
+      }
+    ],
+    "contacts": [],
+    "hard": 0,
+    "borrowed": 0,
+    "highest": 7,
+    "pending": [],
+    "live": []
+  }
+]

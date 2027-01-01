@@ -3,7 +3,7 @@ import { GeoBuilder, hex } from './city_geo.js';
 import { deckMixSet, insideOtherDeck, RAIL_PAD } from './deck_overlap.js';
 import * as THREE from 'three';
 import { metroStructureConflict, chunkKey, chunkCoords } from './city_furniture.js';
-import { getApproachLanes, isBrtLane } from './lane_rules.js';
+import { getApproachLanes, isBrtLane, sharedRightApproach, ROAD_ARROW_CELLS } from './lane_rules.js';
 
 const WHITE = hex('#f0f0ea'), YELLOW = hex('#f2c230'), CURB = hex('#a9a9a4');
 
@@ -275,7 +275,7 @@ export function* buildRoadGeometrySteps(city, edgeList = city.edges, nodeList = 
     }
     // 车道分隔线；sd=+1 为 a→b 车道（进口端在 b），sd=-1 进口端在 a
     for (const sd of [1, -1]) {
-      const brtLane = isBrtLane(e, sd);
+      const brtLane = isBrtLane(e, sd),share=sharedRightApproach(city,e,sd);
       const flat = !e.bridge && !e.gradeSep && !e.elevated;
       const inT = sd > 0 ? t1 : t0, solidA = sd > 0 ? Math.max(t0, t1 - 30) : t0, solidB = sd > 0 ? t1 : Math.min(t1, t0 + 30);
       const dA = sd > 0 ? t0 + 2 : t0 + 30, dB = sd > 0 ? t1 - 30 : t1 - 2;
@@ -293,8 +293,17 @@ export function* buildRoadGeometrySteps(city, edgeList = city.edges, nodeList = 
           }
           continue;
         }
-        if (dB > dA) dashed(lat, dA, dB, 0.15, col, 6, 9);
-        line(lat, solidA, solidB, 0.15, col);
+        if(isBus&&share){
+          const a=inT-sd*share.start,b=inT-sd*share.guide;
+          if(sd>0)dashed(lat,dA,a,.15,YELLOW,6,9);else dashed(lat,a,dB,.15,YELLOW,6,9);
+          dashed(lat,Math.min(a,b),Math.max(a,b),.20,YELLOW,2.5,2.5);
+          // White channelisation line at shared terminal guide; the right-only
+          // borrowing rule is separately signed. Upstream remains bus priority.
+          line(lat,solidA,solidB,.15,WHITE);
+        }else{
+          if (dB > dA) dashed(lat, dA, dB, 0.15, col, 6, 9);
+          line(lat, solidA, solidB, 0.15, col);
+        }
       }
       if (brtLane) {
         // BRT 专用道彩色铺装（砖红色），站台处画黄色停靠框
@@ -341,21 +350,27 @@ export function* buildRoadGeometrySteps(city, edgeList = city.edges, nodeList = 
         const ox = -dx * sd * 0.25, oz = -dz * sd * 0.25;
         mark.strip(a[0] + ox, a[1] + oz, b[0] + ox, b[1] + oz, 0.45, 0.021, WHITE);
         // 导向箭头与 AI 共用进口车道功能表：只画 canTurn 后仍实际存在的转向。
-        if (e.lanes > 1 && U > 40) {
+        if (e.lanes > 1 && U >= 17) {
           const approach = getApproachLanes(city, e, ds);
           for (const lane of approach.lanes) {
             const ti = lane.arrowType;
-            if (ti === null) continue;             // 图集没有的复合转向不画误导性箭头
-            const c = city.laneCenter(e, ds, lane.laneIdx, U - 14);
-            arrows.decal(c.x, c.z, c.h, 6, 1.6, 0.022, [ti / 5 + 0.02, 0, (ti + 1) / 5 - 0.02, 1]);
+            if (ti === null) continue;
+            const c = city.laneCenter(e, ds, lane.laneIdx, U - Math.min(14,U*.48));
+            arrows.decal(c.x, c.z, c.h, Math.min(6,U*.28), 1.6, 0.022, [ti/ROAD_ARROW_CELLS+2/(128*ROAD_ARROW_CELLS),0,(ti+1)/ROAD_ARROW_CELLS-2/(128*ROAD_ARROW_CELLS),1]);
           }
+        }
+      }
+      if(share){
+        for(const distance of [share.start-12,share.guide+9]){
+          const c=city.laneCenter(e,sd,share.lane,U-distance);
+          busText.decal(c.x,c.z,c.h,8,2.2,.022,[(256+2)/384,0,(384-2)/384,1]);
         }
       }
       // 公交专用文字
       if (e.busLane) {
-        for (let s = 25; s < U - 40; s += brtLane ? 90 : 120) {
+        for (let s = 25; s < U - (share?share.start+5:40); s += brtLane ? 90 : 120) {
           const c = city.laneCenter(e, ds, e.lanes - 1, s);
-          busText.decal(c.x, c.z, c.h, brtLane ? 8 : 10, 2.2, 0.022, brtLane ? [0.505, 0, 0.995, 1] : [0.005, 0, 0.495, 1]);
+          busText.decal(c.x, c.z, c.h, brtLane ? 8 : 10, 2.2, 0.022, brtLane ? [(128+2)/384,0,(256-2)/384,1] : [2/384,0,(128-2)/384,1]);
         }
       }
     }

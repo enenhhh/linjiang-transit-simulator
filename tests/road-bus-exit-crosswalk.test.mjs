@@ -8,7 +8,7 @@ const root = src ? pathToFileURL(resolve(src)+'/') : new URL('../src/',import.me
 const [{buildCity},{Traffic},{SignalSystem}]=await Promise.all(['city','traffic','signals'].map(name=>import(new URL(name+'.js',root))));
 const city=buildCity(20261029), line=city.lines.find(l=>l.name==='4路');
 const r=x=>Math.round(x*1e3)/1e3;
-function scenario({dt=.1,style='normal',red=false,speed=11.0882,hurry=true,delay=0}={}) {
+function scenario({dt=.1,style='normal',red=false,forbidRedRight=false,speed=11.0882,hurry=true,delay=0}={}) {
   const signals = new SignalSystem(city);
   signals.update(200);
   const T = new Traffic(null, city, signals, {driverSeed:365102,maxBuses:0,maxPeds:0,maxBikes:0,maxCars:0,busPriority:false});
@@ -23,14 +23,14 @@ function scenario({dt=.1,style='normal',red=false,speed=11.0882,hurry=true,delay
   assert(signals.pedState(L.node,e.id)?.walk);
   if(red) {
     const raw=signals.rawState.bind(signals);
-    signals.rawState=(n,edge)=>n===L.node&&edge===L.edge?{color:'red',remain:50}:raw(n,edge);
+    signals.rawState=(n,edge)=>n===L.node&&edge===L.edge?{color:'red',remain:50,allowRedRight:!forbidRedRight}:raw(n,edge);
   }
   const cw = {node:L.node,edge:e.id};
   const u=e.a===L.node?city.nodeRadius(L.node)-3:e.length-city.nodeRadius(L.node)+3;
   const w=T.passengerAtCrosswalk({id:'p535'}, {cw,sd:1,u},1.5499);
   Object.assign(w,T._pedPos(w));
   T.peds.push(w);
-  let min=Infinity, overlap=0, halted=0, firstBrake=null, clearAt=null, firstWalk=null, peakB=0, minV=Infinity, walkDone=null, absPeak=0;
+  let min=Infinity, overlap=0, halted=0, firstBrake=null, clearAt=null, firstWalk=null, firstFrontCross=null, peakB=0, minV=Infinity, walkDone=null, absPeak=0;
   const key=L.node+':'+e.id;
   for(let i=1;i<=26/dt;i++) {
     const oldS=b.s, oldV=b.v;
@@ -56,9 +56,10 @@ function scenario({dt=.1,style='normal',red=false,speed=11.0882,hurry=true,delay
       if(b.v<.1)halted+=dt;
       absPeak=Math.max(absPeak,b.s-oldS);
     }
+    if(b.s+b.len/2+.3>L.s+1e-4)firstFrontCross??=at;
     if(b.s>L.sExit+b.len/2)clearAt??=at;
   }
-  const score={dt,style,hurry,delay,speed,red,min:r(min),overlap,firstBrake,halted:r(halted),peakB:r(peakB),minV:r(minV),firstWalk,walkDone,clearAt,front:r(b.s+b.len/2+.3-L.s),absPeak:r(absPeak)};
+  const score={dt,style,hurry,delay,speed,red,forbidRedRight,firstFrontCross,min:r(min),overlap,firstBrake,halted:r(halted),peakB:r(peakB),minV:r(minV),firstWalk,walkDone,clearAt,front:r(b.s+b.len/2+.3-L.s),absPeak:r(absPeak)};
   console.log(JSON.stringify(score));
   return score;
 }
@@ -66,11 +67,15 @@ const trials=[];
 for(const dt of [.05,.1]) {
   for(const style of ['slow','normal','extreme'])for(const hurry of [true,false])trials.push(scenario({dt,style,hurry}));
   for(const speed of [0,5.5,8])trials.push(scenario({dt,speed}));
+  trials.push(scenario({dt,red:true,speed:5.5,forbidRedRight:true}));
   trials.push(scenario({dt,red:true,speed:5.5}));
 }
 if(!src)for(const q of trials) {
   assert(q.min>.25 && !q.overlap && q.walkDone!=null,JSON.stringify(q));
-  assert(q.red ? q.front<=0 && q.clearAt==null : q.clearAt>0 && q.clearAt<24,JSON.stringify(q));
+  // Explicit prohibition must hold throughout. Ordinary red can permit a right turn only once the pedestrian is clear.
+  if(q.red&&q.forbidRedRight)assert(q.front<=0&&q.clearAt==null,JSON.stringify(q));
+  else if(q.red)assert(q.firstFrontCross>=q.walkDone&&q.clearAt>q.walkDone&&q.clearAt<26,JSON.stringify(q));
+  else assert(q.clearAt>0&&q.clearAt<24,JSON.stringify(q));
   assert(q.peakB>=-4.21,JSON.stringify(q));
 }
 if(!src) {

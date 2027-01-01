@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import {SignalSystem} from '../src/signals.js';
+const sg=Object.create(SignalSystem.prototype);
+sg.rawState=()=>({color:'red'});
+assert.deepEqual(sg.entryReds(1,2),{straight:true,left:true,right:false,uturn:true});
+sg.rawState=(n,e,t)=>({color:t==='straight'?'green':'red',arrow:true,allowRedRight:false});
+assert.deepEqual(sg.entryReds(1,2),{straight:false,left:true,right:true,uturn:true});
+sg.rawState=()=>({color:'red',allowRedRight:false});assert.equal(sg.entryReds(1,2).right,true);
+sg.rawState=()=>({color:'red',tram:true});assert.equal(sg.entryReds(1,2).right,true);
+sg.rawState=()=>null;assert.deepEqual(sg.entryReds(1,2),{straight:false,left:false,right:false,uturn:false});
+console.log('PASS: actual movement entry red snapshot; circular permissive right; prohibited red arrow and rail');

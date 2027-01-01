@@ -1,0 +1,59 @@
+{
+  "base": "perf0101/3115",
+  "srcCount": 373,
+  "changes": {
+    "src/city.js": {
+      "before": "de7736d101de9d68a072d25b735ef71e87f99ec6b24238510d2e04628466194e",
+      "after": "aa6346aa68dd34799ec076ce73efd7cb4b2bbf1de507f851e1154d48c692a00c"
+    },
+    "src/city_furniture.js": {
+      "before": "ccb98e675f32b7a75352c1689798ac315ee5b067fa02fbe39fca0ea6936d3a47",
+      "after": "2c74bdb85d0e8193b13f7e52580526fd4c57b1732bffdc9f475e561a48adf9e7"
+    },
+    "src/city_roads.js": {
+      "before": "553c3e1853c28a012538445a3c050812d87ff536a0a9f0a65b197fe9a367ec4d",
+      "after": "3e18de37ebf1c8eb75a2d5d103aa8ed2cae4b7a925079098c44c47668cd691b0"
+    },
+    "src/city_tex.js": {
+      "before": "e863de12bd63d63a4736d09a67204d6ebf93ef91392b78082e600ce6be29cb9d",
+      "after": "c8ad7a8dbf23a03dafeece7f6759ab33fb4786cecd2d41427b9e7d4ae973b1df"
+    },
+    "src/city_tex2.js": {
+      "before": "c3f2619b414c4c6c89948fe6ca31f960da51192b669e745df104f5c1bc23d6cb",
+      "after": "87371fdbdd9f23d01858021dacbcba9dabd8bb7bcb186becf8be168d8d047bfd"
+    },
+    "src/explore/hud.js": {
+      "before": "56156d290932272e8ace1efab73c42c6cbc0ff6a02569c9aabf8c5383a5b8ce3",
+      "after": "4a8c818ea9d6b8898cbdcdd9e418939e746702c902c27ccdda1479671fbe0aaa"
+    },
+    "src/explore/state_drive.js": {
+      "before": "6bbe0dbc45b9e05ca5f250a94320ed3b5a037ae11b5ca0cbf633332f78fbb362",
+      "after": "1ca5a85d96f9ea351f3b085cbd3b10ca2edc3a78f2c21fabf90c1dd58d103a9a"
+    },
+    "src/game.js": {
+      "before": "e01659235f6d198c4efbfb3df8786cc45e67edea66630987b22b85edc8392e8d",
+      "after": "bf52651aeda201c32d0d52863b09f5512025245d2242b76f6fa0b2d283979664"
+    },
+    "src/intersection_control.js": {
+      "before": "58f9557d03d3403a2ea5742696fd2d0061995ec6e4c94ace91ee257ef0e9ce3b",
+      "after": "38315e32c318e354d44ea5ac40de7cb81c4d9c27a1456abdf7b103229d176be5"
+    },
+    "src/lane_rules.js": {
+      "before": "8b9f08f63f1213f3e788eb87c4dd8d63ab528efc600f971adc154d1e17986d7c",
+      "after": "752c1974dac172e2d422073d08af4e5f0411767c52c45b401e63e27340a1f44d"
+    },
+    "src/road_nav.js": {
+      "before": "d65503a5aefbce66f4e4010336e56236c798381a9293fe0f72f3508f52ec373c",
+      "after": "b8d1f0f97be0d500ce372c549d00b517daa88812d5b35cc347de6a086fcaa773"
+    },
+    "src/signals.js": {
+      "before": "1e6fa6d562f54a08458eff194670da8351a999a951426eaabb6d800c74cc26d1",
+      "after": "c4224fa22a09d632dd16179e9c77713aa3680f5ae907a01bc7da4fc12200c423"
+    },
+    "src/traffic.js": {
+      "before": "6101c27349dbc9da49ca7a81fc8bcfe0ee62bb20bde52e6b80ecf48f2740d89e",
+      "after": "efb06ccd83241f5177307ea624ed6f011b05527439aac6edd359a6502744f7ff"
+    }
+  },
+  "unchanged": 360
+}

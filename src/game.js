@@ -1184,8 +1184,7 @@ export class Game {
         if (node === ln.inJunction && Math.abs(angDiff(P.h, peH)) < 1.2) {
           const s = this.signals.getState(node, pe.id);
           // 国内规则：右转弯遇红灯可在不妨碍行人和放行车辆的前提下通行，所以红灯判定推迟到出路口、确认不是右转之后
-          const split=this.signals.tramLocks?.has(node) ? Object.fromEntries(
-            ['straight','left','right','uturn'].map(turn=>[turn,this.signals.rawState(node,pe.id,turn)?.color==='red'])) : null;
+          const split=this.signals.entryReds(node,pe.id);
           this.junctionIn = { node, edge: pe.id, dir: prev.dirSign, split, red: !!(s && s.color === 'red') };
         }
       }

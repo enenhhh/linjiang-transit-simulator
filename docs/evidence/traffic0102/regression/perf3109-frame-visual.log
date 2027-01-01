@@ -1,0 +1,15 @@
+Game {
+  ticks: 33,
+  paxPresentations: 6,
+  frames: 7,
+  metroPresentations: 6,
+  remaining: 1.0408340855860843e-16
+}
+ExploreGame {
+  ticks: 33,
+  paxPresentations: 6,
+  frames: 7,
+  metroPresentations: 6,
+  remaining: 1.0408340855860843e-16
+}
+PASS all physics debt retained; per-step boarding and per-frame views; 16 optional cap combinations
