@@ -1,0 +1,285 @@
+{
+  "settings": {
+    "rev": 12,
+    "quality": "medium",
+    "resolution": 1,
+    "viewScale": 0.75,
+    "shadowQuality": "auto",
+    "shadows": false,
+    "reflections": "static",
+    "mobileBoost": true,
+    "dynamicResolution": false,
+    "fpsLimit": 0,
+    "timeMode": "fixed",
+    "timeOfDay": 8,
+    "timeScale": 4,
+    "eventDay": "workday",
+    "weather": "clear",
+    "maxBuses": 36,
+    "trafficDensity": 1,
+    "passengerRate": 1,
+    "difficulty": "easy",
+    "driverSeed": 7331,
+    "showFps": true,
+    "controlMode": "touch",
+    "volMaster": 0.65,
+    "voiceAnnounce": true
+  },
+  "scene": {
+    "site": 2426,
+    "roads": [
+      "南环路",
+      "空港新城环路",
+      "空港新城环路"
+    ],
+    "line": "56路",
+    "traffic": [
+      80,
+      19,
+      2,
+      96
+    ],
+    "railNetwork": true,
+    "s": {
+      "node": 2426,
+      "edge": 12730,
+      "x": 6489.702396637359,
+      "z": 7622.12801706223,
+      "h": 2.898111448618337,
+      "arm": 8.75,
+      "lx": -0.9705045992449695,
+      "lz": -0.24108260585193905,
+      "railBank": false,
+      "railOnly": false,
+      "head": {
+        "x": 6497.612009121205,
+        "z": 7624.092840299923
+      },
+      "cd": {
+        "x": 6496.3503531421875,
+        "z": 7623.779432912316
+      },
+      "box": {
+        "isBox3": true,
+        "min": {
+          "x": 6488.702396637359,
+          "y": 2,
+          "z": 7621.12801706223
+        },
+        "max": {
+          "x": 6500.455967859771,
+          "y": 6.85,
+          "z": 7625.550897251042
+        }
+      }
+    },
+    "signal": {
+      "color": "green",
+      "remain": 35.316666666666706,
+      "arrow": true,
+      "allowRedRight": false
+    },
+    "hud": {
+      "color": "green",
+      "remain": 36,
+      "arrow": true,
+      "turn": "right",
+      "uncertain": false,
+      "dist": 34.9999999999998
+    },
+    "bank": "right-main",
+    "drawn": [
+      {
+        "node": 1952,
+        "edge": 12395,
+        "turn": "left",
+        "color": "red",
+        "remain": 31,
+        "x": 4221.703725179653,
+        "z": 8871.969751780716
+      },
+      {
+        "node": 2120,
+        "edge": 10691,
+        "turn": "left",
+        "color": "green",
+        "remain": 20,
+        "x": 6585.911284959114,
+        "z": 9474.480016762955
+      },
+      {
+        "node": 2142,
+        "edge": 6700,
+        "turn": "left",
+        "color": "green",
+        "remain": 7,
+        "x": 5891.213461373813,
+        "z": 8521.650424945043
+      },
+      {
+        "node": 2426,
+        "edge": 979,
+        "turn": "uturn",
+        "color": "red",
+        "remain": 41,
+        "x": 6518.315183276136,
+        "z": 7655.96930093937
+      },
+      {
+        "node": 2426,
+        "edge": 12730,
+        "turn": "right",
+        "color": "green",
+        "remain": 36,
+        "x": 6494.797545783395,
+        "z": 7623.393700742953
+      },
+      {
+        "node": 10895,
+        "edge": 15928,
+        "turn": "left",
+        "color": "red",
+        "remain": 22,
+        "x": 6110.837394098775,
+        "z": 9612.854616177947
+      }
+    ],
+    "directionCount": 752,
+    "arrowAtlas": "512x1024",
+    "instances": [
+      6,
+      6,
+      6,
+      5
+    ],
+    "activeRailLocks": [
+      1299,
+      1294,
+      1009,
+      1015,
+      1023,
+      1008,
+      1290,
+      1241,
+      1296,
+      137,
+      626,
+      1021,
+      1288
+    ]
+  },
+  "detail": {
+    "camera": [
+      6499.097768722523,
+      6.1,
+      7612.097215330498
+    ],
+    "head": {
+      "x": 6497.612009121205,
+      "z": 7624.092840299923
+    },
+    "arrow": [
+      {
+        "turn": "left",
+        "color": "red",
+        "remain": 31,
+        "node": 1952,
+        "edge": 12395
+      },
+      {
+        "turn": "left",
+        "color": "green",
+        "remain": 20,
+        "node": 2120,
+        "edge": 10691
+      },
+      {
+        "turn": "left",
+        "color": "green",
+        "remain": 7,
+        "node": 2142,
+        "edge": 6700
+      },
+      {
+        "turn": "uturn",
+        "color": "red",
+        "remain": 41,
+        "node": 2426,
+        "edge": 979
+      },
+      {
+        "turn": "right",
+        "color": "green",
+        "remain": 36,
+        "node": 2426,
+        "edge": 12730
+      },
+      {
+        "turn": "left",
+        "color": "red",
+        "remain": 22,
+        "node": 10895,
+        "edge": 15928
+      }
+    ]
+  },
+  "rail": {
+    "locked": true,
+    "node": 1021,
+    "edge": 3792,
+    "road": "裕民东街",
+    "bank": "rail-only",
+    "heads": [
+      {
+        "turn": "uturn",
+        "color": "none",
+        "remain": null,
+        "x": 972.7177545929294,
+        "z": 1847.0907323399645,
+        "offset": 4.295,
+        "raw": null
+      },
+      {
+        "turn": "left",
+        "color": "red",
+        "remain": null,
+        "x": 974.2811373194411,
+        "z": 1847.9573295361547,
+        "offset": 2.5075,
+        "raw": {
+          "color": "red",
+          "remain": 11.799999999999999,
+          "tram": true,
+          "allowRedRight": false
+        }
+      },
+      {
+        "turn": "right",
+        "color": "none",
+        "remain": null,
+        "x": 975.8445200459528,
+        "z": 1848.8239267323452,
+        "offset": 0.7199999999999998,
+        "raw": null
+      }
+    ],
+    "locks": [
+      1299,
+      1294,
+      1009,
+      1015,
+      1023,
+      1008,
+      1290,
+      1241,
+      1296,
+      137,
+      626,
+      1021,
+      1288
+    ]
+  },
+  "errors": [],
+  "net": [],
+  "method": "实际单文件离线菜单发车；诊断定位至2426合法车道，原相位时间选择后推进物理，真实WebGL截图；近照移动真实游戏相机。非FPS或自由驾驶完整测试。"
+}

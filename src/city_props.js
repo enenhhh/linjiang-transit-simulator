@@ -283,7 +283,8 @@ export function signalPlacements(city) {
   const list = [];
   const rail=city.seed===20261029?new Set(T1.gates.map(g=>g.node)):new Set();
   for (const n of city.nodes) {
-    const railOnly=!n.signal&&rail.has(n.id)&&n.edges?.length>=3&&!n.grade&&!n.roundaboutId&&!n.outer;
+    const railBank=rail.has(n.id)&&n.edges?.length>=3&&!n.grade&&!n.roundaboutId&&!n.outer;
+    const railOnly=!n.signal&&railBank;
     if (!n.signal&&!railOnly) continue;
     const r = city.nodeRadius(n);
     for (const id of n.edges) {
@@ -296,7 +297,10 @@ export function signalPlacements(city) {
       let px = n.x + ux * (r - 2) + rx * (hw + 1.2), pz = n.z + uz * (r - 2) + rz * (hw + 1.2);
       // 远侧立杆若落在其他道路车行道上，改为进口道近侧（停止线后右侧人行道）
       if (city.carriageDist && city.carriageDist(px, pz) < 0.5) { px = n.x - ux * (r + 2) + rx * (hw + 1.2); pz = n.z - uz * (r + 2) + rz * (hw + 1.2); }
-      list.push({ node: n.id, edge: id, x: px, z: pz, h: Math.atan2(-ux, -uz), arm: Math.min(hw + 0.5, 9), lx: rx, lz: rz });
+      // A split rail bank needs room for individual heads, including the
+      // ordinary circular indication where that junction already has one.
+      const arm=railBank?Math.max(railOnly?4.45:6.65,Math.min(hw+.5,13)):Math.min(hw+.5,9);
+      list.push({ node:n.id,edge:id,x:px,z:pz,h:Math.atan2(-ux,-uz),arm,lx:rx,lz:rz,railBank:!!railBank,railOnly:!!railOnly });
     }
   }
   return list;
@@ -310,12 +314,14 @@ export function buildSignalPoles(sigs) {
     const ax = s.x - s.lx * s.arm / 2, az = s.z - s.lz * s.arm / 2;
     g.box(ax, 6.2, az, s.arm, 0.18, 0.18, s.h, col);
     // 灯箱 + 倒计时箱
-    const hx = s.x - s.lx * (s.arm - 0.6), hz = s.z - s.lz * (s.arm - 0.6);
-    g.box(hx, 4.9, hz, 1.25, 0.45, 0.35, s.h, dark);
-    const cx = s.x - s.lx * (s.arm - 1.9), cz = s.z - s.lz * (s.arm - 1.9);
-    g.box(cx, 4.85, cz, 0.85, 0.55, 0.25, s.h, dark);
-    // 立杆上的近侧副灯
-    g.box(s.x, 2.6, s.z, 0.35, 1.1, 0.3, s.h, dark);
+    const headAt=s.railBank ? .8 : s.arm-.6,cdAt=s.railBank?2.05:s.arm-1.9;
+    const hx=s.x-s.lx*headAt,hz=s.z-s.lz*headAt;
+    const cx=s.x-s.lx*cdAt,cz=s.z-s.lz*cdAt;
+    if(!s.railOnly){
+      g.box(hx,4.9,hz,1.25,.45,.35,s.h,dark);
+      g.box(cx,4.85,cz,.85,.55,.25,s.h,dark);
+      g.box(s.x,2.6,s.z,.35,1.1,.3,s.h,dark);
+    }
     s.head = { x: hx, z: hz }; s.cd = { x: cx, z: cz };
   }
   return g.build();

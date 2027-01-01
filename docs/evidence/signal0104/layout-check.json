@@ -1,0 +1,212 @@
+{
+  "ordinarySignals": 1093,
+  "poles": 3866,
+  "totalDirectionalHeads": 752,
+  "banks": {
+    "natural-left": 253,
+    "rail-signal": 295,
+    "rail-only": 202,
+    "stem-uturn": 1,
+    "right-main": 1
+  },
+  "minHeadSpacing": 0.9966666666666661,
+  "skippedNoLegalApproach": 0,
+  "threeOrMore": 139,
+  "exampleTriples": [
+    {
+      "site": 137,
+      "edge": 70,
+      "bank": "rail-signal",
+      "turns": [
+        "uturn",
+        "left",
+        "straight"
+      ],
+      "arm": 13
+    },
+    {
+      "site": 137,
+      "edge": 3922,
+      "bank": "rail-signal",
+      "turns": [
+        "uturn",
+        "left",
+        "right"
+      ],
+      "arm": 6.65
+    },
+    {
+      "site": 137,
+      "edge": 10179,
+      "bank": "rail-signal",
+      "turns": [
+        "uturn",
+        "left",
+        "right"
+      ],
+      "arm": 8.275
+    },
+    {
+      "site": 137,
+      "edge": 10837,
+      "bank": "rail-signal",
+      "turns": [
+        "uturn",
+        "straight",
+        "right"
+      ],
+      "arm": 13
+    },
+    {
+      "site": 626,
+      "edge": 331,
+      "bank": "rail-signal",
+      "turns": [
+        "uturn",
+        "left",
+        "straight",
+        "right"
+      ],
+      "arm": 13
+    },
+    {
+      "site": 626,
+      "edge": 332,
+      "bank": "rail-signal",
+      "turns": [
+        "uturn",
+        "left",
+        "straight",
+        "right"
+      ],
+      "arm": 13
+    },
+    {
+      "site": 626,
+      "edge": 8784,
+      "bank": "rail-signal",
+      "turns": [
+        "uturn",
+        "left",
+        "straight",
+        "right"
+      ],
+      "arm": 13
+    },
+    {
+      "site": 626,
+      "edge": 10595,
+      "bank": "rail-signal",
+      "turns": [
+        "uturn",
+        "left",
+        "straight",
+        "right"
+      ],
+      "arm": 13
+    },
+    {
+      "site": 628,
+      "edge": 333,
+      "bank": "rail-signal",
+      "turns": [
+        "uturn",
+        "left",
+        "straight"
+      ],
+      "arm": 13
+    },
+    {
+      "site": 628,
+      "edge": 3685,
+      "bank": "rail-signal",
+      "turns": [
+        "uturn",
+        "left",
+        "right"
+      ],
+      "arm": 6.65
+    }
+  ],
+  "near": [
+    {
+      "s": {
+        "node": 2426,
+        "edge": 979,
+        "x": 6520.776035891091,
+        "z": 7665.496619786111,
+        "h": -1.3180265810924505,
+        "arm": 9,
+        "lx": 0.25008664786130075,
+        "lz": 0.9682234600346646,
+        "railBank": false,
+        "railOnly": false,
+        "head": {
+          "x": 6518.675308049056,
+          "z": 7657.3635427218205
+        },
+        "cd": {
+          "x": 6519.000420691275,
+          "z": 7658.622233219865
+        }
+      },
+      "h": [
+        {
+          "turn": "uturn",
+          "bank": "stem-uturn",
+          "node": 2426,
+          "edge": 979,
+          "offset": 9.84,
+          "extension": true,
+          "x": 6518.315183276136,
+          "z": 7655.96930093937,
+          "h": -1.3180265810924505,
+          "y": 5.36,
+          "timerY": 6.51
+        }
+      ]
+    },
+    {
+      "s": {
+        "node": 2426,
+        "edge": 12730,
+        "x": 6489.702396637359,
+        "z": 7622.12801706223,
+        "h": 2.898111448618337,
+        "arm": 8.75,
+        "lx": -0.9705045992449695,
+        "lz": -0.24108260585193905,
+        "railBank": false,
+        "railOnly": false,
+        "head": {
+          "x": 6497.612009121205,
+          "z": 7624.092840299923
+        },
+        "cd": {
+          "x": 6496.3503531421875,
+          "z": 7623.779432912316
+        }
+      },
+      "h": [
+        {
+          "turn": "right",
+          "bank": "right-main",
+          "node": 2426,
+          "edge": 12730,
+          "offset": 5.25,
+          "extension": false,
+          "x": 6494.797545783395,
+          "z": 7623.393700742953,
+          "h": 2.898111448618337,
+          "y": 5.36,
+          "timerY": 6.51
+        }
+      ]
+    }
+  ],
+  "states": 79444,
+  "known": 26202,
+  "dark": 51254,
+  "unknown": 1686,
+  "dynamicOverlapCountdownBlank": true
+}

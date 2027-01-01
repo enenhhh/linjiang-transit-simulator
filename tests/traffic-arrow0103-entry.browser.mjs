@@ -25,7 +25,7 @@ try {
    g.clock.getDelta=()=>1/60;for(let i=0;i<40;i++)g.frame();
    A.renderer.render=window.saveRender;g.frame();
    const s=g.world.sigs.find(s=>s.node===2426&&s.edge===12730);
-   return {site:n.id,roads:n.edges.map(e=>c.edges[e].name),line:g.line.name,traffic:[g.traffic.cars.length,g.traffic.bikes.length,g.traffic.buses.length,g.traffic.peds.length],railNetwork:!!g.traffic.trams,s,signal:sg.rawState(2426,12730,'right'),hud:g.signalAhead(c.nearestLane(g.phys.x,g.phys.z,g.phys.y||0),edge),bank:sg.arrowBank(2426,12730),drawn:g.world._turnPanels.filter(x=>x.visible).map(x=>({key:x.userData.key,pos:x.position.toArray()}))};
+   return {site:n.id,roads:n.edges.map(e=>c.edges[e].name),line:g.line.name,traffic:[g.traffic.cars.length,g.traffic.bikes.length,g.traffic.buses.length,g.traffic.peds.length],railNetwork:!!g.traffic.trams,s,signal:sg.rawState(2426,12730,'right'),hud:g.signalAhead(c.nearestLane(g.phys.x,g.phys.z,g.phys.y||0),edge),bank:sg.arrowBank(2426,12730),drawn:g.world._directionSignals?.visible.map(h=>({node:h.node,edge:h.edge,turn:h.turn,color:h.color,remain:h.remain,x:h.x,z:h.z}))??g.world._turnPanels.filter(x=>x.visible).map(x=>({key:x.userData.key,pos:x.position.toArray()}))};
  });console.log('game rendered',JSON.stringify(scene).slice(0,1000));
  assert.equal(scene.signal.color,'green');assert.equal(scene.bank,'right-main');
  await p.screenshot({path:out+'/driver-arrow.png',timeout:30000});
@@ -34,7 +34,7 @@ try {
   const g=__bussim.game,A=__bussim,s=g.world.sigs.find(s=>s.node===2426&&s.edge===12730);
   g.camera.position.set(s.head.x+Math.sin(s.h)*5,5.55,s.head.z+Math.cos(s.h)*5);g.camera.lookAt(s.head.x,5.38,s.head.z);g.camera.updateMatrixWorld();
   A.renderer.render(g.scene,g.camera);
-  return {camera:g.camera.position.toArray(),head:s.head,arrow:g.world._turnPanels.filter(q=>q.visible).map(q=>q.userData.key)};
+  return {camera:g.camera.position.toArray(),head:s.head,arrow:g.world._directionSignals?.visible.map(h=>({node:h.node,edge:h.edge,turn:h.turn,color:h.color,remain:h.remain}))??g.world._turnPanels.filter(q=>q.visible).map(q=>q.userData.key)};
  });await p.screenshot({path:out+'/actual-signal-closeup.png',timeout:30000});
  writeFileSync(out+'/actual.json',JSON.stringify({settings,scene,detail,errors,net,method:'实际单文件离线菜单发车；诊断定位至2426合法车道，原相位时间选择后推进物理，真实WebGL截图；近照移动真实游戏相机。非FPS或自由驾驶完整测试。'},null,2));
  console.log('PASS');
