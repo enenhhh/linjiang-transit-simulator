@@ -1,3 +1,6 @@
+import {getTurnExits} from './lane_rules.js';
+import {T1} from './tram/line.js';
+import {makeRightOverlap} from './right_overlap.js';
 import {restriction} from './tram/priority.js';
 import { skewOpposite } from './signal_geometry.js';
 // 信号灯系统：两相位（A 组 = 与节点第一条边近似平行的进口道，B 组 = 其余进口道）
@@ -113,6 +116,33 @@ export class SignalSystem {
     if (bridgePair) {
       this._coordinate(edgeById);
       for (const [id, info] of bridgePair) this.nodes.set(id, info);
+    }
+    const p=makeRightOverlap(city,this.nodes.get(2426));if(p)this.nodes.get(2426).overlap=p;
+    // Existing rail direction permissions get permanently installed
+    // supplemental heads. A dark rail panel is NOT a red arrow; ordinary
+    // circular permissions (including safe red right) remain as before.
+    this.railArrowNodes=new Set(city.seed===20261029?T1.gates.filter(g=>{
+      const n=city.nodes[g.node];return n?.edges?.length>=3&&!n.grade&&!n.roundaboutId&&!n.outer;
+    }).map(g=>g.node):[]);
+    // At an ordinary T stem, a sole incoming phase has no lawful straight
+    // movement. Its existing left permission is already protected from
+    // opposing straight streams. A dedicated left indication is accurate;
+    // right retains the ordinary circular permission and yield rule.
+    this.naturalLeftHeads=new Map();
+    for(const [id,info] of this.nodes){
+      if(id===2426||this.railArrowNodes.has(id)||info.pedOnlyB||info.rePaired)continue;
+      const n=city.nodes[id],es=n.edges.map(i=>city.edges[i]);
+      if(n.grade||n.roundaboutId||n.bridgeHeadSignal||n.outer||es.length!==3||
+        es.some(e=>e.oneway||e.brt||e.bridge||e.closed||e.removed||e.ramp||e.gradeSep||city.usableLength(e)<35))continue;
+      for(const e of es){
+        const dir=e.b===id?1:-1,ex=getTurnExits(city,e,dir),g=info.groups.get(e.id);
+        if(e.lanes<2||ex.some(q=>q.turn==='straight')||!ex.some(q=>q.turn==='left')||!ex.some(q=>q.turn==='right'))continue;
+        const other=es.filter(q=>q!==e);
+        if(other.some(q=>info.groups.get(q.id)===g))continue;
+        const toward=q=>q.b===id?1:-1, dot=(other[0].dir.x*other[1].dir.x+other[0].dir.z*other[1].dir.z)*toward(other[0])*toward(other[1]);
+        if(dot>-.93||!other.every((q,i)=>{const x=getTurnExits(city,q,toward(q)).filter(t=>t.turn==='straight');return x.length===1&&x[0].edgeId===other[1-i].id;}))continue;
+        this.naturalLeftHeads.set(id,e.id);break;
+      }
     }
   }
 
@@ -241,7 +271,18 @@ export class SignalSystem {
     this.stats.coordNodes = this.coordInfo.size;
   }
 
-  update(dt) { this.time += dt * this.timeScale; }
+  update(dt) {
+    this.time += dt * this.timeScale;
+    const info=this.nodes.get(2426),p=info?.overlap;
+    if(p)p.step(dt*this.timeScale,this._groupState(info,p.group),this._groupState(info,p.stemGroup),this.tramLocks?.has(2426));
+  }
+  arrowBank(node,edge){
+    const p=this.nodes.get(node)?.overlap;
+    if(p){if(edge===12730)return 'right-main';if(edge===979)return 'stem-uturn';}
+    if(this.railArrowNodes?.has(node))return this.nodes.has(node)?'rail-signal':'rail-only';
+    if(this.naturalLeftHeads?.get(node)===edge)return 'natural-left';
+    return null;
+  }
   /** 快速模式：实际相位、倒计时、车辆通行一起同步加速 */
   setTimeScale(v) { this.timeScale = Math.max(0.5, Math.min(3, +v || 1)); }
 
@@ -276,9 +317,9 @@ export class SignalSystem {
     const g = info.groups.get(inEdgeId);
     if (!g) return null;
     const st=this._groupState(info,g);
-    if(turn==='right'&&(this.city.edges[inEdgeId]?.noRightOnRed||info.noRightOnRed?.has?.(inEdgeId)||this.tramLocks?.has(nodeId)||info.pedOnlyB))
-      return {...st,allowRedRight:false};
-    return st;
+    const blocked=turn==='right'&&(this.city.edges[inEdgeId]?.noRightOnRed||info.noRightOnRed?.has?.(inEdgeId)||this.tramLocks?.has(nodeId)||info.pedOnlyB);
+    const ordinary=blocked?{...st,allowRedRight:false}:st;
+    return info.overlap&&!blocked?info.overlap.state(inEdgeId,turn,ordinary):ordinary;
   }
 
   // Unified movement snapshot for bus and roaming drivers. A circular red
@@ -294,7 +335,8 @@ export class SignalSystem {
   getState(nodeId, inEdgeId, turn='straight') {
     const s = this.rawState(nodeId, inEdgeId,turn);
     if (!s) return null;
-    return { color: s.color, remain: Math.max(0, Math.ceil(s.remain)), leftArrow: false };
+    const st={ color: s.color, remain: Math.max(0, Math.ceil(s.remain)), leftArrow: false };
+    if(s.arrow||s.tram||this.railArrowNodes?.has(nodeId)&&this.tramLocks?.has(nodeId)||turn==='left'&&this.naturalLeftHeads?.get(nodeId)===inEdgeId)Object.assign(st,{arrow:true,turn,uncertain:!!s.uncertain,overlap:!!s.overlap});return st;
   }
 
   // 行人过街：横穿 edgeId 的斑马线，在该边所在组为红、另一组为绿时可走。

@@ -1236,12 +1236,17 @@ export class Game {
   signalAhead(ln, e) {
     if (ln.inJunction != null) return null;
     const node = ln.dirSign > 0 ? e.b : e.a;
-    if (!this.signals.isSignalized(node)) return null;
+    if (!this.signals.isSignalized(node)&&!this.signals.tramLocks?.has(node)) return null;
     const dist = this.city.usableLength(e) - ln.s;
     if (dist > 150 || dist < -2) return null;
-    const turn=this.signals.tramLocks?.has(node) ? this.geo?.lines?.find(l=>l.node===node&&l.edge===e.id)?.tt : undefined;
+    let turn;
+    if(this.signals.tramLocks?.has(node)||this.signals.arrowBank?.(node,e.id)){
+      const guide=this._turnGuide?.geo===this.geo?this._turnGuide:null;
+      const step=guide?.steps.find(l=>l.node===node&&l.edgeIn===e.id&&Math.abs(l.s-this.routeS)<200);
+      if(step)turn=this.city.turnType(node,e.id,ln.dirSign,ln.laneIdx,step.edgeOut,this.city.edges[step.edgeOut].a===node?1:-1);
+    }
     const s = this.signals.getState(node, e.id,turn);
-    return s ? { color: s.color, remain: s.remain, dist: Math.max(0, dist) } : null;
+    return s ? { color: s.color, remain: s.remain, arrow:!!s.arrow,turn:turn||'straight',uncertain:!!s.uncertain,dist: Math.max(0, dist) } : null;
   }
   hud(inp, ln, e) {
     const P = this.phys, sa = this.geo.stopAt[this.stopIdx];

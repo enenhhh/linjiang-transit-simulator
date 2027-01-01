@@ -1,0 +1,5 @@
+{"scenario":"clear","pass":2.066666666666667,"arrowGreen":123,"arrowRed":0,"uncertain":0,"zero":0,"phase":"green","stage":["green"],"redRuns":0,"leftVehicle":979,"stopGap":-0.04757818026921273}
+{"scenario":"uturn","pass":null,"arrowGreen":0,"arrowRed":1080,"uncertain":0,"zero":0,"phase":"off","stage":[],"redRuns":0,"leftVehicle":12730,"stopGap":0.718154271940534}
+{"scenario":"queue","pass":null,"arrowGreen":0,"arrowRed":0,"uncertain":1080,"zero":0,"phase":"off","stage":[],"redRuns":0,"leftVehicle":12730,"stopGap":11.803924524157651}
+{"scenario":"ped","pass":null,"arrowGreen":0,"arrowRed":0,"uncertain":1080,"zero":0,"phase":"off","stage":[],"redRuns":0,"leftVehicle":979,"stopGap":0.718154271940534}
+{"scenario":"bike","pass":null,"arrowGreen":0,"arrowRed":0,"uncertain":1080,"zero":0,"phase":"off","stage":[],"redRuns":0,"leftVehicle":12730,"stopGap":0.718154271940534}

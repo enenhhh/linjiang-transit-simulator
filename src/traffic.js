@@ -3,6 +3,7 @@ import {railOccupied} from './tram/priority.js';
 import {riderEnvelope,busEnvelope,busStop,bikeStop,sideRisk,yieldingBeside} from './bus_conflicts.js';
 import {obbOverlap} from './physics.js';
 import { localDoors, doorPoint } from './door_geometry.js';
+import {observeRightOverlap,overlapCrosswalkHold} from './right_overlap.js';
 import {sampleDemand} from './traffic_demand.js';
 import {personGeometry} from './indoor_people.js';
 import {localService} from './bus_infill.js';
@@ -2582,7 +2583,7 @@ export class Traffic {
       a._phase=sig;
       changeSignal(a,sig,this.signals.timeScale,distLine,this.time);
       const held=a._skewNode===node?this._skewHolders?.get(node)?.get(a.id):null;
-      const crossedOnOpen=sig.tram && distLine<0 && a._lastLine===node+':'+a.e.id &&
+      const crossedOnOpen=(sig.tram||sig.arrow) && distLine<0 && a._lastLine===node+':'+a.e.id &&
         a._lineGap<0 && !a._ranRed;
       const clearing=crossedOnOpen || distLine+.3<0 && held?.legallyInside===true && a.mode==='lane' && !a.lc &&
         a.e===held.e&&a.dir===held.dir&&a.lane===held.lane&&a.decision?.edge===held.out&&a.decision.dir===held.od;
@@ -2602,6 +2603,9 @@ export class Traffic {
           for (const o of list) {
       if (!heightOverlap(a, o)) continue;
             if (o.ref === a || o.kind === 'ped' || (o.speed || 0) < 0.6) continue;
+            const rr=o.ref;
+            if(sig.overlap&&a.decision?.tt==='right'&&a.e.id===12730&&rr?.type==='car'&&!rr.bike&&!rr.lc&&!rr.lcCarry&&
+              rr.e?.id===979&&rr.decision?.node===2426&&['left','right'].includes(rr.decision.tt)&&rr.len<=7.2&&rr.wid<=2.3)continue;
             const ch = Math.cos(o.h - a.h), cross = Math.abs(ch) < 0.62;
             const oncoming = !!(a.decision && a.decision.tt === 'left' && ch < -0.62);
             if (!cross && !oncoming) continue;
@@ -2610,6 +2614,7 @@ export class Traffic {
           }
         }
       }
+      if(!stop&&sig.overlap&&a.decision&&distLine>=0&&overlapCrosswalkHold(this,node,a.e.id,a.decision.edge.id)){stop=true;a._yieldPed=true;}
       if (stop && sig.color === 'red') a._redTime = sig.remain / Math.max(.5, this.signals.timeScale || 1);
       if (sig.color === 'green' || (stop && sig.color === 'red')) a._startColor = sig.color;
       a.prevColor = sig.color;
@@ -5129,6 +5134,7 @@ export class Traffic {
     let stop = null;
     if (sigLine) {
       const d = sigLine.d, st = sigLine.st;
+      if(st.overlap&&d>=0&&overlapCrosswalkHold(this,sigLine.L.node,sigLine.L.edge,sigLine.L.edgeOut))stop={d,kind:'crosswalk'};
       if (st.color === 'red') {
         const L=sigLine.L, e=this.city.edges[L.edge], out=this.city.edges[L.edgeOut];
         const permissive=!st.tram&&!st.arrow&&st.allowRedRight!==false&&L.tt==='right'&&d>=0&&d<4&&b.v<2.5&&!this.signals.tramLocks?.has(L.node)&&e&&out&&
@@ -6741,7 +6747,7 @@ export class Traffic {
     if (this.cars.length > maxCars + 10) this._despawnFarthest(this.cars, pl);
 
     // 3) 逻辑：远处直行累计实际步长，靠近路口或进入并线后恢复逐帧运行。
-    this.roadControl.advance(dt);
+    this.roadControl.advance(dt);observeRightOverlap(this);
     if(this.settings.adaptiveSignals===true)sampleDemand(this);
     this._frame = (this._frame || 0) + 1;
     const updAgent = (a, d) => {

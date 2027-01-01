@@ -1,3 +1,4 @@
+import {T1} from './tram/line.js';
 import { platformGate } from './brt_gates.js';
 import { stopZones } from './stop_zones.js';
 import { buildZoneFront } from './stop_zone_render.js';
@@ -280,8 +281,10 @@ export function* buildSheltersSteps(city, atlas, stopList = city.stops, arrivalA
 // 信号灯：每个 signal 路口每个进口方向一组
 export function signalPlacements(city) {
   const list = [];
+  const rail=city.seed===20261029?new Set(T1.gates.map(g=>g.node)):new Set();
   for (const n of city.nodes) {
-    if (!n.signal) continue;
+    const railOnly=!n.signal&&rail.has(n.id)&&n.edges?.length>=3&&!n.grade&&!n.roundaboutId&&!n.outer;
+    if (!n.signal&&!railOnly) continue;
     const r = city.nodeRadius(n);
     for (const id of n.edges) {
       const e = city.edges[id];

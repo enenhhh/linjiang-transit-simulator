@@ -1052,9 +1052,11 @@ export class World {
   _turnPanel(s,signals,index) {
     // Only allocate panels for a visible T1 split. Reuse them as the camera
     // moves, including when a reservation ends while the pole is off-screen.
-    const turns=['uturn','left','straight','right'];
-    const colors=turns.map(t=>signals.rawState(s.node,s.edge,t)?.color);
-    if(colors.every(c=>c===colors[2]))return false;
+    const bank=signals.arrowBank?.(s.node,s.edge);
+    const turns=bank==='right-main'?['right']:bank==='stem-uturn'?['uturn']:bank==='natural-left'?['left']:['uturn','left','straight','right'];
+    const rail=bank==='rail-signal'||bank==='rail-only', locked=signals.tramLocks?.has(s.node);
+    const colors=turns.map(t=>{const st=signals.rawState(s.node,s.edge,t);return rail&&!locked||bank==='right-main'&&!st?.arrow?'none':st?.color??'none';});
+    if(!bank&&colors.every(c=>c===colors[2]))return false;
     let panel=this._turnPanels[index];
     if(!panel){
       const canvas=document.createElement('canvas');canvas.width=256;canvas.height=64;
@@ -1063,21 +1065,22 @@ export class World {
       this.root.add(panel);this._turnPanels.push(panel);
     }
     panel.visible=true;
-    panel.position.set(s.head.x+Math.sin(s.h)*.2,5.79,s.head.z+Math.cos(s.h)*.2);
+    panel.position.set(s.head.x+Math.sin(s.h)*.21,bank==='rail-only'?5.12:5.79,s.head.z+Math.cos(s.h)*.21);
+    panel.scale.set((bank==='right-main'||bank==='stem-uturn'||bank==='natural-left')?.35:1,1,1);
     panel.rotation.y=s.h;
-    const key=colors.join();
+    const key=turns.join()+':'+colors.join();
     if(panel.userData.key!==key){
       const map=panel.material.map,g=map.image.getContext('2d');
       g.fillStyle='#10161a';g.fillRect(0,0,256,64);
       g.lineWidth=7;g.lineJoin='round';g.lineCap='round';
       colors.forEach((color,k)=>{
         g.strokeStyle=({red:'#ff3935',yellow:'#ffd048',green:'#32ff97'})[color]||'#555';
-        g.save();g.translate(32+64*k,32);g.beginPath();
-        if(k===0){
+        g.save();g.translate((k+.5)*256/turns.length,32);if(turns.length===1)g.scale(2.8,1);g.beginPath();
+        if(turns[k]==='uturn'){
           g.moveTo(15,20);g.lineTo(15,-6);g.arc(0,-6,15,0,-Math.PI,true);
           g.lineTo(-15,16);g.moveTo(-25,6);g.lineTo(-15,16);g.lineTo(-5,6);
         }else{
-          g.rotate((k-2)*Math.PI/2);g.moveTo(0,20);g.lineTo(0,-20);
+          g.rotate((turns[k]==='left'?-1:turns[k]==='right'?1:0)*Math.PI/2);g.moveTo(0,20);g.lineTo(0,-20);
           g.moveTo(-16,-4);g.lineTo(0,-20);g.lineTo(16,-4);
         }
         g.stroke();g.restore();
@@ -1100,18 +1103,19 @@ export class World {
       const i = n++;
       this._lampStream.put(j, i); this._digitStream.put(j, i);
       if (!signals) continue;
-      if(signals.tramLocks?.has(s.node)&&this._turnPanel(s,signals,panels))panels++;
+      const bank=signals.arrowBank?.(s.node,s.edge);
+      if((bank||signals.tramLocks?.has(s.node))&&this._turnPanel(s,signals,panels))panels++;
       const st = signals.getState(s.node, s.edge);
       const color = st ? st.color : (blink ? 'yellow' : 'none');
       const remain = st ? Math.max(0, Math.min(99, Math.round(st.remain))) : 0;
-      const key = color + remain + (st ? '*' : '');
+      const key = color + remain + (st ? '*' : '')+(bank||'');
       if (key === this._sigKey[i]) continue;
       this._sigKey[i] = key; dirty = true;
       for (let k = 0; k < 3; k++) {
-        const on = (k === 0 ? 'red' : k === 1 ? 'yellow' : 'green') === color ? C[color] : C.off;
+        const on = bank!=='rail-only'&&(k === 0 ? 'red' : k === 1 ? 'yellow' : 'green') === color ? C[color] : C.off;
         this.sigLamps.setColorAt(i * 6 + k, on); this.sigLamps.setColorAt(i * 6 + 3 + k, on);
       }
-      this.sigDigits.setColorAt(i, st ? C[color] : C.off);
+      this.sigDigits.setColorAt(i, st&&bank!=='rail-only' ? C[color] : C.off);
       cell[i * 2] = remain % 10; cell[i * 2 + 1] = 9 - Math.floor(remain / 10);
     }
     for(let i=panels;i<this._turnPanels.length;i++)this._turnPanels[i].visible=false;

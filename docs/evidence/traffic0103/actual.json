@@ -1,0 +1,162 @@
+{
+  "settings": {
+    "rev": 12,
+    "quality": "medium",
+    "resolution": 1,
+    "viewScale": 0.75,
+    "shadowQuality": "auto",
+    "shadows": false,
+    "reflections": "static",
+    "mobileBoost": true,
+    "dynamicResolution": false,
+    "fpsLimit": 0,
+    "timeMode": "fixed",
+    "timeOfDay": 8,
+    "timeScale": 4,
+    "eventDay": "workday",
+    "weather": "clear",
+    "maxBuses": 36,
+    "trafficDensity": 1,
+    "passengerRate": 1,
+    "difficulty": "easy",
+    "driverSeed": 7331,
+    "showFps": true,
+    "controlMode": "touch",
+    "volMaster": 0.65,
+    "voiceAnnounce": true
+  },
+  "scene": {
+    "site": 2426,
+    "roads": [
+      "南环路",
+      "空港新城环路",
+      "空港新城环路"
+    ],
+    "line": "56路",
+    "traffic": [
+      80,
+      19,
+      2,
+      96
+    ],
+    "railNetwork": true,
+    "s": {
+      "node": 2426,
+      "edge": 12730,
+      "x": 6489.702396637359,
+      "z": 7622.12801706223,
+      "h": 2.898111448618337,
+      "arm": 8.75,
+      "lx": -0.9705045992449695,
+      "lz": -0.24108260585193905,
+      "head": {
+        "x": 6497.612009121205,
+        "z": 7624.092840299923
+      },
+      "cd": {
+        "x": 6496.3503531421875,
+        "z": 7623.779432912316
+      },
+      "box": {
+        "isBox3": true,
+        "min": {
+          "x": 6488.702396637359,
+          "y": 2,
+          "z": 7621.12801706223
+        },
+        "max": {
+          "x": 6498.612009121205,
+          "y": 6,
+          "z": 7625.092840299923
+        }
+      }
+    },
+    "signal": {
+      "color": "green",
+      "remain": 35.316666666666706,
+      "arrow": true,
+      "allowRedRight": false
+    },
+    "hud": {
+      "color": "green",
+      "remain": 36,
+      "arrow": true,
+      "turn": "right",
+      "uncertain": false,
+      "dist": 34.9999999999998
+    },
+    "bank": "right-main",
+    "drawn": [
+      {
+        "key": "left:red",
+        "pos": [
+          4221.824538640435,
+          5.79,
+          8870.51954348268
+        ]
+      },
+      {
+        "key": "left:green",
+        "pos": [
+          6586.211506654605,
+          5.79,
+          9475.903943352901
+        ]
+      },
+      {
+        "key": "left:green",
+        "pos": [
+          5892.666948359531,
+          5.79,
+          8521.579181823616
+        ]
+      },
+      {
+        "key": "uturn:red",
+        "pos": [
+          6518.471981122449,
+          5.79,
+          7657.416060917872
+        ]
+      },
+      {
+        "key": "right:green",
+        "pos": [
+          6497.662636468434,
+          5.79,
+          7623.889034334082
+        ]
+      },
+      {
+        "key": "left:red",
+        "pos": [
+          6112.279029751218,
+          5.79,
+          9612.65615548762
+        ]
+      }
+    ]
+  },
+  "detail": {
+    "camera": [
+      6498.817422150465,
+      5.55,
+      7619.240317303698
+    ],
+    "head": {
+      "x": 6497.612009121205,
+      "z": 7624.092840299923
+    },
+    "arrow": [
+      "left:red",
+      "left:green",
+      "left:green",
+      "uturn:red",
+      "right:green",
+      "left:red"
+    ]
+  },
+  "errors": [],
+  "net": [],
+  "method": "实际单文件离线菜单发车；诊断定位至2426合法车道，原相位时间选择后推进物理，真实WebGL截图；近照移动真实游戏相机。非FPS或自由驾驶完整测试。"
+}
