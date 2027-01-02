@@ -1,10 +1,11 @@
 {
   "name": "bussim",
-  "version": "2027.102.3",
+  "version": "2027.102.4",
   "description": "城市公交模拟：浏览器里的公交驾驶 / 城市漫游 / 地铁驾驶",
   "main": "index.js",
   "scripts": {
     "test": "node tests/release-version.test.mjs && node tests/waiting-clocks.test.mjs && node tests/near-map.test.mjs && node tests/visible-instances.test.mjs && node smoke.mjs && node tests/transit_copy.test.mjs && node tests/round2.test.mjs && node tests/round3.test.mjs && node src/explore/road_vehicle_check.mjs && node tools/fleet_check.mjs && node tests/service.test.mjs && node tests/bus-fix.test.mjs && node tests/metro-fix.test.mjs && node tests/visible-geometry.test.mjs && node tests/simulation-caches.test.mjs && node tests/bus-depot-layout.test.mjs && node tests/bus-depot-duties.test.mjs && node tests/bus-depot-operations.test.mjs && node tests/bus-terminal-rider.test.mjs && node tests/terminal-turn.test.mjs && node tests/scheduled-depot-rider.test.mjs && node tests/bus-depot-access.test.mjs && node tests/transit-live.test.mjs && node tests/stop-zones.test.mjs && node tests/bus-headquarters.test.mjs",
+    "test:traffic0204": "node tests/bus-reservation.test.mjs && node tests/traffic-1213.test.mjs --scan && node tests/traffic-1299.test.mjs && node tests/tram-redright-queue-0204.test.mjs && node tests/priority-display-0204.test.mjs && node tests/junction-scoped.test.mjs && node tests/junction-batch.test.mjs && node tests/motorway-entry.test.mjs && node tests/motorway-merge.test.mjs && node tests/motorway-navigation.test.mjs && node tests/ramp-motion.mjs --hsr && node tests/green-head-cohort.test.mjs",
     "dev": "vite --host",
     "build": "vite build",
     "verify:2104": "npm run build:single && node tools/verify-2104.mjs",

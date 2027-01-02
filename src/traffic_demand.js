@@ -14,7 +14,7 @@ export function sampleDemand(T) {
     if(!edge||edge.gradeSep||edge.ramp||edge.roundaboutRole)return;
     const node=bus?a._nl?.node:a.decision.node, info=sg.nodes.get(node);
     if(!info || info.rePaired || info.pedOnlyB || info.groups.size!==4 ||
-        sg.coordInfo?.has(node)||sg.tramLocks?.has(node))return;
+        sg.coordInfo?.has(node)||sg.hasPriorityControl?.(node)||sg.tramLocks?.has(node))return;
     const g=info.groups.get(edge.id);
     const dist=bus?a._nl.d:T.city.usableLength(edge)-a.s-a.len*.5-.3;
     if(!g||!(dist>=0&&dist<65))return;

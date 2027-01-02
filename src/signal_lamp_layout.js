@@ -49,12 +49,12 @@ export function directionDisplay(signals,h,locked=signals.tramLocks?.has(h.node)
   const st=signals.rawState(h.node,h.edge,h.turn);
   if(redRightPermissive(st,h.turn))return {color:'none',remain:null,permissive:true};
   if(!st||!ARROW_COLORS.includes(st.color))return {color:'none',remain:null,permissive:h.turn==='right'};
-  const known=!st.uncertain&&!(st.tram&&st.color==='red')&&Number.isFinite(st.remain);
-  return {color:st.color,remain:known?Math.max(0,Math.min(99,Math.ceil(st.remain))):null,permissive:false};
+  const known=st.countdownKnown!==false&&!st.uncertain&&!(st.tram&&st.color==='red')&&Number.isFinite(st.remain);
+  return {color:st.color,remain:known?Math.max(0,Math.min(99,Math.ceil(st.displaySeconds??st.remain))):null,permissive:false};
 }
 export function countdownDisplay(signals,s,ordinaryState){
   if(!s.countdownEnabled)return {color:'none',remain:null};
   const st=s.countdownTurn==='straight'&&ordinaryState!==undefined?ordinaryState:signals.rawState(s.node,s.edge,s.countdownTurn);
-  if(!st||s.directional&&redRightPermissive(st,s.countdownTurn)||st.uncertain||st.tram&&st.color==='red'||!Number.isFinite(st.remain))return {color:'none',remain:null};
-  return {color:st.color,remain:Math.max(0,Math.min(99,Math.ceil(st.remain)))};
+  if(!st||s.directional&&redRightPermissive(st,s.countdownTurn)||st.countdownKnown===false||st.uncertain||st.tram&&st.color==='red'||!Number.isFinite(st.remain))return {color:'none',remain:null};
+  return {color:st.color,remain:Math.max(0,Math.min(99,Math.ceil(st.displaySeconds??st.remain)))};
 }

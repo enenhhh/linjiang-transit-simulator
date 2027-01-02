@@ -337,7 +337,7 @@ export class ExploreGame {
   startRoadNav(dest, mode, route) {
     const m = mode || this.travelMode(), loc = this.location();
     let r = route || null;
-    try { if (!r) r = planRoad(this.city, { x: loc.x, z: loc.z, y: loc.y, h: m === 'walk' ? undefined : loc.h }, dest, { mode: m, destName: dest.name || '' }); } catch (e) { console.warn('[nav]', e); r = null; }
+    try { if (!r) r = planRoad(this.city, m === 'drive' ? loc : { x: loc.x, z: loc.z, y: loc.y, h: m === 'walk' ? undefined : loc.h }, dest, { mode: m, destName: dest.name || '' }); } catch (e) { console.warn('[nav]', e); r = null; }
     if (!r) { this.hud.toast('没有找到可行的路线'); return false; }
     this.roadNav = { route: r, guide: new RoadGuide(r), dest, mode: m, t: 0, replanAt: -9, mini: r.points.filter((_, i) => i % 3 === 0) };
     if (this.phone) { this.phone._selectedPlan = null; this.phone._updateMapChip?.(); }
@@ -375,7 +375,7 @@ export class ExploreGame {
       // 偏航：从当前位置重新规划（交通方式跟着当前状态走，下车步行就改成步行路线）
       N.replanAt = this.time;
       const m = this.travelMode();
-      let r = null; try { r = planRoad(this.city, { x: loc.x, z: loc.z, y: loc.y, h: m === 'walk' ? undefined : loc.h }, N.dest, { mode: m, destName: N.dest.name || '' }); } catch (e) { r = null; }
+      let r = null; try { r = planRoad(this.city, m === 'drive' ? loc : { x: loc.x, z: loc.z, y: loc.y, h: m === 'walk' ? undefined : loc.h }, N.dest, { mode: m, destName: N.dest.name || '' }); } catch (e) { r = null; }
       if (r) { N.route = r; N.guide = new RoadGuide(r); N.mode = m; N.mini = r.points.filter((_, i) => i % 3 === 0); try { this.ann.say('已为您重新规划路线', { priority: 1 }); } catch (e) { /* ignore */ } return; }
     }
     const etaH = this.tod + (this.timeAuto ? u.eta * (this.timeScale || 1) / 3600 : u.eta / 3600), hh = Math.floor(((etaH % 24) + 24) % 24), mm = Math.floor((etaH % 1) * 60);

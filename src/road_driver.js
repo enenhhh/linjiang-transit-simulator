@@ -133,8 +133,9 @@ export function signalStart(a, now, node, edge, d, color, redSeconds, lead) {
       const draw = salt / 4294967296, spread = mix(salt + 1) / 4294967296;
       const delay = !head ? .12 + .18 * (1 - D.pace) + .2 * spread :
         draw > .92 - .2 * D.pace ? -(.76 + .24 * spread) :
-        draw < .17 - .08 * D.pace ? 2.22 + 1.25 * spread + .25 * (1 - D.pace) :
-        .27 + .54 * (1 - D.pace) + .67 * spread;
+        // 少量慢反应保留差异；头车不再凭空多等两三秒。跟车/路权仍独立约束。
+        draw < .08 - .04 * D.pace ? 1.20 + .48 * spread + .12 * (1 - D.pace) :
+        .30 + .35 * (1 - D.pace) + .45 * spread;
       a._lightWait = q = { node, edge, head, delay, greenAt:null, readyAt:null, clearSince:null,
         noticedIn:.22 + .21 * spread, prompted:false, lastClear:-Infinity };
     }

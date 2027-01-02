@@ -4,13 +4,15 @@ import {heightOverlap} from './road_vehicle.js';
 export function busEnvelope(T,b,L) {
   const prev=b._sweepPath;
   if(prev?.L===L && prev.geo===b.geo && prev.step===b.laneStep && prev.jc===b._jc &&
-     prev.off===b.laneOffset && prev.yaw===b._yawOff)return prev;
+     prev.off===b.laneOffset && prev.yaw===b._yawOff && prev.meet===b._meetOffset &&
+     prev.len===b.len && prev.wid===b.wid && prev.artic===b.artic)return prev;
   const at=d=>T._busXZ(b,L.s+d,true);
   const start=-b.len*.5-2,end=L.sExit-L.s+b.len*.5+2;
   const pad=.24+Math.abs((b.laneOffset||0)-(b.laneStep||0))+
     b.len*.5*Math.abs(Math.sin(b._yawOff||0));
   const boxes=sweep(d=>{
-    const p=at(d),q=at(d-(b.artic&&!b._jc?1.5:b.len*.5)),r=at(d+(b.artic&&!b._jc?5:b.len*.2));
+    const p=at(d),q=at(d-(b._bodyHeight?b._rearArm:b.artic&&!b._jc?1.5:b.len*.5)),
+      r=at(d+(b._frontArm??(b.artic&&!b._jc?5:b.len*.2)));
     p.h=Math.atan2(r.x-q.x,r.z-q.z);return p;
   },start,end,b.len,b.wid,.8,pad);
   if(b.artic){
@@ -20,9 +22,12 @@ export function busEnvelope(T,b,L) {
     },start,end,10,b.wid,.8,pad+.35);
     boxes.push(...rear);
   }
-  return b._sweepPath={L,geo:b.geo,step:b.laneStep,jc:b._jc,off:b.laneOffset,yaw:b._yawOff,boxes,pairs:new WeakMap()};
+  return b._sweepPath={L,geo:b.geo,step:b.laneStep,jc:b._jc,off:b.laneOffset,yaw:b._yawOff,
+    meet:b._meetOffset,len:b.len,wid:b.wid,artic:b.artic,boxes,pairs:new WeakMap()};
 }
 export function sideRisk(T,b,L,o) {
+  // A missing connector is not evidence that a stationary body is clear.
+  if (!b.geo || !Number.isFinite(L.s) || !(L.sExit > L.s) || !(b.len > 0 && b.wid > 0)) return true;
   const obs=slice(o,o,o.len||5,o.wid||2,0,0,.4);
   return busEnvelope(T,b,L).boxes.some(box=>touches(box,obs));
 }

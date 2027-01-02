@@ -1,6 +1,7 @@
 import {DrivingScene} from './driving_scene.js';
 import {roadSurface,smoothPath} from './scope_roads.js';
 import {drivingRisk} from './driving_debug_path.js';
+import { inspectorPhase } from './explore/signal_display.js';
 // Read-only console renderer. Only constructed from the open inspector.
 const ink='#86acc1', cyan='#61f5d4', blue='#64b5ff', amber='#ffbd79', red='#ff826d';
 const signalColors={red:'#ff625d',yellow:'#ffcc5b',green:'#63ed9e'};
@@ -83,15 +84,15 @@ export class DriveScope {
       const d=Math.max(0,Math.min(1,((r.x-a.x)*dx+(r.z-a.z)*dz)/(e.length*e.length)));
       if(e.id!==r.road && Math.abs(city.edgeHeight(e,d)-y)>3.6)continue;
       for(const [node,dir] of [[e.b,1],[e.a,-1]]) {
-        if(!this.layers.signals||lights.length>=22||(dir<0&&e.oneway)||!(r.phases?r.phases[node+'/'+e.id]:t.signals?.nodes?.has(node)))continue;
+        if (!this.layers.signals || lights.length >= 22 || (dir < 0 && e.oneway)) continue;
         const nd=city.nodes[node];
         if(sq(nd.x-r.x)+sq(nd.z-r.z)>110*110)continue;
-        const phase=r.phases?{color:r.phases[node+'/'+e.id]}:t.signals.rawState(node,e.id);
-        if(!phase||!signalColors[phase.color])continue;
+        const phase = r.phases ? r.phases[node+'/'+e.id] : inspectorPhase(t.signals, r, node, e.id);
+        if (!signalColors[phase]) continue;
         const p=city.laneCenter(e,dir,0,city.usableLength(e));
         const q=city.laneCenter(e,dir,e.lanes-1,city.usableLength(e));
         const dx=e.dir.x*dir,dz=e.dir.z*dir,pad=e.laneWidth*.45;
-        lights.push({phase:phase.color,important:r.line?.node===node&&r.road===e.id,
+        lights.push({phase,important:r.line?.node===node&&r.road===e.id,
           a:[p.x+dz*pad,p.z-dx*pad],b:[q.x-dz*pad,q.z+dx*pad]});
       }
     }

@@ -153,24 +153,28 @@ function indicators(parent,g){
   m.beam([x,5.71,z],at(p,0,5.71),.051,.051,steel);
   const board=screen(192,296);
   board.mount(r,x,4.19,z,.642,.984,h);
+  board.dir=d;
   boards.push(board)
  }
  finish(r,m);
  return {r,g,boards}
 }
 function aspect(o,n){
- const lock=n.locks.get(o.g.node),sig=lock?(lock.age>=4.5?2:1):0;
- if(sig===o.sig)return;
- o.sig=sig;
- for(const b of o.boards)b.draw(c=>{
-  c.fillStyle='#102332';c.fillRect(0,0,192,296);
-  c.fillStyle='#e3e3dc';c.fillRect(5,5,182,286);
-  c.fillStyle='#10191f';c.fillRect(12,12,168,271);
-  text(c,'T1',94,49,52,'#f8f5ed','center');
-  c.fillStyle=sig===2?'#9affe2':sig===1?'#ffc24f':'#ff5930';
-  if(sig===2)c.fillRect(84,88,24,103);else c.fillRect(41,130,109,24);
-  text(c,String(o.g.kmh),96,237,63,'#ffdd75','center')
- })
+ for(const b of o.boards){
+  // A claim (even an old one) is not permission for either direction.
+  const sig=n.gateAspect?.(o.g.node,b.dir) ?? 0;
+  if(sig===b.sig)continue;
+  b.sig=sig;
+  b.draw(c=>{
+   c.fillStyle='#102332';c.fillRect(0,0,192,296);
+   c.fillStyle='#e3e3dc';c.fillRect(5,5,182,286);
+   c.fillStyle='#10191f';c.fillRect(12,12,168,271);
+   text(c,'T1',94,49,52,'#f8f5ed','center');
+   c.fillStyle=sig===2?'#9affe2':sig===1?'#ffc24f':'#ff5930';
+   if(sig===2)c.fillRect(84,88,24,103);else c.fillRect(41,130,109,24);
+   text(c,String(o.g.kmh),96,237,63,'#ffdd75','center')
+  })
+ }
 }
 const gates=limits.map(g=>({p:pos(g.s),g}));
 const tiles=[];for(let lo=-24;lo<T1.len+24;lo+=192)tiles.push({lo,p:pos(lo+96)});

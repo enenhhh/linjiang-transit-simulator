@@ -28,6 +28,7 @@ export function boundedPath(points=[],start=0,max=32) {
 export const MOTION_REASONS = {
   'queue-preview':'前方车流减速，提前松电门','berth-glide':'预判进站，渐收电门',
   'bike-crossing':'右转礼让同侧直行非机动车',
+  'bus-reservation':'等待冲突车道清空', 'bus-lane':'等待合法转向车道',
   'junction-preview':'预判交叉来车，提前收速','brake-reserve':'制动余量不足，提前建压',
   'berth-queue':'站台满位，排队等待','berth-align':'低速对正站台','short-link-lane':'短路段转向车道约束','slow-junction':'路口减速观察',courtesy:'预留合流间隙',hold:'保持',brake:'制动',balance:'稳速',coast:'滑行',
   'turn-spacing':'同向转弯，提前错开长车','meeting':'对向会车，道内靠右',
@@ -92,6 +93,8 @@ export function finishDriveReceipt(row, tr, a, observation = {}) {
   const origin=followGap(observation.lead,row.start),adjacent=followGap(observation.targetLead,row.start);
   const wait=a.state==='dwell'?a.dwell:a.state==='closing'?a._yieldT:a.mode==='turn'?a.stuck:Math.max(a._stationary||0,a.waitT||0,a._lcWait||0);
   const phaseInfo=row.signal??a._phase;
+  const reservationNode = a._busApproach?.L.node ?? a._rcNode ?? a._busClaims?.at(-1)?.L.node;
+  const ticket = reservationNode != null ? tr.roadControl?.get?.(reservationNode, a.id) : null;
   // Normalized demand is an estimate, not a sampled pedal position.
   const effort=observation.command+9.81*Math.sin(a._rampDrivePitch??(a.pitch||0));
   const demand=observation.maxA>0&&observation.maxBrake>0&&Number.isFinite(effort)?{
@@ -101,11 +104,12 @@ export function finishDriveReceipt(row, tr, a, observation = {}) {
     (a._pass?.phase || (intent?.recenterRoll!=null?'recenter':intent?.needLane && (a._lcWait||0)>0?'wait':intent?.needLane?'align':null));
   W.push({
     wheelSpeed:number(row.wheelSpeed),safetyDeltaV:number(row.safetyDeltaV),emergencyRange:!!row.emergencyRange,
-    schema:2,demand,limits:row.limits,applied:number(a.acc),clamped:!!safetyActual,signalSeconds:row.light?number(phaseInfo?.remain/Math.max(.5,tr.signals?.timeScale||1)):null, time:number(tr.time), tick:number(row.dt), vehicle:a.id, kind:a.typeKey||a.kind||a.type||'vehicle',
+    schema:2,demand,limits:row.limits,applied:number(a.acc),clamped:!!safetyActual,signalSeconds:row.light && phaseInfo?.countdownKnown!==false ? number(phaseInfo?.remain/Math.max(.5,tr.signals?.timeScale||1)):null, time:number(tr.time), tick:number(row.dt), vehicle:a.id, kind:a.typeKey||a.kind||a.type||'vehicle',
     length:number(a.len), width:number(a.wid), road:a.roadEdge??a.e?.id??null, node:row.line?.node??a.jn??a.roadNode??null,
     x:number(a.x), z:number(a.z), heading:number(a.h), speed:number(v), acceleration:acc, jerk,
     command:number(observation.command??row.min), pedal:hd?.throttle==null?null:{ throttle:number(hd.throttle), brake:number(hd.brake) },controller,
     reason, cap:number(row.cap), capReason:row.capReason, posted:number(observation.posted),
+    reservation:ticket ? { node:ticket.node, granted:ticket.granted, blockedBy:ticket.blockedBy, priority:number(ticket.waitAge) } : null,
     desired:number(observation.desired), stoppedBy:stop?.kind??null, light:row.light,
     line:row.line&&{node:row.line.node,distance:number(row.line.distance),downstream:!!row.line.downstream},
     driver:{ habit:a.habit, style:ss?[ss.pace,ss.lane,ss.horn].map(number):Array.isArray(p.levels)?p.levels.slice(0,3):[p.paceLevel,p.laneLevel,p.hornLevel].map(number),

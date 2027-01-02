@@ -13,6 +13,10 @@ const BELL_ICON =
 const names=['驾驶台','车外','车厢','靠窗座位'];
 const pad=n=>String(n).padStart(2,'0');
 const L=(key,label,c='')=>'<button data-tram="'+key+'" class="'+c+'">'+label+'</button>';
+// A green board for a preceding train is not this train's permission.
+// Obstacle braking and emergency indications always take precedence.
+const runningLimits = new Set(['线路放行', '弯道限速', '路口限速', '渡线']);
+
 export class TramState{
  constructor(G){this.G=G;this.name='tram'}
  enter(previous, config) {
@@ -568,18 +572,21 @@ export class TramState{
         }
       }
     }
+    let detail;
+    if (at) detail = '上 ' + train.board + '　下 ' + train.alight;
+    else if (!pr) detail = pad(train.i + 1) + ' / 19 站';
+    else if (train.trip || train.panic || train.over || (train.permit && !runningLimits.has(train.permit))) {
+      detail = '暂缓通行';
+    } else {
+      const aspect = net.gateAspect?.(pr.node, train.dir);
+      if (pr.ready && (!net.gateAspect || aspect === 2)) detail = '优先通行';
+      else {
+        detail = pr.reason || (aspect === 0 ? '等待道路放行' : '请求优先');
+        if (note === '线路放行') note = '等待许可';
+      }
+    }
     text('.t1-txt strong', note);
-    const sub =
-      train.load +
-      ' 人　' +
-      (at
-        ? '上 ' + train.board + '　下 ' + train.alight
-        : pr
-          ? pr.ready
-            ? '优先通行'
-            : '请求优先'
-          : pad(train.i + 1) + ' / 19 站');
-    text('.t1-txt small', sub);
+    text('.t1-txt small', train.load + ' 人　' + detail);
   }
  updateCamera(dt = 0){
   const t=this.t,c=this.G.camera,idx=this.view;

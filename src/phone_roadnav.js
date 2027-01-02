@@ -62,7 +62,10 @@ export function installRoadNav(TransitPhone) {
   P._planRoads = function (dest) {
     const loc = this._startPoint(), out = { dest };
     for (const m of ['drive', 'bike', 'walk']) {
-      try { out[m] = planRoad(this.city, { x: loc.x, z: loc.z, y: loc.y, h: m === 'walk' ? undefined : loc.h }, dest, { mode: m, destName: dest.name || '' }); }
+      // 仅实时驾车定位有车所在桥面和道路提示。手选起点、步行与骑行沿用原来的投影。
+      const from = m === 'drive' && !this._origin ? loc :
+        { x: loc.x, z: loc.z, y: this._origin ? loc.y : undefined, h: m === 'walk' ? undefined : loc.h };
+      try { out[m] = planRoad(this.city, from, dest, { mode: m, destName: dest.name || '' }); }
       catch (e) { console.warn('[phone road]', m, e); out[m] = null; }
     }
     this._road = out;

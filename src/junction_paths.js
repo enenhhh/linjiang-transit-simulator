@@ -180,16 +180,38 @@ function straightStream(p) {
 // 不改共享路径，也不以时间代替实际前进距离。
 export function reservationConflict(a, b) {
   const first = a.plan || a, other = b.plan || b;
+  // A bus supplies its own swept boxes. Its progress and its slices are both
+  // in route metres, not the (possibly shorter) inside connector's arc length.
+  // Do not use car-sized stream shortcuts for a long or articulated vehicle.
+  if (first.transit || other.transit) {
+    const spans = roadZones(first, other);
+    if (!spans) return true;
+    return spans.length > 0 && !(b.verified && Number.isFinite(b.travel) && b.travel > spans.clearBy);
+  }
+  // 同一进口分流：先按整段车角投影核对并排起步所需的 0.5 m。
+  // 不能证明横向分离时，须等先行车实际驶离入口，不能只看两条中心线。
+  if (first.node != null && first.node === other.node && first.from === other.from &&
+      first.dir === other.dir && first.lane !== other.lane && first.to !== other.to &&
+      first.tt !== other.tt && first.tt !== 'uturn' && other.tt !== 'uturn') {
+    if (separated(first, other)) return false;
+    if (!b.verified || !Number.isFinite(b.travel) ||
+        b.travel <= BODIES[other.body][0] * .5 + REAR_CLEARANCE) return true;
+  }
   const zones=first!==other ? roadZones(first,other) : null;
   if(zones ? !zones.length : !movementConflict(first, other))return false;
   if (!a.plan || !b.plan || !(b.travel>0) || !Number.isFinite(b.travel)) return true;
   // 通用清空必须先核对车辆真实入弯轨迹；只有规划路径和假定里程不能早放。
   const legacy=clearAfter(first,other);
   if (!b.verified) return b.travel < legacy;
-  if(zones && b.travel>zones.clearBy)return false;
-  // 左转横穿多条对向直行车道沿用已验证的专用守卫，包括两辆长车的保守情形。
-  if (first.tt==='straight' && other.tt==='left' && first.from===other.to && first.dir===-other.outDir)
-    return b.travel < legacy;
+  // Two long bodies need the tail projection as well as the sampled zones.
+  // In particular an unproved final projection cannot be released by time
+  // or by clearing an earlier intersection of the centre paths.
+  const crossingLeft = first.tt === 'straight' && other.tt === 'left' &&
+    first.from === other.to && first.dir === -other.outDir;
+  if (crossingLeft && first.body === 2 && other.body === 2 &&
+      (!Number.isFinite(legacy) || (zones && legacy >= other.slices.at(-1).lo))) return true;
+  if (zones && b.travel > zones.clearBy) return false;
+  if (crossingLeft) return b.travel < legacy;
   // 同车道、同出口、近乎笔直的车可前后跟驰。前车必须移动两车半长加缓冲距离，
   // 后车仍受日常跟驰、出口排队、行人及路口内制动管制，不得超车或穿过去。
   if (first.node===other.node && first.from===other.from && first.to===other.to &&
@@ -370,7 +392,9 @@ export function roadSweep(plan) {
   return plan.slices=boxes;
 }
 export function roadZones(p,q){
-  if(p?.node==null||p.node!==q?.node||!p.pts||!q.pts||!p.body||!q.body)return null;
+  if (p?.node == null || p.node !== q?.node ||
+      !(p.transit ? p.slices?.length : p.pts && p.body) ||
+      !(q.transit ? q.slices?.length : q.pts && q.body)) return null;
   const cache=p.zones??=new WeakMap();
   let zones=cache.get(q);
   if(!zones){

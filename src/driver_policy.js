@@ -1,3 +1,5 @@
+import { roadSearch } from './road_search.js';
+
 // Road simulation policy. Times are physical simulation seconds, distances are metres.
 const clamp=(n,lo,hi)=>Math.max(lo,Math.min(hi,n));
 export function changeSignal(a,signal,scale,d,now) {
@@ -76,14 +78,31 @@ export function updateDriver(a,dt,weather) {
   pack.kwh=clamp(pack.kwh+(supply-demand)*dt/3600,0,pack.capacity);
   pack.kw=demand;pack.soc=pack.kwh/pack.capacity;
 }
+// A missed exit has a constrained incoming edge, but the destination node
+// can be reached from any legal direction. Reuse the directed A* workspace,
+// not a route or permission; test the first turn during the search itself.
+const detourSearches = new WeakMap();
+function motorwayDetour(city, incoming, from, dest) {
+  let search = detourSearches.get(city);
+  if (!search) detourSearches.set(city, search = roadSearch(city.nodes, city.edges));
+  const target = city.nodes[dest];
+  return search(from, dest, id => Math.hypot(city.nodes[id].x - target.x, city.nodes[id].z - target.z),
+    (cost, edge, dir, node, prev) => {
+      const before = prev < 0 ? incoming : city.edges[prev];
+      if (!city.canTraverse(edge, dir) || !city.canTurn(node, before, edge)) return Infinity;
+      return cost + edge.length;
+    });
+}
+
 export function nearestDetour(city,a,options) {
   const last=a.route?.at(-1),end=city.edges[last?.edge];
   if(!end||!city.findPath||a.bike)return null;
   const dest=last.dirSign>0?end.b:end.a;
+  const missedExit = a.e?.gradeSep && a.decision?.edge?.ramp && city.canTraverse && city.canTurn;
   let best=null;
   for(const o of options){
     const at=o.dir>0?o.edge.b:o.edge.a;
-    const legs=at===dest?[]:city.findPath(at,dest);
+    const legs=at===dest?[]:missedExit?motorwayDetour(city,o.edge,at,dest):city.findPath(at,dest);
     if(!legs||legs[0]?.edge===o.edge.id||legs.length&&city.canTurn&&!city.canTurn(at,o.edge,city.edges[legs[0].edge]))continue;
     const length=legs.reduce((n,r)=>n+city.edges[r.edge].length,o.edge.length);
     if(!best||length<best.length)best={length,o,legs};

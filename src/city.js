@@ -492,9 +492,18 @@ export function installRoadGeometry(city) {
     radCache.set(n.id, r);
     return r;
   };
+  // Borrow only the surveyed ramp taper. The through lanes retain their
+  // original end stations. Never count the borrowed metres twice.
+  const laneInset = (e, node) => {
+    const r = nodeRadius(node);
+    if (!e.ramp || e.oneway !== 1) return r;
+    if ((node === 14620 && e.id === 17196 && e.a === node && e.allowedInEdges?.includes(16445)))
+      return Math.max(r, Math.min(36, e.length - 9));
+    return r;
+  };
   const usableLength = (e) => { e = E(e);
     if(lengths&&edges[e.id]===e&&e.id<lengths.length)return lengths[e.id];
-    return Math.max(1, e.length - nodeRadius(e.a) - nodeRadius(e.b));
+    return Math.max(1, e.length - laneInset(e,e.a) - laneInset(e,e.b));
   };
   // Only synchronous pose consumers opt into out. Map, spawn, route and
   // public callers keep their own independent points by default.
@@ -502,7 +511,7 @@ export function installRoadGeometry(city) {
     e = E(e);
     const start = nodes[dirSign > 0 ? e.a : e.b];
     const dx = e.dir.x * dirSign, dz = e.dir.z * dirSign;
-    const r0 = nodeRadius(start) + s;
+    const r0 = laneInset(e,start.id) + s;
     const lat = e.oneway ? (laneIdx + 0.5 - e.lanes / 2) * e.laneWidth : e.median / 2 + (laneIdx + 0.5) * e.laneWidth;
     const t = (dirSign > 0 ? r0 : e.length-r0) / e.length;
     const i=angles&&edges[e.id]===e&&e.id*4<angles.length&&(dirSign===1||dirSign===-1)?e.id*4+(dirSign<0?2:0):-1;
@@ -534,7 +543,10 @@ export function installRoadGeometry(city) {
     const den = ax * bz - az * bx;
     const rx = p2.x - p0.x, rz = p2.z - p0.z, dd = Math.hypot(rx, rz);
     const pitch = Math.atan2(p2.y - p0.y, Math.max(1, dd)), grade = nodes[nodeId].grade || 0;
-    if (Math.abs(den) < 0.15) {
+    const gore = (inEdge.ramp && laneInset(inEdge,nodeId) > nodeRadius(nodeId)) ||
+                 (outEdge.ramp && laneInset(outEdge,nodeId) > nodeRadius(nodeId));
+    if (gore) smoothFallback=true;
+    else if (Math.abs(den) < 0.15) {
       if (ax * bx + az * bz < 0) { cx = (p0.x + p2.x) / 2 + ax * dd; cz = (p0.z + p2.z) / 2 + az * dd; } // 掉头
       else { cx = (p0.x + p2.x) / 2; cz = (p0.z + p2.z) / 2; }
     } else {
@@ -547,7 +559,7 @@ export function installRoadGeometry(city) {
     const pts = [];
     // 掉头：用三次贝塞尔近似半圆（控制点在前方 2/3 直径处）。以前是二次曲线，顶点处是个尖角，车头在那里猛地一甩。
     if (smoothFallback || (Math.abs(den) < 0.15 && ax * bx + az * bz < 0)) {
-      const kk = dd * (smoothFallback ? .34 : .667), K2 = 18;
+      const kk = dd * (smoothFallback ? .34 : .667), K2 = gore ? Math.ceil(dd / .35) : 18;
       const c1x = p0.x + ax * kk, c1z = p0.z + az * kk, c2x = p2.x - bx * kk, c2z = p2.z - bz * kk;
       for (let k = 0; k <= K2; k++) {
         const t = k / K2, u = 1 - t;
@@ -590,7 +602,7 @@ export function installRoadGeometry(city) {
     });
   };
 
-  Object.assign(city, { finalizeRoadGeometry, edgeHalfWidth, edgeHeight, edgeY:(e,along)=>edgeHeight(e,along/E(e).length), sampleEdge, canTraverse, canTurn, outgoing, nodeRadius, usableLength, laneCenter, turnCurve, turnType, findPath, otherEnd });
+  Object.assign(city, { finalizeRoadGeometry, edgeHalfWidth, edgeHeight, edgeY:(e,along)=>edgeHeight(e,along/E(e).length), sampleEdge, canTraverse, canTurn, outgoing, nodeRadius, laneInset, usableLength, laneCenter, turnCurve, turnType, findPath, otherEnd });
   return radCache;
 }
 
@@ -713,7 +725,7 @@ export function buildIndex(city) {
     const off = e.oneway ? lat*dirSign + hw : alat - e.median / 2;
     const laneIdx = Math.min(e.lanes - 1, Math.max(0, Math.floor(off / e.laneWidth)));
     const laneLat = e.oneway ? (laneIdx+0.5-e.lanes/2)*e.laneWidth : e.median / 2 + (laneIdx + 0.5) * e.laneWidth;
-    const s = dirSign > 0 ? along - city.nodeRadius(e.a) : (e.length - along) - city.nodeRadius(e.b);
+    const s = dirSign > 0 ? along - city.laneInset(e,e.a) : (e.length - along) - city.laneInset(e,e.b);
     let inJunction = null;
     for (const nid of ngrid[gz * W + gx] || []) {
       const n = city.nodes[nid];

@@ -19,6 +19,14 @@ import { installRoadNav, NAV_MODE_TABS_HTML } from './phone_roadnav.js';
 const TYPE_LABEL = { normal: '普通', express: '快线', night: '夜班', tourist: '旅游', community: '社区', bridge: '高峰', brt: 'BRT' };
 const ACCENT = '#5ee7ff';
 
+// 同一次定位的高度和物理道路提示必须一起更新，换乘或手动定位后不沿用旧桥面。
+function phoneLocation(p, fallbackHeading) {
+  const loc = { x: p.x, z: p.z, h: Number.isFinite(p.h) ? p.h : fallbackHeading };
+  if (Number.isFinite(p.y)) loc.y = p.y;
+  if (p.edgeHint != null) loc.edgeHint = p.edgeHint;
+  return loc;
+}
+
 const IC = {
   logo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 17.5V9a4.5 4.5 0 0 1 4.5-4.5h6A4.5 4.5 0 0 1 19.5 9v8.5"/><path d="M4.5 12.5h15"/><path d="M8 20.5l1.2-3M16 20.5l-1.2-3"/><circle cx="8.2" cy="16" r="1"/><circle cx="15.8" cy="16" r="1"/></svg>',
   map: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4.5 3.5 6.7v13L9 17.5l6 2.2 5.5-2.2v-13L15 6.7 9 4.5Z"/><path d="M9 4.5v13M15 6.7v13"/></svg>',
@@ -359,7 +367,7 @@ export class TransitPhone {
 
   setLocation(pos) {
     if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.z)) return;
-    this._loc = { x: pos.x, z: pos.z, h: Number.isFinite(pos.h) ? pos.h : this._loc.h };
+    this._loc = phoneLocation(pos, this._loc.h);
     this._renderOrigin();
     this._scheduleMapDraw();
   }
@@ -426,7 +434,7 @@ export class TransitPhone {
     try {
       const p = this.opts.getLocation?.();
       if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) {
-        this._loc = { x: p.x, z: p.z, h: Number.isFinite(p.h) ? p.h : this._loc.h };
+        this._loc = phoneLocation(p, this._loc.h);
       }
     } catch (_) {}
     try {
@@ -702,7 +710,7 @@ export class TransitPhone {
   _readLocationOnce() {
     try {
       const p = this.opts.getLocation?.();
-      if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) return { x: p.x, z: p.z, h: Number.isFinite(p.h) ? p.h : 0 };
+      if (p && Number.isFinite(p.x) && Number.isFinite(p.z)) return phoneLocation(p, 0);
     } catch (_) {}
     return this._loc;
   }

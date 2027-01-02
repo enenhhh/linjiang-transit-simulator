@@ -1,4 +1,5 @@
 import { mountCockpit } from './cockpit.js';
+import { knownSeconds } from './explore/signal_display.js';
 import { HABITS } from './bus_habits.js';
 import { RIDE_DRIVER_LABEL, RIDE_DRIVER_DIMENSIONS } from './ride_driver_ui.js';
 import { hasBusReverse, loopDirection, loopArrow } from './bus_directions.js';
@@ -993,7 +994,9 @@ export class UI {
       else {
         r.sig.style.display = 'flex';
         const col = { green: 'var(--green)', yellow: 'var(--yellow)', red: 'var(--red)' }[s.color] || 'var(--dim)';
-        plainHUDText(r.sigt, (s.remain != null || s.tramWaiting || s.uncertain) ? (s.arrow?({left:'← ',straight:'↑ ',right:'→ ',uturn:'↶ '}[s.turn]||''):'')+(s.tramWaiting?'等待电车':s.uncertain?'…':s.remain) : '');
+        const seconds=knownSeconds(s);
+        const indication=s.tramWaiting?'等待电车':s.uncertain?'…':seconds??(s.color==='red'?'等待':'—');
+        plainHUDText(r.sigt,(s.arrow?({left:'← ',straight:'↑ ',right:'→ ',uturn:'↶ '}[s.turn]||''):'')+indication);
         r.sigt.style.color = col;
       }
     }
@@ -1240,7 +1243,7 @@ export class UI {
  timeOfDay 0..24 | weather | score | onTime 秒(+晚点/-早到) | passengers | capacity | lineName | lineColor | direction
  nextStop {name, dist m, waiting, bell, transfers[], terminal} | null
  route {stops:[name], current:index(下一站), progress:浮点站序(可选)}
- signal {color, remain, dist} | null | indicator 'off'|'left'|'right'|'hazard' | blink bool(闪烁相位)
+ signal {color, remain, dist, countdownKnown?} | null (remain 为 null 时无可靠倒计时) | indicator 'off'|'left'|'right'|'hazard' | blink bool(闪烁相位)
  doors [每扇门 0..1] | highBeam | throttle 0..1 | brake 0..1 | fps | violation 文本|null
 */
 

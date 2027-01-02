@@ -2,18 +2,15 @@ import {getTurnExits} from './lane_rules.js';
 import {approvedArrowExpansion} from './signal_arrow_expansion.js';
 import {T1} from './tram/line.js';
 import {makeRightOverlap} from './right_overlap.js';
-import {restriction} from './tram/priority.js';
+import {restriction, railApproach, hasConflict, releaseTime} from './tram/priority.js';
 import { skewOpposite } from './signal_geometry.js';
+import { reopensWalk } from './signal_coordination.js';
 // 信号灯系统：两相位（A 组 = 与节点第一条边近似平行的进口道，B 组 = 其余进口道）
 // 周期：A 绿 → A 黄 → 全红 → B 绿 → B 黄 → 全红
 // 黄灯、全红按路口最高限速取值；绿灯按道路等级拉开差别，并保证对向相位的行人有足够过街时间
 const PED_SPEED = 1.0;     // 行人过街速度 m/s
 const PED_MIN_WALK = 6;    // 行人绿灯最短放行（步行）时间 s
 const PED_MIN_TAIL = 4;    // 行人绿灯末段最短清空时间 s
-// Keep a small already-existing road green window at the one measured
-// T1 junction. Do not stop a following train or freeze a full signal phase.
-const RAIL_RECOVERY_NODE=1299, RAIL_MAX_HOLD_SECONDS=8, RAIL_MIN_ROAD_WINDOW=4;
-
 function mulberry32(a) {
   return function () {
     a |= 0; a = (a + 0x6D2B79F5) | 0;
@@ -109,6 +106,12 @@ export class SignalSystem {
           for(const l of legs)groups.set(l.id,l.ng);
           switched=true;break;
         }
+      }
+      // 四舍五入只能用于道路的期望绿时，不能截短六秒 WALK。
+      // 已完成重配的路口使用上面按最终分组计算的保障，不能套用旧分组宽度。
+      if (!switched) {
+        gA = Math.max(gA, needFor(wB));
+        gB = Math.max(gB, needFor(wA));
       }
       const cycle = gA + gB + 2 * (Y + R);
       const target = bridgePair && n.bridgeHeadSignal ? bridgePair : this.nodes;
@@ -276,68 +279,7 @@ export class SignalSystem {
     this.stats.coordNodes = this.coordInfo.size;
   }
 
-  _railMovements(node,info) {
-    if(info.railMovements)return info.railMovements;
-    const rows={A:[],B:[]};
-    for(const [eid,g] of info.groups) {
-      const edge=this.city.edges[eid];
-      for(const turn of new Set(getTurnExits(this.city,edge,edge.b===node?1:-1).map(x=>x.turn)))
-        rows[g].push({edge:eid,turn,key:eid+':'+turn});
-    }
-    return info.railMovements=rows;
-  }
-  // Note the indication actually shown at the instant each new conflicting
-  // train claims a movement. Red cannot switch back to yellow just because
-  // another train arrived or the underlying timer would have reached green.
-  tramClaimYellow(node,lock,claim) {
-    const result=new Map(),info=this.nodes.get(node);
-    if(!info)return result;
-    for(const [g,rows] of Object.entries(this._railMovements(node,info))) {
-      const base=this._groupState(info,g);
-      if(base.color==='red')continue;
-      for(const row of rows) {
-        if(restriction(lock,row.edge,row.turn)||node===RAIL_RECOVERY_NODE&&base.color==='yellow'&&this._railRedMovements?.has(row.key))continue;
-        const seconds=base.color==='green'?2.6:Math.min(2.6,base.remain/this.timeScale);
-        if(seconds>0)result.set(row.key,seconds);
-      }
-    }
-    return result;
-  }
-  _updateRailRoad(dt) {
-    const node=RAIL_RECOVERY_NODE,lock=this.tramLocks?.get(node),info=this.nodes.get(node);
-    if(!info||(!lock&&!this._railRoad?.size&&!this._railRedMovements?.size))return;
-    const states=this._railRoad??=new Map(),reds=this._railRedMovements??=new Set();
-    const rows=this._railMovements(node,info);
-    for(const [g,turns] of Object.entries(rows)) {
-      const base=this._groupState(info,g);
-      for(const m of turns) {
-        const q=restriction(lock,m.edge,m.turn);
-        if(q) {
-          const y=q.roadYellow?.get(m.key);
-          if(!(q.roadYellow?y>q.age:q.age<2.6&&base.color!=='red'))reds.add(m.key);
-        } else if(base.color!=='yellow')reds.delete(m.key);
-      }
-    }
-    const group=this._groupState(info,'A').color==='green'?'A':this._groupState(info,'B').color==='green'?'B':null;
-    let s=states.get(node);
-    if(!group) {states.delete(node);return;}
-    if(s&&s.group!==group){states.delete(node);s=null;}
-    if(!lock||!rows[group].some(m=>restriction(lock,m.edge,m.turn))){
-      if(s)s.paused=false;
-      return;
-    }
-    if(!s){s={group,held:0};states.set(node,s);}
-    const phaseGreen=group==='A'?info.gA:info.gB,ph=this._groupState(info,group);
-    const reserve=Math.min(RAIL_MIN_ROAD_WINDOW*this.timeScale,phaseGreen*.20);
-    const budget=Math.min(RAIL_MAX_HOLD_SECONDS,phaseGreen*.20/this.timeScale);
-    const available=Math.max(0,(ph.remain-reserve)/this.timeScale);
-    const pause=Math.min(Math.max(0,dt-available),Math.max(0,budget-s.held));
-    s.held+=pause;s.paused=pause>0;
-    const delta=pause*this.timeScale;
-    if(delta>0)info.offset=((info.offset-delta)%info.cycle+info.cycle)%info.cycle;
-  }
   update(dt) {
-    this._updateRailRoad(dt);
     this.time += dt * this.timeScale;
     const info=this.nodes.get(2426),p=info?.overlap;
     if(p)p.step(dt*this.timeScale,this._groupState(info,p.group),this._groupState(info,p.stemGroup),this.tramLocks?.has(2426));
@@ -371,30 +313,38 @@ export class SignalSystem {
     return { color: 'red', remain: t < bG0 ? bG0 - t : cycle - t + bG0 };
   }
 
-  // 精确状态（remain 为浮点秒），供 AI 车和公交使用
+  // Queued trams and protected road recovery do not own the tracks. Only the
+  // physical claims are exposed to bus/cycle envelope checks via tramLocks.
+  hasPriorityControl(nodeId) {
+    return !!(this.tramControl?.has(nodeId) || this.tramLocks?.has(nodeId));
+  }
+
+  // A positive, conservative braking horizon for approachRed, NOT an ETA.
+  // A vehicle must never prepare to launch or display this as a countdown.
+  _railRed() {
+    return {color:'red', remain:60*(this.timeScale||1), countdownKnown:false, uncertain:true, allowRedRight:false, tram:true};
+  }
+
+  // 精确状态（remain 为浮点信号秒），供 AI 车和公交使用
   rawState(nodeId, inEdgeId, turn='straight') {
-    const lock=restriction(this.tramLocks?.get(nodeId),inEdgeId,turn);
-    if(lock){
-      const g=this.nodes.get(nodeId)?.groups.get(inEdgeId);
-      const announced=lock.roadYellow?.get(inEdgeId+':'+turn);
-      const yellow=lock.roadYellow?announced>lock.age:lock.age<2.6 && g && this._groupState(this.nodes.get(nodeId),g).color!=='red';
-      return {color:yellow?'yellow':'red',remain:yellow?((announced??2.6)-lock.age)*this.timeScale:Infinity,tram:true,allowRedRight:false,uncertain:!yellow};
-    }
+    const lock=this.tramLocks?.get(nodeId);
+    const held=lock && restriction(lock,inEdgeId,turn);
+    const road=this.tramControl?.get(nodeId);
+    const state=road?.vehicle(inEdgeId,turn);
+    if (held && state?.color !== 'yellow')
+      return state?.color === 'red' && state.countdownKnown === false ? state : this._railRed();
     const info = this.nodes.get(nodeId);
-    if (!info) return null;
+    if (!info) return state??null;
     const g = info.groups.get(inEdgeId);
     if (!g) return null;
-    const base=this._groupState(info,g);
-    // A movement that was actually red through the tram and has not yet
-    // actually received green must not show a fresh yellow after red.
-    // Keep that exact movement red through the remaining ordinary yellow;
-    // the original group's incoming all-red and opposing phase still run.
-    if(nodeId===RAIL_RECOVERY_NODE&&base.color==='yellow'&&this._railRedMovements?.has(inEdgeId+':'+turn))
-      return {color:'red',remain:base.remain+2*info.R+info.Y+(g==='A'?info.gB:info.gA),arrow:true,allowRedRight:false};
-    // Any other direction still follows its ordinary permission. Its
-    // transition time during a paused clock is not known, so do not promise
-    // a countdown on the HUD or the physical timer either.
-    const st=this._railRoad?.get(nodeId)?.paused?{...base,uncertain:true}:base;
+    // The local phase owns timing while it is active. Directional restrictions
+    // are applied afterwards, so neither a posted red-right ban nor an active
+    // rail authority can be overwritten by the ordinary group clock.
+    const st=state??this._groupState(info,g);
+    // Physical displays and the HUD share the local priority clock; raw
+    // remain stays in signal seconds for AI braking and WALK logic.
+    if(state && this.timeScale!==1 && state.countdownKnown!==false)
+      st.displaySeconds=st.remain/(this.timeScale||1);
     const blocked=turn==='right'&&(this.city.edges[inEdgeId]?.noRightOnRed||info.noRightOnRed?.has?.(inEdgeId)||this.tramLocks?.has(nodeId)||info.pedOnlyB);
     const ordinary=blocked?{...st,allowRedRight:false}:st;
     return info.overlap&&!blocked?info.overlap.state(inEdgeId,turn,ordinary):ordinary;
@@ -413,7 +363,10 @@ export class SignalSystem {
   getState(nodeId, inEdgeId, turn='straight') {
     const s = this.rawState(nodeId, inEdgeId,turn);
     if (!s) return null;
-    const st={color:s.color,remain:Number.isFinite(s.remain)?Math.max(0,Math.ceil(s.remain)):null,leftArrow:false};
+    const phase=this.tramControl?.get(nodeId);
+    const seconds=phase instanceof RailRoadPhase && phase.arms.has(inEdgeId)?s.remain/(this.timeScale||1):s.remain;
+    const st={color:s.color,remain:s.countdownKnown!==false&&Number.isFinite(seconds)?Math.max(0,Math.ceil(seconds)):null,leftArrow:false};
+    if(s.countdownKnown===false)st.countdownKnown=false;
     if(s.uncertain)st.uncertain=true;
     if(s.tram&&s.color==='red')st.tramWaiting=true;
     const extra=this.visualArrowHeads?.get(nodeId);
@@ -425,7 +378,11 @@ export class SignalSystem {
   // 行人过街：横穿 edgeId 的斑马线，在该边所在组为红、另一组为绿时可走。
   // 返回 {walk:boolean, remain}，非信号路口返回 null
   pedState(nodeId, edgeId) {
-    if(restriction(this.tramLocks?.get(nodeId),edgeId,"walk"))return {tram:true,walk:false,remain:0,displayRemain:null,uncertain:true};
+    const lock=this.tramLocks?.get(nodeId);
+    if(lock && restriction(lock,edgeId,'walk'))
+      return {tram:true,walk:false,remain:0,displayRemain:null,countdownKnown:false};
+    const state=this.tramControl?.get(nodeId)?.pedestrian(edgeId);
+    if(state)return state;
     const info = this.nodes.get(nodeId);
     if (!info) return null;
     const g = info.groups.get(edgeId);
@@ -438,11 +395,11 @@ export class SignalSystem {
     const tail = Math.max(PED_MIN_TAIL, w / PED_SPEED - (info.Y + info.R));
     // remain 保持 AI 所用的相位余时；displayRemain 是实际还能起步/还需等待的时间。
     if (other.color === 'green' && other.remain > tail) {
-      return {walk:true,remain:other.remain,displayRemain:other.remain-tail,...(this._railRoad?.get(nodeId)?.paused?{uncertain:true}:{})};
+      return {walk:true,remain:other.remain,displayRemain:other.remain-tail};
     }
     const start = g === 'A' ? info.gA + info.Y + info.R : 0;
     const wait = t < start ? start - t : info.cycle - t + start;
-    return {walk:false,remain:0,displayRemain:wait,...(this._railRoad?.get(nodeId)?.paused?{uncertain:true}:{})};
+    return {walk:false,remain:0,displayRemain:wait};
   }
 
   isSignalized(nodeId) { return this.nodes.has(nodeId); }
@@ -454,8 +411,13 @@ export class SignalSystem {
    * 每个路口每个周期最多一次。返回实际延长的秒数，拒绝时返回 0。
    */
   extendGreen(nodeId, inEdgeId, ext, maxExt = 12, demand = false) {
+    // The real rail controller owns the clock during arbitration and recovery.
+    // A legacy/injected bare lock only masks its physical conflicts; it does
+    // not own an ordinary phase and need not block compatible bus service.
+    const lock=this.tramLocks?.get(nodeId);
+    if (this.tramControl?.has(nodeId) || (lock && !lock.claims?.size)) return 0;
     const info = this.nodes.get(nodeId);
-    if (!info || nodeId===RAIL_RECOVERY_NODE&&this._railRoad?.get(nodeId)?.paused) return 0;
+    if (!info) return 0;
     const g = info.groups.get(inEdgeId);
     if (!g) return 0;
     const t = (this.time + info.offset) % info.cycle;
@@ -466,10 +428,205 @@ export class SignalSystem {
     const elapsed = t - start;
     const e = Math.min(ext, maxExt, elapsed);
     if (e < ext - 0.5 || e <= 0) return 0;
+    if (reopensWalk(this, info, g, st.remain, e)) return 0;
     info.offset = (((info.offset - e) % info.cycle) + info.cycle) % info.cycle;
     info.tspAt = this.time;
     if (!demand) { this.tsp.grants++; this.tsp.extSum += e; }
     return e;
+  }
+}
+
+// Local physical clock for a signal currently shared with rail. A and B keep
+// alternating even while a tram is stopped. Each turn and crossing can lose
+// service independently; never roll the whole node back into a previous phase.
+const GREEN_SERVICE = 12.1; // allow for the 0.1 s road integration boundary
+const turns = ['straight','left','right','uturn'];
+export class RailRoadPhase {
+  constructor(signals, node, info) {
+    this.signals=signals; this.info=info; this.node=node;
+    this.arms=new Map();
+    const {Y,R}=info;
+    this.length={A:info.gA,B:info.gB};
+    for(const [edge,group] of info.groups){
+      const road=signals.city.edges[edge];
+      const width=road && signals.city.edgeHalfWidth ? signals.city.edgeHalfWidth(road)*2 : 12;
+      const tail=Math.max(PED_MIN_TAIL,width/PED_SPEED-Y-R);
+      const other=group==='A'?'B':'A';
+      // Some normal phases were rounded down to whole seconds. Do not
+      // pay for the rounding error out of a protected WALK or its tail.
+      this.length[other]=Math.max(this.length[other],tail+PED_MIN_WALK);
+      const movements={};
+      for(const turn of turns)movements[turn]={turn};
+      this.arms.set(edge,{edge,group,tail,movements});
+    }
+  }
+
+  enter(now) {
+    const {cycle,gA,Y,R,offset}=this.info;
+    const pos=(this.signals.time+offset)%cycle, bStart=gA+Y+R;
+    for(const arm of this.arms.values())arm.owed=false;
+    this.now=now;this.activeLock=null;this.recoverUntil=now;this.retryAt=Infinity;this.changed=false;
+    this.begin(pos<bStart?'A':'B',now-(pos<bStart?pos:pos-bStart),true);
+  }
+
+  begin(group,start,initial=false) {
+    this.group=group;this.start=start;
+    // Join an already running phase in place. Never re-open an elapsed WALK.
+    const {gA,gB,Y,R}=this.info;
+    const length=initial?(group==='A'?gA:gB):this.length[group];
+    this.greenEnd=start+length;this.next=this.greenEnd+Y+R;
+    for(const a of this.arms.values()){
+      if(a.group===group){
+        for(const k of turns){
+          const m=a.movements[k];
+          m.since=start;m.yellowEnd=this.greenEnd+Y;m.cut=false;m.credit=0;
+          // Carry only the previous service shortfall, never a growing
+          // queue of whole cycles. A long green can retire the debt.
+          const target=k==='straight'?length*.5:GREEN_SERVICE;
+          m.target=Math.min(length,target+(m.debt||0));
+        }
+      }else{
+        a.walkStart=start;a.walkEnd=this.greenEnd-a.tail;a.walkCut=false;
+      }
+    }
+  }
+
+  advance(now) {
+    this.now=now;this.fresh=false;
+    if(now>=this.retryAt){this.retryAt=Infinity;this.changed=true;}
+    while(now>=this.next){
+      for(const a of this.arms.values()){
+        if(a.group!==this.group){
+          a.owed=a.walkEnd-a.walkStart+1e-7<PED_MIN_WALK;
+        }else for(const k of turns){
+          const m=a.movements[k], span=m.cut?0:this.greenEnd-m.since;
+          const service=m.credit+(span>=GREEN_SERVICE-1e-7?span:0);
+          m.debt=Math.min(GREEN_SERVICE*.5,Math.max(0,m.target-service));
+        }
+      }
+      this.begin(this.group==='A'?'B':'A',this.next);
+      this.fresh=this.changed=true;
+    }
+  }
+
+  // Don't give away a fresh green. If a crossing missed its start last
+  // cycle, keep an approaching batch out of its next full service window.
+  mayClose(gate,q,prepare,protect) {
+    if(this.now<this.recoverUntil || this.now<this.start+PED_MIN_WALK+.1)return false;
+    const plan=railApproach(this.signals.city,gate,q.train);
+    // A pre-emption can only consume a conflicting turn's service. Do not
+    // wait for the unaffected parallel green or for a whole-node release.
+    for(const a of this.arms.values()){
+      if(a.group!==this.group)continue;
+      if(a.owed){
+        const next=this.group==='A'?'B':'A';
+        const latest=this.next+this.length[next]-a.tail-PED_MIN_WALK;
+        if(this.now+releaseTime(plan,gate,q,a.edge,'walk',prepare)>latest)return false;
+      }
+      if(this.now>=this.greenEnd)continue;
+      for(const k of turns){
+        const m=a.movements[k];
+        if(m.cut || (!protect && !m.debt))continue;
+        const target=protect?m.target:GREEN_SERVICE;
+        if(this.now-m.since+m.credit<target && hasConflict(plan,a.edge,k))return false;
+      }
+    }
+    return true;
+  }
+
+  // Called on a phase transition or a change of physical conflict mask,
+  // not once per observer. A released red never inherits a residual yellow.
+  apply(lock,cold=false) {
+    const {Y,R}=this.info,now=this.now;
+    this.activeLock=lock;this.changed=false;
+    let extendTo=this.greenEnd;
+    for(const a of this.arms.values()){
+      if(a.group!==this.group){
+        const held=restriction(lock,a.edge,'walk',true);
+        if(held && !a.walkCut && now<a.walkEnd){
+          a.walkEnd=now;a.walkCut=true;
+        }else if(!held && a.walkCut && a.walkEnd-a.walkStart<PED_MIN_WALK &&
+            this.greenEnd-a.tail-now>=PED_MIN_WALK){
+          // Only grant a previously missed start if a full window fits.
+          a.walkStart=now;a.walkEnd=this.greenEnd-a.tail;a.walkCut=false;
+          this.recoverUntil=Math.max(this.recoverUntil,now+PED_MIN_WALK);
+        }
+        continue;
+      }
+      for(const turn of turns){
+        const m=a.movements[turn],held=restriction(lock,a.edge,turn,true);
+        if(held && !m.cut){
+          m.cut=true;
+          const span=Math.min(now,this.greenEnd)-m.since;
+          if(span>=GREEN_SERVICE-1e-7)m.credit+=span;
+          // A green may only turn yellow once. A cold in-box restore or a
+          // movement already held red as the group opens has no yellow.
+          m.yellowEnd=cold || this.fresh || now<=this.start+1e-7 ? now : Math.min(now+Y,m.yellowEnd);
+          m.resumeAt=Math.max(m.yellowEnd+R,now);
+        }else if(!held && m.cut && now>=m.resumeAt && now<this.greenEnd){
+          const left=this.greenEnd-now;
+          if(left<GREEN_SERVICE && m.credit>=GREEN_SERVICE-1e-7)continue;
+          // Only a cleared movement receives credit. Keep new starts open
+          // for a full service; the extra target is paid out of this phase,
+          // not by indefinitely extending it at the other group's expense.
+          const service=Math.max(GREEN_SERVICE,Math.min(left,m.target-m.credit));
+          extendTo=Math.max(extendTo,now+service);
+          m.cut=false;m.since=now;
+          this.recoverUntil=Math.max(this.recoverUntil,now+service);
+        }else if(!held && m.cut && now<m.resumeAt){
+          this.retryAt=Math.min(this.retryAt??Infinity,m.resumeAt);
+        }
+      }
+    }
+    if(extendTo>this.greenEnd){
+      this.greenEnd=extendTo;this.next=extendTo+Y+R;
+      this.recoverUntil=Math.max(this.recoverUntil,this.next);
+    }
+    this.fullService=true;
+    for(const a of this.arms.values())if(a.group===this.group)for(const turn of turns){
+      const m=a.movements[turn];
+      if(!m.cut)m.yellowEnd=this.greenEnd+Y;
+      else this.fullService=false;
+    }
+  }
+
+  vehicle(edge,turn) {
+    const a=this.arms.get(edge);if(!a)return null;
+    const scale=this.signals.timeScale||1;
+    if(a.group!==this.group){
+      return {color:'red',remain:(this.next-this.now)*scale};
+    }
+    const m=a.movements[turn]??a.movements.straight;
+    if(!m.cut && this.now<this.greenEnd)return {color:'green',remain:(this.greenEnd-this.now)*scale};
+    if(this.now<m.yellowEnd)return {color:'yellow',remain:(m.yellowEnd-this.now)*scale,tram:m.cut};
+    if(m.cut)return this.signals._railRed();
+    const other=this.group==='A'?'B':'A';
+    return {color:'red',remain:(this.next-this.now+this.length[other]+this.info.Y+this.info.R)*scale};
+  }
+
+  pedestrian(edge) {
+    const a=this.arms.get(edge);if(!a)return null;
+    const scale=this.signals.timeScale||1;
+    if(a.group!==this.group && this.now<a.walkEnd && !a.walkCut){
+      return {walk:true,remain:(this.greenEnd-this.now)*scale,displayRemain:(a.walkEnd-this.now)*scale};
+    }
+    return {walk:false,remain:0,displayRemain:null,countdownKnown:false};
+  }
+
+  canLeave() {
+    // Hand off at a phase boundary only. Switching the remaining tail back
+    // to a fast clock would shorten physical pedestrian clearance.
+    if(!this.fresh || this.activeLock || this.now<this.recoverUntil)return false;
+    for(const a of this.arms.values())if(a.owed)return false;
+    return true;
+  }
+
+  leave() {
+    // Continue the local phase at precisely its current position. A switch
+    // back to the ordinary clock must not reopen a spent pedestrian tail.
+    const i=this.info,start=this.group==='A'?0:i.gA+i.Y+i.R;
+    const elapsed=this.fresh ? this.now-this.start : (this.group==='A'?i.gA:i.gB)+this.now-this.greenEnd;
+    i.offset=((start+elapsed-this.signals.time)%i.cycle+i.cycle)%i.cycle;
   }
 }
 

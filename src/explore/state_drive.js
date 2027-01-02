@@ -1,6 +1,7 @@
 // 驾驶召唤的小汽车：上车过渡（开门 → 坐入 → 关门）、BusPhysics（小车参数）、自动挡 P/R/N/D、手刹、
 // 转向灯/双闪/喇叭/大灯、碰撞（AI 车辆/公交/行人/建筑）、闯红灯提示、追尾/引擎盖/驾驶位视角
 import { PlayerState } from './states.js';
+import { entryReds, movementState } from './signal_display.js';
 import { followRoad } from '../road_vehicle.js';
 import { clamp, lerp, smooth, wrapA } from './util.js';
 
@@ -25,6 +26,7 @@ export class DrivingState extends PlayerState {
     this.doorW = this._w(ud.doorOutside.x, ud.doorOutside.z);
     this.gear = car.gear || 'P'; this.holdS = 0; this.holdW = 0;
     this.steerRaw = 0; this.steer = 0; this.ind = 'off'; this._indYaw = 0; this._redT = 0; this._lane = null;
+    this._entryReds = null;
     this.lookT = 9; G.xcam.lookYaw = 0; G.xcam.lookPitch = 0; G.xcam._chaseYaw = null;
     G.xcam.blend(1.0);
     G.traffic.setPlayerCrosswalk(null);
@@ -126,8 +128,13 @@ export class DrivingState extends PlayerState {
     if (endNode !== ln.inJunction) return;
     const head = Math.atan2(e.dir.x * prev.dirSign, e.dir.z * prev.dirSign);
     if (Math.cos(head - P.h) < 0.5) return;
-    if(G.signals.isSignalized(endNode)||G.signals.tramLocks?.has(endNode))
-      this._entryReds={node:endNode,edge:e.id,dir:prev.dirSign,red:G.signals.entryReds(endNode,e.id)};
+    const red = entryReds(G.signals, endNode, e.id);
+    if (red) {
+      this._entryReds = { node:endNode, edge:e.id, dir:prev.dirSign, red };
+      return;
+    }
+    const st = movementState(G.signals, endNode, e.id);
+    if (st?.color==='red')this._redWarning();
   }
   _redWarning(){
     const G=this.G;
@@ -224,7 +231,7 @@ export class DrivingState extends PlayerState {
     const P = this.car.phys, T = this.car.T;
     return { x: P.x, y: P.y, pitch: P.pitch, height: P.height, z: P.z, h: P.h, speed: P.speed, lateralVel: P.lateralVel, len: T.length, wid: T.width, indicator: this.ind === 'hazard' ? 'hazard' : this.ind };
   }
-  location() { const P = this.car.phys; return { x: P.x, y: P.y || 0, z: P.z, h: P.h }; }
+  location() { const P = this.car.phys; return { x: P.x, y: P.y || 0, z: P.z, h: P.h, edgeHint: P.edgeHint }; }
   speed() { return Math.abs(this.car.phys.speed); }
   mapHeading() { return this.car.phys.h; }
   hudStatus() {

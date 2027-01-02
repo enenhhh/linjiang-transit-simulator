@@ -4,6 +4,7 @@ import { loopDirection } from '../bus_directions.js';
 // 乘坐公交（玩家乘客）：前门刷卡上车 → 车厢内走动 / 找座位 → 按铃 → 到站开门后从后门下车
 // 站立时车辆加减速/转弯传到玩家身上（会被晃动，急刹会踉跄）；车内报站、车内 LED 显示下一站
 import { PlayerState } from './states.js';
+import { fastSignalScale, movementState, priorityActive } from './signal_display.js';
 import { BUS_TYPES } from '../vehicles.js';
 import { upcomingBusSlot } from '../arrival_board.js';
 import { busIndicator } from '../bus_safety_warnings.js';
@@ -295,8 +296,9 @@ export class BusPassengerState extends PlayerState {
     const b = this.bus, sg = this.G.signals, front = b.s + b.len * 0.5;
     for (const L of b.geo.lines) {
       const d = L.s - front; if (d < -2) continue; if (d > 150) break;
-      const st = sg.rawState ? sg.rawState(L.node, L.edge,L.tt) : sg.getState(L.node, L.edge);
-      if (st) return st.color === 'red' ? (st.remain > 30 ? 3 : st.remain > 10 ? 2 : 1) : 1;
+      if (priorityActive(sg, L.node)) return 1;
+      const st = movementState(sg, L.node, L.edge, L.tt);
+      if (st) return fastSignalScale(st);
     }
     return 1;
   }

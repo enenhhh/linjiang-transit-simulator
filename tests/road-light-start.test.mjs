@@ -2,12 +2,12 @@
 // node tests/road-light-start.test.mjs [--json=/tmp/road-light-start.json]
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
-import { buildCity } from '../src/city.js';
+import { trafficCity } from './traffic-fixture.mjs';
 import { Traffic } from '../src/traffic.js';
 import { SignalSystem } from '../src/signals.js';
 import { tuneCarDriver } from '../src/road_driver.js';
 
-const city = buildCity(20261029), sg = new SignalSystem(city, 7331);
+const city = trafficCity(), sg = new SignalSystem(city, 7331);
 const line = city.lines.find(l => l.name === '15路');
 const traffic = driverSeed => new Traffic(null, city, sg, {
   driverSeed, passengerRate:0, maxBuses:0, maxCars:0, maxBikes:0, maxPeds:0, busPriority:false,
@@ -42,7 +42,7 @@ function vehicle(T, kind, d, pace, horn) {
   assert.equal(a.decision.tt, 'straight');
   return a;
 }
-function run(kind, seed, pace, mode='solo', scale=1, dt=.05) {
+function run(kind, seed, pace, mode='solo', scale=1, dt=1/60) {
   const T = traffic(seed);
   sg.setTimeScale(scale);
   // 初始离实际绿灯 3 秒。不依赖前一轮的时钟或浮点累计误差。
@@ -97,7 +97,7 @@ function run(kind, seed, pace, mode='solo', scale=1, dt=.05) {
 for (const kind of ['bus', 'car']) {
   const sample = Array.from({length:32}, (_,i) => run(kind, 1000+i, 1+i%10));
   const early = sample.filter(r => r.move < -.5 && r.advance > .05);
-  const slow = sample.filter(r => r.move > 2).sort((a,b) => b.move-a.move);
+  const slow = sample.filter(r => r.move >= 1.2).sort((a,b) => b.move-a.move);
   console.log(kind, '32 次独立等灯：提前松刹/正常/迟起步', early.length, sample.length-early.length-slow.length, slow.length,
     '最早/最晚(s)', Math.min(...sample.map(r=>r.move)), Math.max(...sample.map(r=>r.move)),
     '红灯前最大移动(m)', Math.max(...sample.map(r=>r.advance)));
@@ -110,9 +110,9 @@ for (const kind of ['bus', 'car']) {
   assert.equal(quiet.events.length, 0);
   assert.equal(urgent.events.length, 1);
   assert.equal(urgent.events[0].reason, 'greenStart');
-  assert(urgent.move > urgent.events[0].at + .15 && urgent.move < move - .4);
+  assert(urgent.move > urgent.events[0].at + .15 && urgent.move < move);
   assert(urgent.rearMove > urgent.move && urgent.rearMove < urgent.move + 2, JSON.stringify([kind,urgent.rearMove,urgent.move]));
-  assert(player.move > player.events[0].at + .15 && player.move < move - .4);
+  assert(player.move > player.events[0].at + .15 && player.move < move);
   assert.equal(blocked.events.length, 0);
   assert(blocked.move >= 3.85);
   for (const scale of [.5,1,3]) for (const dt of [.025,.1]) {

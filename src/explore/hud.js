@@ -1,6 +1,7 @@
 // 游览模式 HUD：左下状态、右上小地图、顶部提示条、底部交互提示、右侧信息面板、行人信号、
 // 触屏摇杆/上下文按钮/踏板、按键帮助、暂停菜单
 import { Minimap } from '../minimap.js';
+import { knownSeconds } from './signal_display.js';
 import { esc, clamp } from './util.js';
 import { turnIcon, stepText, fmtNavDist, STEP_TEXT } from '../road_nav.js';
 import { pauseMenuHTML, setPauseNote, HelpPanel, HintBar } from '../shared_ui.js';   // 暂停菜单 / 帮助面板 / 提示条：三个模式共用（S34）
@@ -140,7 +141,8 @@ export class ExploreHUD {
     if (!s) { if(!$.sig.hidden)$.sig.hidden=true; return; }
     if($.sig.hidden)$.sig.hidden=false;
     $.sig.classList.toggle('walk', !!s.walk);
-    const label=s.walk?'可以通行':'请等待',remain=s.remain!=null?Math.max(0,Math.ceil(s.remain))+'s':'';
+    const label = s.walk ? '可以通行' : '请等待', seconds = knownSeconds(s);
+    const remain = seconds == null ? '' : Math.max(0, Math.ceil(seconds)) + 's';
     if($.sigB.textContent!==label)$.sigB.textContent=label;
     if($.sigS.textContent!==remain)$.sigS.textContent=remain;
   }

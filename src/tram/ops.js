@@ -269,7 +269,13 @@ export function advance(t,dt,ctx={}){
  if(rem<1.1)restrict(Math.min(1.3,Math.max(0,(rem-.01)*2.4)),'对标停车');
  const blocked=ctx.block??Infinity;
  if(Number.isFinite(blocked))restrict(reach(blocked-.65,0,1.17),ctx.reason||'前方占用');
- const eb=t.panic||blocked<Math.max(0,t.v*t.v/(2*SPEC.brake)-.15);
+ // A hard stop line has no negative-distance tolerance. Account for
+ // this integration interval before relaxing emergency to service brake;
+ // otherwise an already recoverable approach can still hit the position
+ // guard at low speed. Soft prediction and unrestricted running are unchanged.
+ const hardStop=Number.isFinite(ctx.hardBlock) && t.v>0 &&
+   ctx.hardBlock<t.v*t.v/(2*SPEC.brake)+t.v*dt*.5;
+ const eb=t.panic||hardStop||blocked<Math.max(0,t.v*t.v/(2*SPEC.brake)-.15);
  const free=t.auto?(cap-t.v)*2.8:t.lever>0?t.lever*SPEC.accel:t.lever<0?t.lever*SPEC.brake:-.055;
  const fast=!t.auto&&t.notch===NOTCH_MIN;
  let a=clamp(free,-SPEC.brake,SPEC.accel);
@@ -296,7 +302,8 @@ export function advance(t,dt,ctx={}){
   t.limit=limit;checkOverspeed(t,0,ctx);
   if(t.trip)t.permit='超速制停';
  }
- if(rem-ds<=.058&&t.v<=Math.min(SPEC.brake*dt,Math.max(0,SPEC.brake*dt+dt*t.a))&&blocked>=rem-.06){
+ // Snapping to the platform is also a displacement; never cross a nearer hard limit.
+ if(rem-ds<=.058&&t.v<=Math.min(SPEC.brake*dt,Math.max(0,SPEC.brake*dt+dt*t.a))&&blocked>=rem-.06&&hard>=rem){
   t.s=stops[t.i].s;t.v=t.a=0;resetLever(t);t.stopped=t.i;t.early=false;t.phase=t.auto?'opening':'ready';
   t.hold=stops[t.i].wait?stops[t.i].wait-3:11;t.points++;t.permit='对标停稳';
   if(!t.auto)t.phase='parked';

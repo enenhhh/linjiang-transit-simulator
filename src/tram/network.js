@@ -1,15 +1,12 @@
-import {renew,clearing} from './priority.js';
+import {TramController, stopAt} from './controller.js';
 import {FlowTramPassengers} from '../flow_tram_passengers.js';
 import {accessBodiesOverlap} from '../bus_depot_access.js';
 import {T1,stops,limits,clamp,pose,pos,advance,createTrain,endIndex,SPEC,tramBodyParts} from './ops.js';
 import { TramView } from './view.js';
-import {tramPedStopGap} from './ped_access.js';
 import {tramArrivalStatus} from './public_info.js';
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const DAY=86400;
-const MARGIN = 4.5;
 const stopPoints=stops.map(st=>pos(st.s));
-const orderedGates=limits.every((g,i)=>!i||limits[i-1].s<=g.s);
 // Distant trains accumulate dt between physical updates. Reuse only the
 // track pose, never a visibility decision or a clearance check.
 function currentPose(t){
@@ -28,17 +25,19 @@ const minuteTime=(st,dir)=>dir>0?st.a:st.b;
 export class TramNetwork {
  constructor(traffic){
   this.traffic=traffic;this.city=traffic.city;this.locks=traffic.signals.tramLocks=new Map();
+  this.controller=new TramController(traffic,this.locks);
+  this._steps=new Map();this._contexts=new WeakMap();
   this.live=[];this.time=0;this.serial=0;this.focal=null;this.view=new TramView(traffic.scene,this);
   this.queues=stops.map((s,i)=>[4+(i*7)%14,6+(i*3)%11]);this.sources=new Set();
   this.pending=new Map();this.runs=new Map();this.retryAt=0;this.calls=[];
   this.serviceScale=clamp(traffic.settings ? traffic.settings.timeScale||4 : 1,1,4);
-  // These hooks capture the network only. Keep a fresh braking context per
-  // train; neither a previous hardBlock nor a door callback can leak across.
+  // Each train keeps its own workspace. Reset every motion limit and
+  // ledger callback before each local or remote batch.
   this._onTrainEvent=(name,car)=>{
    if(car.tripId&&(name==='stop'||name==='open'||name==='closed'||name==='depart')){
     const run=this.runs.get(car.tripId);
     if(run)this.calls.push({run,name,car,i:name==='depart'?car.i-car.dir:car.i})
-   }else if(name==='open'&&car!==this.focal&&car.i!==endIndex(car.dir)){
+   }else if(name==='open'&&car!==this.focal&&car.i!==endIndex(car.dir)&&Number.isFinite(car.serviceStart)){
     car.hold=Math.max(car.hold,Math.min(65,car.serviceStart+minuteTime(stops[car.i],car.dir)+stops[car.i].wait-this.time-2));
     car.initial=car.hold;
    }
@@ -165,7 +164,7 @@ export class TramNetwork {
   if(f>0){t.s=s;t.i+=dir;t.stopped=-1;t.phase='run';t.door=0;t.load=this.passengers?0:22+i;t.v=Math.min(5,Math.sqrt(1.8*Math.abs(next.s-s)))}
   // A mid-trip cold restore has no prior clearance time. Bound only the
   // initial velocity by the available braking distance to the first line.
-  if(this.passengers&&f>0){
+  if(f>0){
    for(const gate of limits){
     const gap=(gate.s-t.s)*dir-Math.max(gate.turn?36:23,this.city.nodes[gate.node]?.surfaceRadius||0)-16;
     if(gap>=0&&gap<20)t.v=Math.min(t.v,Math.sqrt(2*1.16*Math.max(0,gap-.9)));
@@ -218,56 +217,14 @@ export class TramNetwork {
   }
  }
  eta(i,dir){return tramArrivalStatus(this,i,dir).sec??Infinity}
- // Reserve the conflict area before the tram reaches its service braking point.
- // Vehicles already committed clear first. Locks are renewed only while progressing.
- reserve(train, ctx) {
-    const accessGap=tramPedStopGap(this.city,this.traffic.cwOcc,train);
-    if(accessGap<ctx.block){ctx.block=accessGap;ctx.hardBlock=Math.min(ctx.hardBlock??Infinity,accessGap);ctx.reason='行人过街';}
-    const remaining = (stops[train.i].s - train.s) * train.dir;
-    train.priority = null;
-    for (const o of limits) {
-      const a = (o.s - train.s) * train.dir;
-      // Only the forward bound is fixed. Never assume an upper bound on the
-      // node radius behind the train; read it afresh for every candidate.
-      if(a>320){if(orderedGates&&train.dir>0)break;continue;}
-      const r = this.city.nodes[o.node],
-        l = Math.max(o.turn ? 36 : 23, r?.surfaceRadius || 0);
-      if (a < -l - 19) continue;
-      const c = Math.max(train.v, Math.min(50 / 3.6, train.v + Math.max(0, train.a) * MARGIN)),
-        h = l + 16 + c * MARGIN + (c * c) / (2 * 1.17) + 7;
-      if (
-        a > Math.max(82, train.v * 9 + 43, h) ||
-        (a > remaining + 3 && a > l + 16) ||
-        (train.phase !== 'run' && a > l + 15)
-      )
-        continue;
-      const pass = a - l - 16,
-        key = o.node;
-      let u = this.locks.get(key);
-      if (
-        ((o.node === 1242 && train.dir > 0) || (o.node === 1241 && train.dir < 0)) &&
-        a > 34 &&
-        train.obs?.block < a - 28 &&
-        train.risk !== 'ped'
-      ) {
-        if (pass >= 0 && pass < ctx.block) {
-          ctx.reason = '共道清空';
-          ctx.block = pass;
-        }
-        continue;
-      }
-      if(train.v<.1 && a>l+12 && (train.staticTime>9 || train.panic || (!train.auto&&!train.lever)))continue;
-      if(!u)this.locks.set(key,u={since:this.time});
-      const claim=renew(u,train,this.city,o,l,this.time,this.traffic.signals);
-      const wait=clearing(this.traffic,claim);
-      const ready=claim.age>=MARGIN&&!wait;
-      if(!train.priority||a<train.priority.d)train.priority={d:a,node:key,ready};
-      if(!ready && pass>=0 && pass<ctx.block){
-        ctx.reason=wait||'路口清空';ctx.block=pass;
-        if(wait)ctx.hardBlock=Math.min(ctx.hardBlock??Infinity,pass);
-      }
-    }
-  }
+ // Single-train probes use the same controller and stopping rules as tick().
+ reserve(train,ctx){
+  const live=this.live.includes(train)?this.live:[...this.live,train];
+  // An explicitly submitted probe need not be in the timetable. Keep all
+  // existing owners but do not issue new requests for unrelated trains.
+  this.controller.update(this.time,live,new Map([[train,ctx]]),train);
+ }
+ gateAspect(node,dir){return this.controller.gateAspect(node,dir)}
  // Project the nearest road bodies onto short chords of this train's actual track.
  scan(t,ctx){
   let gap=Infinity;
@@ -381,54 +338,56 @@ export class TramNetwork {
    this.queueMinute=minute;
    for(let i=0;i<19;i++)for(let j=0;j<2;j++)this.queues[i][j]=Math.min(56,this.queues[i][j]+1+(i*19+minute+j)%5)
   }
-  // A distant update may span the 0.19 s batch plus one render tick.
-  const maxClaimAge=Math.max(.23,.19+dt+1e-6);
-  for(const [key,h] of this.locks){
-   for(const [train,c] of h.claims)if(train.finished||!this.live.includes(train)||this.time-c.at>maxClaimAge)h.claims.delete(train);
-   if(!h.claims.size)this.locks.delete(key);
-  }
-  const visible=[];
+  // Snapshot all motion constraints before advancing any train. The same
+  // interlocking owns local, manual and batched remote approaches.
+  const visible=[],steps=this._steps;
+  steps.clear();
   for(const t of this.live){
+   if(t.finished)continue;
    const local=t===this.focal||isLocal(t,p);
-   t.times+=dt;if(!local&&t.times<.19)continue;
-   let left=t.times;t.times=0;
-   const ctx={block:Infinity,reason:'',event:this._onTrainEvent,
-    ledgerOpen:this.passengers?this._onLedgerOpen:null,finish:this._onFinish,take:this._takeQueue};
-   t.staticTime=t.v<.1?t.staticTime+left||left:0;
-   // A scheduled train still approaches real intersections outside view.
-   // Keep the same yellow/clearance interval across LOD transitions. Local
-   // obstacle scans still use only bodies submitted by road simulation.
-   if(local || (this.passengers&&t.tripId))this.reserve(t,ctx);
-   if(local){
-    if(t.phase==='run'){
-     t.scanIn=(t.scanIn||0)-left;
-     if(t.scanIn<=0){const obs={block:Infinity};this.scan(t,obs);t.obs=obs;t.scanIn=.09}
-     const obs=t.obs;
-     if(obs?.block<ctx.block){
-      ctx.block=obs.block;ctx.reason=obs.reason;
-      ctx.hardBlock=Math.min(ctx.hardBlock??Infinity,Math.max(0,obs.face-(t.risk==='ped'?.9:.45)));
-      if(t.v<.5&&obs.block<1)t.waitClear=this.time+1.15;
-      obs.block=Math.max(0,obs.block-t.v*left);obs.face=Math.max(0,obs.face-t.v*left)
-     }
-     if(t.waitClear>this.time&&t.v<.05){ctx.block=0;if(!Number.isFinite(obs?.block))ctx.reason='确认净空'}
-    }
+   t.times=(t.times||0)+dt;if(!local&&t.times<.19)continue;
+   const left=t.times;t.times=0;
+   let ctx=this._contexts.get(t);
+   if(!ctx){
+    ctx={event:this._onTrainEvent,finish:this._onFinish,take:this._takeQueue};
+    this._contexts.set(t,ctx);
    }
+   ctx.local=local;ctx.elapsed=left;ctx.block=ctx.hardBlock=Infinity;ctx.reason='';
+   ctx.ledgerOpen=this.passengers?this._onLedgerOpen:null;
+   steps.set(t,ctx);
+   t.staticTime=t.v<.1?(t.staticTime||0)+left:0;
+   if(local&&t.phase==='run'){
+    t.scanIn=(t.scanIn||0)-left;
+    if(t.scanIn<=0){const obs={block:Infinity};this.scan(t,obs);t.obs=obs;t.scanIn=.09}
+    const obs=t.obs;
+    if(Number.isFinite(obs?.block)){
+     ctx.block=obs.block;ctx.reason=obs.reason;
+     ctx.hardBlock=Math.max(0,obs.face-(t.risk==='ped'?.9:.45));
+     if(t.v<.5&&obs.block<1)t.waitClear=this.time+1.15;
+     obs.block=Math.max(0,obs.block-t.v*left);obs.face=Math.max(0,obs.face-t.v*left)
+    }
+    if(t.waitClear>this.time&&t.v<.05)stopAt(ctx,0,'确认净空');
+   }else if(!local){t.obs=null;t.scanIn=0;}
    for(const a of this.live){
     if(a===t||a.finished)continue;
-    let d=(a.s-t.s)*t.dir;
+    const d=(a.s-t.s)*t.dir;
     if(d<0||d>220)continue;
     if(a.dir!==t.dir&&!a.cross&&!t.cross)continue;
     if(a.dir!==t.dir&&Math.min(a.s,T1.len-a.s)>120&&Math.min(t.s,T1.len-t.s)>120)continue;
     if(a.dir!==t.dir&&t.cross)continue;
-    if(d-38<ctx.block){ctx.block=Math.max(0,d-38);ctx.hardBlock=ctx.block;ctx.reason='前车间隔'}
+    stopAt(ctx,Math.max(0,d-38),'前车间隔');
    }
+  }
+  this.controller.update(this.time,this.live,steps);
+  for(const [t,ctx] of steps){
+   let left=ctx.elapsed;
    while(left>1e-6){
     const step=Math.min(.05,left),before=t.s;
     advance(t,step,ctx);left-=step;
     // The approach distance belongs to the start of this batch.
     if(left>1e-6&&Number.isFinite(ctx.block))ctx.block=Math.max(0,ctx.block-Math.abs(t.s-before));
    }
-   if(!local)continue;
+   if(!ctx.local)continue;
    visible.push(t);
    this._submitBody(t)
   }
@@ -439,6 +398,6 @@ export class TramNetwork {
  dispose(){
   const flow=this.passengers?.flow;
   if(flow?.tramOwner===this)flow.tramOwner=null;
-  this.locks.clear();this.view.dispose()
+  this._steps.clear();this.controller.dispose();this.view.dispose()
  }
 }

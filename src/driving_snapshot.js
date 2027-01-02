@@ -1,5 +1,6 @@
 // A record contains values only. Playback must never consult a live signal or agent.
 import {drivingRisk,lanePreview} from './driving_debug_path.js';
+import { inspectorPhase } from './explore/signal_display.js';
 const q=x=>Number.isFinite(x)?Math.round(x*1000)/1000:null;
 export function capture(tr,a,r){
   const y=r.y=q(a.y)||0;
@@ -32,9 +33,8 @@ export function capture(tr,a,r){
   r.phases={};
   for(const edge of tr.city?.edgesNear?.(r.x,r.z,115)||[]){
     for(const n of [edge.a,edge.b]){
-      if(!tr.signals?.nodes?.has(n))continue;
-      const st=tr.signals.rawState(n,edge.id);
-      if(st)r.phases[n+'/'+edge.id]=st.color;
+      const color = inspectorPhase(tr.signals, r, n, edge.id);
+      if (color) r.phases[n+'/'+edge.id] = color;
     }
   }
   if(r.node!=null&&tr.roadControl?.snapshot){

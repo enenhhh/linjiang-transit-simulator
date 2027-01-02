@@ -3,6 +3,7 @@ import { visitHall } from '../hub_layout.js';
 import { atDepotPlatform, depotTripLabel } from '../depot_boarding.js';
 // 步行：加减速、转身、走/跑/慢走、人行道台阶、车辆碰撞与让行、斑马线、站台候车、上车/扫码/进站/进入驾驶
 import { PlayerState } from './states.js';
+import { knownSeconds, priorityActive } from './signal_display.js';
 import { heightOverlap } from '../road_vehicle.js';
 import { clamp, lerpAngle, wrapA, circleObb, esc, TAU } from './util.js';
 import { stopPanelHTML, platformRows } from './panels.js';
@@ -284,10 +285,10 @@ export class OnFootState extends PlayerState {
   pedSignal() {
     const G = this.G, n = this.near; if (!n.cw) return null;
     const cw = n.cw.cw, sg = G.signals;
-    if ((!sg.isSignalized || !sg.isSignalized(cw.node)) && !cw.tramPedAccess) return null;
-    const ps = sg.pedState(cw.node, cw.edge); if (!ps) return null;
+    if (!sg.isSignalized?.(cw.node) && !cw.tramPedAccess && !priorityActive(sg, cw.node)) return null;
+    const ps = sg.pedState?.(cw.node, cw.edge); if (!ps) return null;
     // 与行人 AI 同源：放行倒计时不包括清空尾段，清空中仍显示下次可走时间。
-    const remain = ps.uncertain?null:ps.displayRemain ?? (ps.walk ? ps.remain : null);
+    const remain = knownSeconds(ps, ps.displayRemain ?? (ps.walk ? ps.remain : null));
     return { walk: ps.walk, remain: remain == null ? null : remain / Math.max(0.5, sg.timeScale || 1) };
   }
 

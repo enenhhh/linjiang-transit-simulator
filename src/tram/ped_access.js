@@ -55,6 +55,22 @@ export function tramPedSurface(city,x,z,y=0){
 // the leading tram reaches it. The median refuge itself does not occupy zebra.
 // Do not retroactively stop an already-committed body in the crosswalk; the
 // existing trajectory collision scan still protects the person in this case.
+// Same registered paths and exact previous occupancy truth test. The caller
+// refreshes this array each interlocking update and never keeps actor poses.
+export function occupiedTramPedCrossings(city,occ,into){
+ into.length=0;
+ for(const p of city.tramPedAccess||[])
+  if(occ?.get(p.node+':'+p.edge))into.push(p);
+ return into;
+}
+export function occupiedTramPedStopGap(paths,t){
+ let gap=Infinity;
+ for(const p of paths){
+  const ahead=(p.crossS-t.s)*t.dir-15-p.crossHalf-1;
+  if(ahead>=0&&ahead<gap)gap=ahead;
+ }
+ return gap;
+}
 export function tramPedStopGap(city,occ,t){
  let gap=Infinity;
  for(const p of city.tramPedAccess||[]){

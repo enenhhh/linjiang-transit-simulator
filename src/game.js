@@ -12,6 +12,7 @@ import { playerBusWrap } from './bus_liveries.js';
 import { World, renderWorld } from './world.js';
 import { setStaticPrefixMemo } from './visible_geometry.js';
 import { SignalSystem } from './signals.js';
+import { displayState, entryReds, fastSignalScale, knownSeconds, priorityActive, routeSignalTurn } from './explore/signal_display.js';
 import { BUS_TYPES, createBusMesh, MIRROR_LAYER, busTypeForLine, setBlobShadows } from './vehicles.js';
 import { scaleStep, startQuality, applyGfx, autoQualityStep, resizeScene } from './gfx.js';
 import { wireStops, wireShift } from './wire_shift.js';
@@ -826,12 +827,8 @@ export class Game {
     // 先结算离站这一帧的违章及舒适度，再保存任务成绩。
     if (this._dutyFinishPending) { this.end(); return; }
 
-    // 世界与系统：红灯快速模式下，信号相位、倒计时与车辆通行一起加速
-    if (S.signalFast) {
-      const sig = this.signalAhead(ln, e);
-      const f = sig && sig.color === 'red' ? (sig.remain > 30 ? 3 : sig.remain > 10 ? 2 : 1) : 1;
-      this.signals.setTimeScale(f);
-    } else this.signals.setTimeScale(1);
+    // 电车清空与恢复受物理时间保护，不能由红灯快进压缩。
+    this.signals.setTimeScale(S.signalFast ? fastSignalScale(this.signalAhead(ln, e, true)) : 1);
     // 公交信号优先：每 0.5 秒检查一次前方 200m 内的路口，严格条件见 traffic._tspTry
     this._tspT = (this._tspT || 0) - dt;
     if (!this.transfer && this._tspT <= 0 && ln.inJunction == null) {
@@ -1188,10 +1185,10 @@ export class Game {
         const node = prev.dirSign > 0 ? pe.b : pe.a;
         const peH = Math.atan2(pe.dir.x * prev.dirSign, pe.dir.z * prev.dirSign);
         if (node === ln.inJunction && Math.abs(angDiff(P.h, peH)) < 1.2) {
-          const s = this.signals.getState(node, pe.id);
-          // 国内规则：右转弯遇红灯可在不妨碍行人和放行车辆的前提下通行，所以红灯判定推迟到出路口、确认不是右转之后
-          const split=this.signals.entryReds(node,pe.id);
-          this.junctionIn = { node, edge: pe.id, dir: prev.dirSign, split, red: !!(s && s.color === 'red') };
+          // 普通红灯保留右转例外；电车控制与恢复期间以入场时对应转向的灯色为准。
+          const split = entryReds(this.signals, node, pe.id);
+          const red = split ? split.straight : displayState(this.signals, node, pe.id)?.color === 'red';
+          this.junctionIn = { node, edge: pe.id, dir: prev.dirSign, split, red };
         }
       }
       // 出路口：判断转弯打灯
@@ -1239,20 +1236,32 @@ export class Game {
   }
 
   // ================= HUD / 地图 =================
-  signalAhead(ln, e) {
+  signalAhead(ln, e, forClock = false) {
     if (ln.inJunction != null) return null;
     const node = ln.dirSign > 0 ? e.b : e.a;
-    if (!this.signals.isSignalized(node)&&!this.signals.tramLocks?.has(node)) return null;
+    const controlled = priorityActive(this.signals, node);
+    // Fast mode runs every tick. Protected nodes always use 1×; only the
+    // HUD needs to resolve the route turn and construct a display record.
+    if (controlled && forClock) return null;
+    if (!controlled && !this.signals.isSignalized?.(node)) return null;
     const dist = this.city.usableLength(e) - ln.s;
     if (dist > 150 || dist < -2) return null;
-    let turn;
-    if(this.signals.tramLocks?.has(node)||this.signals.arrowBank?.(node,e.id)){
+    let turn='straight';
+    if(controlled||this.signals.arrowBank?.(node,e.id)){
       const guide=this._turnGuide?.geo===this.geo?this._turnGuide:null;
       const step=guide?.steps.find(l=>l.node===node&&l.edgeIn===e.id&&Math.abs(l.s-this.routeS)<200);
-      if(step)turn=this.city.turnType(node,e.id,ln.dirSign,ln.laneIdx,step.edgeOut,this.city.edges[step.edgeOut].a===node?1:-1);
+      turn=step?this.city.turnType(node,e.id,ln.dirSign,ln.laneIdx,step.edgeOut,this.city.edges[step.edgeOut].a===node?1:-1):routeSignalTurn(this,node,e.id,ln.dirSign);
     }
-    const s = this.signals.getState(node, e.id,turn);
-    return s ? { color: s.color, remain: s.remain, arrow:!!s.arrow,turn:turn||'straight',uncertain:!!s.uncertain,tramWaiting:!!s.tramWaiting,dist: Math.max(0, dist) } : null;
+    const s = displayState(this.signals, node, e.id, turn);
+    if (forClock || !s) return s ?? null;
+    const seconds = knownSeconds(s);
+    const ahead = { color: s.color, remain: seconds == null ? null : Math.ceil(seconds), dist: Math.max(0, dist) };
+    if (s.arrow) Object.assign(ahead,{arrow:true,turn});
+    if (s.uncertain) ahead.uncertain=true;
+    if (s.tramWaiting) ahead.tramWaiting=true;
+    if (seconds == null) ahead.countdownKnown = false;
+    if (controlled || s.tram) ahead.controlled = true;
+    return ahead;
   }
   hud(inp, ln, e) {
     const P = this.phys, sa = this.geo.stopAt[this.stopIdx];
