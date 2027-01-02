@@ -98,12 +98,13 @@ export function restriction(lock,edge,turn){
   for(const c of lock.claims.values())if(holds(c,edge,turn)&&(!active||c.age>active.age))active=c;
   return active;
 }
-export function renew(lock,t,city,gate,r,time){
+export function renew(lock,t,city,gate,r,time,signals=null){
   const claims=lock.claims??=new Map();
   let c=claims.get(t);
   if(!c||c.dir!==t.dir||c.cross!==t.cross){
     const data=city.nodes[gate.node]&&city.turnCurve?geometry(city,gate,t,r):null;
     c={city,data,node:gate.node,since:time,dir:t.dir,cross:t.cross};
+    c.roadYellow=signals?.tramClaimYellow?.(gate.node,lock,c);
     claims.set(t,c);
   }
   c.at=time;c.age=time-c.since;c.progress=(t.s-gate.s)*t.dir;

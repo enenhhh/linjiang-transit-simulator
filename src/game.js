@@ -1252,7 +1252,7 @@ export class Game {
       if(step)turn=this.city.turnType(node,e.id,ln.dirSign,ln.laneIdx,step.edgeOut,this.city.edges[step.edgeOut].a===node?1:-1);
     }
     const s = this.signals.getState(node, e.id,turn);
-    return s ? { color: s.color, remain: s.remain, arrow:!!s.arrow,turn:turn||'straight',uncertain:!!s.uncertain,dist: Math.max(0, dist) } : null;
+    return s ? { color: s.color, remain: s.remain, arrow:!!s.arrow,turn:turn||'straight',uncertain:!!s.uncertain,tramWaiting:!!s.tramWaiting,dist: Math.max(0, dist) } : null;
   }
   hud(inp, ln, e) {
     const P = this.phys, sa = this.geo.stopAt[this.stopIdx];

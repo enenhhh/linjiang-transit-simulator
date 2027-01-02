@@ -993,7 +993,7 @@ export class UI {
       else {
         r.sig.style.display = 'flex';
         const col = { green: 'var(--green)', yellow: 'var(--yellow)', red: 'var(--red)' }[s.color] || 'var(--dim)';
-        plainHUDText(r.sigt, s.remain != null ? (s.arrow?({left:'← ',straight:'↑ ',right:'→ ',uturn:'↶ '}[s.turn]||''):'')+(s.uncertain?'…':s.remain) : '');
+        plainHUDText(r.sigt, (s.remain != null || s.tramWaiting || s.uncertain) ? (s.arrow?({left:'← ',straight:'↑ ',right:'→ ',uturn:'↶ '}[s.turn]||''):'')+(s.tramWaiting?'等待电车':s.uncertain?'…':s.remain) : '');
         r.sigt.style.color = col;
       }
     }

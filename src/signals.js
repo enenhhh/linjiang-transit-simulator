@@ -10,6 +10,9 @@ import { skewOpposite } from './signal_geometry.js';
 const PED_SPEED = 1.0;     // 行人过街速度 m/s
 const PED_MIN_WALK = 6;    // 行人绿灯最短放行（步行）时间 s
 const PED_MIN_TAIL = 4;    // 行人绿灯末段最短清空时间 s
+// Keep a small already-existing road green window at the one measured
+// T1 junction. Do not stop a following train or freeze a full signal phase.
+const RAIL_RECOVERY_NODE=1299, RAIL_MAX_HOLD_SECONDS=8, RAIL_MIN_ROAD_WINDOW=4;
 
 function mulberry32(a) {
   return function () {
@@ -273,7 +276,68 @@ export class SignalSystem {
     this.stats.coordNodes = this.coordInfo.size;
   }
 
+  _railMovements(node,info) {
+    if(info.railMovements)return info.railMovements;
+    const rows={A:[],B:[]};
+    for(const [eid,g] of info.groups) {
+      const edge=this.city.edges[eid];
+      for(const turn of new Set(getTurnExits(this.city,edge,edge.b===node?1:-1).map(x=>x.turn)))
+        rows[g].push({edge:eid,turn,key:eid+':'+turn});
+    }
+    return info.railMovements=rows;
+  }
+  // Note the indication actually shown at the instant each new conflicting
+  // train claims a movement. Red cannot switch back to yellow just because
+  // another train arrived or the underlying timer would have reached green.
+  tramClaimYellow(node,lock,claim) {
+    const result=new Map(),info=this.nodes.get(node);
+    if(!info)return result;
+    for(const [g,rows] of Object.entries(this._railMovements(node,info))) {
+      const base=this._groupState(info,g);
+      if(base.color==='red')continue;
+      for(const row of rows) {
+        if(restriction(lock,row.edge,row.turn)||node===RAIL_RECOVERY_NODE&&base.color==='yellow'&&this._railRedMovements?.has(row.key))continue;
+        const seconds=base.color==='green'?2.6:Math.min(2.6,base.remain/this.timeScale);
+        if(seconds>0)result.set(row.key,seconds);
+      }
+    }
+    return result;
+  }
+  _updateRailRoad(dt) {
+    const node=RAIL_RECOVERY_NODE,lock=this.tramLocks?.get(node),info=this.nodes.get(node);
+    if(!info||(!lock&&!this._railRoad?.size&&!this._railRedMovements?.size))return;
+    const states=this._railRoad??=new Map(),reds=this._railRedMovements??=new Set();
+    const rows=this._railMovements(node,info);
+    for(const [g,turns] of Object.entries(rows)) {
+      const base=this._groupState(info,g);
+      for(const m of turns) {
+        const q=restriction(lock,m.edge,m.turn);
+        if(q) {
+          const y=q.roadYellow?.get(m.key);
+          if(!(q.roadYellow?y>q.age:q.age<2.6&&base.color!=='red'))reds.add(m.key);
+        } else if(base.color!=='yellow')reds.delete(m.key);
+      }
+    }
+    const group=this._groupState(info,'A').color==='green'?'A':this._groupState(info,'B').color==='green'?'B':null;
+    let s=states.get(node);
+    if(!group) {states.delete(node);return;}
+    if(s&&s.group!==group){states.delete(node);s=null;}
+    if(!lock||!rows[group].some(m=>restriction(lock,m.edge,m.turn))){
+      if(s)s.paused=false;
+      return;
+    }
+    if(!s){s={group,held:0};states.set(node,s);}
+    const phaseGreen=group==='A'?info.gA:info.gB,ph=this._groupState(info,group);
+    const reserve=Math.min(RAIL_MIN_ROAD_WINDOW*this.timeScale,phaseGreen*.20);
+    const budget=Math.min(RAIL_MAX_HOLD_SECONDS,phaseGreen*.20/this.timeScale);
+    const available=Math.max(0,(ph.remain-reserve)/this.timeScale);
+    const pause=Math.min(Math.max(0,dt-available),Math.max(0,budget-s.held));
+    s.held+=pause;s.paused=pause>0;
+    const delta=pause*this.timeScale;
+    if(delta>0)info.offset=((info.offset-delta)%info.cycle+info.cycle)%info.cycle;
+  }
   update(dt) {
+    this._updateRailRoad(dt);
     this.time += dt * this.timeScale;
     const info=this.nodes.get(2426),p=info?.overlap;
     if(p)p.step(dt*this.timeScale,this._groupState(info,p.group),this._groupState(info,p.stemGroup),this.tramLocks?.has(2426));
@@ -312,14 +376,25 @@ export class SignalSystem {
     const lock=restriction(this.tramLocks?.get(nodeId),inEdgeId,turn);
     if(lock){
       const g=this.nodes.get(nodeId)?.groups.get(inEdgeId);
-      const yellow=lock.age<2.6 && g && this._groupState(this.nodes.get(nodeId),g).color!=='red';
-      return {color:yellow?'yellow':'red',remain:yellow?2.6-lock.age:Math.max(1,12-lock.age),tram:true,allowRedRight:false};
+      const announced=lock.roadYellow?.get(inEdgeId+':'+turn);
+      const yellow=lock.roadYellow?announced>lock.age:lock.age<2.6 && g && this._groupState(this.nodes.get(nodeId),g).color!=='red';
+      return {color:yellow?'yellow':'red',remain:yellow?((announced??2.6)-lock.age)*this.timeScale:Infinity,tram:true,allowRedRight:false,uncertain:!yellow};
     }
     const info = this.nodes.get(nodeId);
     if (!info) return null;
     const g = info.groups.get(inEdgeId);
     if (!g) return null;
-    const st=this._groupState(info,g);
+    const base=this._groupState(info,g);
+    // A movement that was actually red through the tram and has not yet
+    // actually received green must not show a fresh yellow after red.
+    // Keep that exact movement red through the remaining ordinary yellow;
+    // the original group's incoming all-red and opposing phase still run.
+    if(nodeId===RAIL_RECOVERY_NODE&&base.color==='yellow'&&this._railRedMovements?.has(inEdgeId+':'+turn))
+      return {color:'red',remain:base.remain+2*info.R+info.Y+(g==='A'?info.gB:info.gA),arrow:true,allowRedRight:false};
+    // Any other direction still follows its ordinary permission. Its
+    // transition time during a paused clock is not known, so do not promise
+    // a countdown on the HUD or the physical timer either.
+    const st=this._railRoad?.get(nodeId)?.paused?{...base,uncertain:true}:base;
     const blocked=turn==='right'&&(this.city.edges[inEdgeId]?.noRightOnRed||info.noRightOnRed?.has?.(inEdgeId)||this.tramLocks?.has(nodeId)||info.pedOnlyB);
     const ordinary=blocked?{...st,allowRedRight:false}:st;
     return info.overlap&&!blocked?info.overlap.state(inEdgeId,turn,ordinary):ordinary;
@@ -338,7 +413,9 @@ export class SignalSystem {
   getState(nodeId, inEdgeId, turn='straight') {
     const s = this.rawState(nodeId, inEdgeId,turn);
     if (!s) return null;
-    const st={ color: s.color, remain: Math.max(0, Math.ceil(s.remain)), leftArrow: false };
+    const st={color:s.color,remain:Number.isFinite(s.remain)?Math.max(0,Math.ceil(s.remain)):null,leftArrow:false};
+    if(s.uncertain)st.uncertain=true;
+    if(s.tram&&s.color==='red')st.tramWaiting=true;
     const extra=this.visualArrowHeads?.get(nodeId);
     const permissiveRight=turn==='right'&&s.color==='red'&&s.allowRedRight!==false&&!s.tram&&!s.arrow;
     const displayed=extra?.edge===inEdgeId&&extra.turns.has(turn)&&!permissiveRight;
@@ -348,7 +425,7 @@ export class SignalSystem {
   // 行人过街：横穿 edgeId 的斑马线，在该边所在组为红、另一组为绿时可走。
   // 返回 {walk:boolean, remain}，非信号路口返回 null
   pedState(nodeId, edgeId) {
-    if(restriction(this.tramLocks?.get(nodeId),edgeId,"walk"))return {tram:true,walk:false,remain:0,displayRemain:5};
+    if(restriction(this.tramLocks?.get(nodeId),edgeId,"walk"))return {tram:true,walk:false,remain:0,displayRemain:null,uncertain:true};
     const info = this.nodes.get(nodeId);
     if (!info) return null;
     const g = info.groups.get(edgeId);
@@ -361,11 +438,11 @@ export class SignalSystem {
     const tail = Math.max(PED_MIN_TAIL, w / PED_SPEED - (info.Y + info.R));
     // remain 保持 AI 所用的相位余时；displayRemain 是实际还能起步/还需等待的时间。
     if (other.color === 'green' && other.remain > tail) {
-      return { walk: true, remain: other.remain, displayRemain: other.remain - tail };
+      return {walk:true,remain:other.remain,displayRemain:other.remain-tail,...(this._railRoad?.get(nodeId)?.paused?{uncertain:true}:{})};
     }
     const start = g === 'A' ? info.gA + info.Y + info.R : 0;
     const wait = t < start ? start - t : info.cycle - t + start;
-    return { walk: false, remain: 0, displayRemain: wait };
+    return {walk:false,remain:0,displayRemain:wait,...(this._railRoad?.get(nodeId)?.paused?{uncertain:true}:{})};
   }
 
   isSignalized(nodeId) { return this.nodes.has(nodeId); }
@@ -378,7 +455,7 @@ export class SignalSystem {
    */
   extendGreen(nodeId, inEdgeId, ext, maxExt = 12, demand = false) {
     const info = this.nodes.get(nodeId);
-    if (!info) return 0;
+    if (!info || nodeId===RAIL_RECOVERY_NODE&&this._railRoad?.get(nodeId)?.paused) return 0;
     const g = info.groups.get(inEdgeId);
     if (!g) return 0;
     const t = (this.time + info.offset) % info.cycle;

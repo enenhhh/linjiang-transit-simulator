@@ -258,7 +258,7 @@ export class TramNetwork {
       }
       if(train.v<.1 && a>l+12 && (train.staticTime>9 || train.panic || (!train.auto&&!train.lever)))continue;
       if(!u)this.locks.set(key,u={since:this.time});
-      const claim=renew(u,train,this.city,o,l,this.time);
+      const claim=renew(u,train,this.city,o,l,this.time,this.traffic.signals);
       const wait=clearing(this.traffic,claim);
       const ready=claim.age>=MARGIN&&!wait;
       if(!train.priority||a<train.priority.d)train.priority={d:a,node:key,ready};

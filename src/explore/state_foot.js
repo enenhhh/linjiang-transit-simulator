@@ -287,7 +287,7 @@ export class OnFootState extends PlayerState {
     if ((!sg.isSignalized || !sg.isSignalized(cw.node)) && !cw.tramPedAccess) return null;
     const ps = sg.pedState(cw.node, cw.edge); if (!ps) return null;
     // 与行人 AI 同源：放行倒计时不包括清空尾段，清空中仍显示下次可走时间。
-    const remain = ps.displayRemain ?? (ps.walk ? ps.remain : null);
+    const remain = ps.uncertain?null:ps.displayRemain ?? (ps.walk ? ps.remain : null);
     return { walk: ps.walk, remain: remain == null ? null : remain / Math.max(0.5, sg.timeScale || 1) };
   }
 
