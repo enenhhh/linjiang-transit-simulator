@@ -1,0 +1,743 @@
+{
+  "all": {
+    "line": "66路",
+    "controllerSame": true,
+    "totalApproaches": 3866,
+    "directional": 492,
+    "totalHeads": 1553,
+    "oneAtlas": "512x1024",
+    "streams": 3,
+    "railNetwork": true
+  },
+  "first": {
+    "node": 1656,
+    "edge": 9102,
+    "road": "站北大道",
+    "bank": "natural-left",
+    "directional": true,
+    "heads": [
+      {
+        "turn": "uturn",
+        "color": "green",
+        "remain": 42,
+        "permissive": false,
+        "offset": 11.94999999999998
+      },
+      {
+        "turn": "left",
+        "color": "green",
+        "remain": 42,
+        "permissive": false,
+        "offset": 9.61666666666667
+      },
+      {
+        "turn": "right",
+        "color": "green",
+        "remain": 42,
+        "permissive": false,
+        "offset": 4.950000000000051
+      }
+    ],
+    "timer": {
+      "turn": "left",
+      "color": "green",
+      "remain": 42
+    },
+    "phase": {
+      "gA": 41,
+      "gB": 47,
+      "Y": 3.5,
+      "R": 2,
+      "cycle": 99,
+      "pedOnlyB": false,
+      "group": "B"
+    },
+    "ped": {
+      "walk": false,
+      "remain": 0,
+      "displayRemain": 47.48333333333335
+    },
+    "raw": {
+      "straight": {
+        "color": "green",
+        "remain": 41.98333333333335
+      },
+      "left": {
+        "color": "green",
+        "remain": 41.98333333333335
+      },
+      "right": {
+        "color": "green",
+        "remain": 41.98333333333335
+      },
+      "uturn": {
+        "color": "green",
+        "remain": 41.98333333333335
+      }
+    },
+    "redReds": {
+      "straight": false,
+      "left": false,
+      "right": false,
+      "uturn": false
+    },
+    "traffic": [
+      68,
+      19,
+      4,
+      96
+    ],
+    "renderer": {
+      "frame": 27,
+      "calls": 258,
+      "triangles": 124522,
+      "points": 0,
+      "lines": 0
+    },
+    "localSignals": {
+      "roundLenses": 678,
+      "digits": 119,
+      "arrowCabinets": 18,
+      "arrowFaces": 18,
+      "yieldSigns": 6,
+      "instancedStreams": 3
+    },
+    "hud": {
+      "color": "green",
+      "remain": 42,
+      "arrow": true,
+      "turn": "left",
+      "uncertain": false,
+      "dist": 34.99999999999943
+    }
+  },
+  "green": {
+    "node": 1656,
+    "edge": 9102,
+    "road": "站北大道",
+    "bank": "natural-left",
+    "directional": true,
+    "heads": [
+      {
+        "turn": "uturn",
+        "color": "green",
+        "remain": 42,
+        "permissive": false,
+        "offset": 11.94999999999998
+      },
+      {
+        "turn": "left",
+        "color": "green",
+        "remain": 42,
+        "permissive": false,
+        "offset": 9.61666666666667
+      },
+      {
+        "turn": "right",
+        "color": "green",
+        "remain": 42,
+        "permissive": false,
+        "offset": 4.950000000000051
+      }
+    ],
+    "timer": {
+      "turn": "left",
+      "color": "green",
+      "remain": 42
+    },
+    "phase": {
+      "gA": 41,
+      "gB": 47,
+      "Y": 3.5,
+      "R": 2,
+      "cycle": 99,
+      "pedOnlyB": false,
+      "group": "B"
+    },
+    "ped": {
+      "walk": false,
+      "remain": 0,
+      "displayRemain": 47.5
+    },
+    "raw": {
+      "straight": {
+        "color": "green",
+        "remain": 42
+      },
+      "left": {
+        "color": "green",
+        "remain": 42
+      },
+      "right": {
+        "color": "green",
+        "remain": 42
+      },
+      "uturn": {
+        "color": "green",
+        "remain": 42
+      }
+    },
+    "redReds": {
+      "straight": false,
+      "left": false,
+      "right": false,
+      "uturn": false
+    },
+    "traffic": [
+      69,
+      23,
+      4,
+      96
+    ],
+    "renderer": {
+      "frame": 29,
+      "calls": 185,
+      "triangles": 121163,
+      "points": 0,
+      "lines": 0
+    },
+    "localSignals": {
+      "roundLenses": 678,
+      "digits": 119,
+      "arrowCabinets": 18,
+      "arrowFaces": 18,
+      "yieldSigns": 6,
+      "instancedStreams": 3
+    },
+    "hud": {
+      "color": "green",
+      "remain": 42,
+      "arrow": true,
+      "turn": "left",
+      "uncertain": false,
+      "dist": 34.99999999999943
+    }
+  },
+  "red": {
+    "node": 1656,
+    "edge": 9102,
+    "road": "站北大道",
+    "bank": "natural-left",
+    "directional": true,
+    "heads": [
+      {
+        "turn": "uturn",
+        "color": "red",
+        "remain": 45,
+        "permissive": false,
+        "offset": 11.94999999999998
+      },
+      {
+        "turn": "left",
+        "color": "red",
+        "remain": 45,
+        "permissive": false,
+        "offset": 9.61666666666667
+      },
+      {
+        "turn": "right",
+        "color": "none",
+        "remain": null,
+        "permissive": true,
+        "offset": 4.950000000000051
+      }
+    ],
+    "timer": {
+      "turn": "left",
+      "color": "red",
+      "remain": 45
+    },
+    "phase": {
+      "gA": 41,
+      "gB": 47,
+      "Y": 3.5,
+      "R": 2,
+      "cycle": 99,
+      "pedOnlyB": false,
+      "group": "B"
+    },
+    "ped": {
+      "walk": true,
+      "remain": 39,
+      "displayRemain": 17.5
+    },
+    "raw": {
+      "straight": {
+        "color": "red",
+        "remain": 44.5
+      },
+      "left": {
+        "color": "red",
+        "remain": 44.5
+      },
+      "right": {
+        "color": "red",
+        "remain": 44.5
+      },
+      "uturn": {
+        "color": "red",
+        "remain": 44.5
+      }
+    },
+    "redReds": {
+      "straight": true,
+      "left": true,
+      "right": false,
+      "uturn": true
+    },
+    "traffic": [
+      69,
+      23,
+      4,
+      96
+    ],
+    "renderer": {
+      "frame": 30,
+      "calls": 185,
+      "triangles": 121163,
+      "points": 0,
+      "lines": 0
+    },
+    "localSignals": {
+      "roundLenses": 678,
+      "digits": 119,
+      "arrowCabinets": 18,
+      "arrowFaces": 18,
+      "yieldSigns": 6,
+      "instancedStreams": 3
+    },
+    "hud": {
+      "color": "red",
+      "remain": 45,
+      "arrow": true,
+      "turn": "left",
+      "uncertain": false,
+      "dist": 34.99999999999943
+    }
+  },
+  "cpu": {
+    "method": "CPU only, fixed actual camera, 5x300 updates, no GPU submission",
+    "samples": [
+      0.05366666669646899,
+      0.01733333334326744,
+      0.01733333334326744,
+      0.021333333353201547,
+      0.015333333313465118
+    ],
+    "visible": 110,
+    "median": 0.01733333334326744,
+    "camera": [
+      599.7138519484928,
+      3.6,
+      -5760.3683210232475
+    ],
+    "projection": [
+      0.7699324819072915,
+      0,
+      0,
+      0,
+      0,
+      1.539864963814583,
+      0,
+      0,
+      0,
+      0,
+      -1.0000930275826783,
+      -1,
+      0,
+      0,
+      -0.2000093027582678,
+      0
+    ]
+  },
+  "ped": {
+    "node": 1217,
+    "edge": 13336,
+    "road": "中轴大道",
+    "bank": "ped-right-ban",
+    "directional": true,
+    "heads": [
+      {
+        "turn": "uturn",
+        "color": "red",
+        "remain": 37,
+        "permissive": false,
+        "offset": 11.950000000000253
+      },
+      {
+        "turn": "straight",
+        "color": "red",
+        "remain": 37,
+        "permissive": false,
+        "offset": 9.616666666666859
+      },
+      {
+        "turn": "right",
+        "color": "red",
+        "remain": 37,
+        "permissive": false,
+        "offset": 4.95000000000007
+      }
+    ],
+    "timer": {
+      "turn": "straight",
+      "color": "red",
+      "remain": 37
+    },
+    "phase": {
+      "gA": 41,
+      "gB": 32,
+      "Y": 3.5,
+      "R": 2,
+      "cycle": 84,
+      "pedOnlyB": true,
+      "group": "A"
+    },
+    "ped": {
+      "walk": true,
+      "remain": 31,
+      "displayRemain": 5.5
+    },
+    "raw": {
+      "straight": {
+        "color": "red",
+        "remain": 36.5
+      },
+      "left": {
+        "color": "red",
+        "remain": 36.5
+      },
+      "right": {
+        "color": "red",
+        "remain": 36.5,
+        "allowRedRight": false
+      },
+      "uturn": {
+        "color": "red",
+        "remain": 36.5
+      }
+    },
+    "redReds": {
+      "straight": true,
+      "left": true,
+      "right": true,
+      "uturn": true
+    },
+    "traffic": [
+      36,
+      27,
+      10,
+      38
+    ],
+    "renderer": {
+      "frame": 31,
+      "calls": 142,
+      "triangles": 84877,
+      "points": 0,
+      "lines": 0
+    },
+    "localSignals": {
+      "roundLenses": 264,
+      "digits": 69,
+      "arrowCabinets": 81,
+      "arrowFaces": 81,
+      "yieldSigns": 19,
+      "instancedStreams": 3
+    },
+    "hud": {
+      "color": "red",
+      "remain": 37,
+      "arrow": true,
+      "turn": "straight",
+      "uncertain": false,
+      "dist": 35.000000000000284
+    }
+  },
+  "ordinary": {
+    "node": 1217,
+    "edge": 521,
+    "road": "中轴大道",
+    "bank": null,
+    "directional": false,
+    "heads": [],
+    "timer": {
+      "turn": "straight",
+      "color": "red",
+      "remain": 37
+    },
+    "phase": {
+      "gA": 41,
+      "gB": 32,
+      "Y": 3.5,
+      "R": 2,
+      "cycle": 84,
+      "pedOnlyB": true,
+      "group": "A"
+    },
+    "ped": {
+      "walk": true,
+      "remain": 31,
+      "displayRemain": 5.5
+    },
+    "raw": {
+      "straight": {
+        "color": "red",
+        "remain": 36.5
+      },
+      "left": {
+        "color": "red",
+        "remain": 36.5
+      },
+      "right": {
+        "color": "red",
+        "remain": 36.5,
+        "allowRedRight": false
+      },
+      "uturn": {
+        "color": "red",
+        "remain": 36.5
+      }
+    },
+    "redReds": {
+      "straight": true,
+      "left": true,
+      "right": true,
+      "uturn": true
+    },
+    "traffic": [
+      36,
+      27,
+      10,
+      38
+    ],
+    "renderer": {
+      "frame": 32,
+      "calls": 285,
+      "triangles": 157435,
+      "points": 0,
+      "lines": 0
+    },
+    "localSignals": {
+      "roundLenses": 270,
+      "digits": 49,
+      "arrowCabinets": 12,
+      "arrowFaces": 12,
+      "yieldSigns": 4,
+      "instancedStreams": 3
+    },
+    "hud": null
+  },
+  "existing": {
+    "node": 2426,
+    "edge": 12730,
+    "road": "空港新城环路",
+    "bank": "right-main",
+    "directional": true,
+    "heads": [
+      {
+        "turn": "uturn",
+        "color": "green",
+        "remain": 33,
+        "permissive": false,
+        "offset": 8.27
+      },
+      {
+        "turn": "left",
+        "color": "green",
+        "remain": 33,
+        "permissive": false,
+        "offset": 5.753333333333333
+      },
+      {
+        "turn": "right",
+        "color": "green",
+        "remain": 33,
+        "permissive": false,
+        "offset": 0.7199999999999998
+      }
+    ],
+    "timer": {
+      "turn": "left",
+      "color": "green",
+      "remain": 33
+    },
+    "phase": {
+      "gA": 45,
+      "gB": 38,
+      "Y": 3.6666666666666665,
+      "R": 2,
+      "cycle": 94.33333333333333,
+      "pedOnlyB": false,
+      "group": "B"
+    },
+    "ped": {
+      "walk": false,
+      "remain": 0,
+      "displayRemain": 38.66666666666666
+    },
+    "raw": {
+      "straight": {
+        "color": "green",
+        "remain": 32.999999999999986
+      },
+      "left": {
+        "color": "green",
+        "remain": 32.999999999999986
+      },
+      "right": {
+        "color": "green",
+        "remain": 32.999999999999986,
+        "arrow": true,
+        "allowRedRight": false
+      },
+      "uturn": {
+        "color": "green",
+        "remain": 32.999999999999986
+      }
+    },
+    "redReds": {
+      "straight": false,
+      "left": false,
+      "right": false,
+      "uturn": false
+    },
+    "traffic": [
+      39,
+      20,
+      0,
+      79
+    ],
+    "renderer": {
+      "frame": 33,
+      "calls": 173,
+      "triangles": 66640,
+      "points": 0,
+      "lines": 0
+    },
+    "localSignals": {
+      "roundLenses": 312,
+      "digits": 58,
+      "arrowCabinets": 18,
+      "arrowFaces": 18,
+      "yieldSigns": 6,
+      "instancedStreams": 3
+    },
+    "hud": {
+      "color": "green",
+      "remain": 33,
+      "arrow": false,
+      "turn": "straight",
+      "uncertain": false,
+      "dist": 35.00000000000023
+    }
+  },
+  "rail": {
+    "node": 137,
+    "edge": 70,
+    "road": "二环路",
+    "bank": "rail-signal",
+    "directional": true,
+    "heads": [
+      {
+        "turn": "uturn",
+        "color": "red",
+        "remain": 44,
+        "permissive": false,
+        "offset": 12.52
+      },
+      {
+        "turn": "left",
+        "color": "red",
+        "remain": 44,
+        "permissive": false,
+        "offset": 8.586666666666666
+      },
+      {
+        "turn": "straight",
+        "color": "red",
+        "remain": 44,
+        "permissive": false,
+        "offset": 4.653333333333333
+      }
+    ],
+    "timer": {
+      "turn": "straight",
+      "color": "red",
+      "remain": 44
+    },
+    "phase": {
+      "gA": 40,
+      "gB": 40,
+      "Y": 3.6666666666666665,
+      "R": 2,
+      "cycle": 91.33333333333333,
+      "pedOnlyB": false,
+      "group": "A"
+    },
+    "ped": {
+      "walk": true,
+      "remain": 37.999999999999986,
+      "displayRemain": 4.066666666666649
+    },
+    "raw": {
+      "straight": {
+        "color": "red",
+        "remain": 43.66666666666666
+      },
+      "left": {
+        "color": "red",
+        "remain": 43.66666666666666
+      },
+      "right": {
+        "color": "red",
+        "remain": 9.433333333333339,
+        "tram": true,
+        "allowRedRight": false
+      },
+      "uturn": {
+        "color": "red",
+        "remain": 43.66666666666666
+      }
+    },
+    "redReds": {
+      "straight": true,
+      "left": true,
+      "right": true,
+      "uturn": true
+    },
+    "traffic": [
+      29,
+      11,
+      0,
+      96
+    ],
+    "renderer": {
+      "frame": 34,
+      "calls": 198,
+      "triangles": 121839,
+      "points": 0,
+      "lines": 0
+    },
+    "localSignals": {
+      "roundLenses": 228,
+      "digits": 55,
+      "arrowCabinets": 59,
+      "arrowFaces": 59,
+      "yieldSigns": 14,
+      "instancedStreams": 3
+    },
+    "hud": {
+      "color": "red",
+      "remain": 44,
+      "arrow": true,
+      "turn": "straight",
+      "uncertain": false,
+      "dist": 0.9999999999996092
+    },
+    "available": true,
+    "actualLock": true
+  },
+  "errors": [],
+  "net": [],
+  "method": "离线正式入口66路；实际游戏相机和原相位时间选取的诊断截图，非示意图；非FPS。"
+}

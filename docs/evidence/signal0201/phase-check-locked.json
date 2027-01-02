@@ -1,0 +1,100 @@
+{
+  "baseline": {
+    "imports": 395,
+    "nodes": 293,
+    "heads": 1262,
+    "timers": 3866,
+    "circle": 3471
+  },
+  "candidate": {
+    "imports": 492,
+    "nodes": 390,
+    "heads": 1553,
+    "timers": 3866,
+    "circle": 3374
+  },
+  "changed": 97,
+  "existingLayoutChecks": 3769,
+  "movementChecks": 274248,
+  "pedChecks": 68562,
+  "redMapChecks": 68562,
+  "directionChecks": 2328,
+  "displayPermit": 328,
+  "displayRedBan": 60,
+  "tramChecks": 2240,
+  "natural": {
+    "count": 82,
+    "cycle": {
+      "min": 66.33333333333333,
+      "max": 99,
+      "median": 71.16666666666667,
+      "distinct": 28
+    },
+    "actualGreen": {
+      "min": 28,
+      "max": 47,
+      "median": 31,
+      "distinct": 10
+    },
+    "yellow": {
+      "min": 3.1666666666666665,
+      "max": 3.6666666666666665,
+      "median": 3.3333333333333335,
+      "distinct": 4
+    },
+    "allRed": {
+      "min": 1.5,
+      "max": 2,
+      "median": 1.75,
+      "distinct": 3
+    },
+    "threeArm": 78,
+    "fourArm": 4
+  },
+  "pedBan": {
+    "count": 15,
+    "cycle": {
+      "min": 57.16666666666667,
+      "max": 98.33333333333333,
+      "median": 80,
+      "distinct": 10
+    },
+    "actualGreen": {
+      "min": 28,
+      "max": 48,
+      "median": 41,
+      "distinct": 10
+    },
+    "yellow": {
+      "min": 3.3333333333333335,
+      "max": 3.6666666666666665,
+      "median": 3.5,
+      "distinct": 3
+    },
+    "allRed": {
+      "min": 1.75,
+      "max": 2,
+      "median": 2,
+      "distinct": 2
+    },
+    "threeArm": 15,
+    "fourArm": 0,
+    "pedExclusive": {
+      "min": 18,
+      "max": 39,
+      "median": 28,
+      "distinct": 5
+    }
+  },
+  "poleGeometryVertices": {
+    "before": 568050,
+    "after": 565140
+  },
+  "newPolePlacement": {
+    "nearSide": 82,
+    "minPoleClearance": 0.7996663863115536,
+    "maxArm": 15.930000000000586,
+    "poleIssues": []
+  },
+  "zeroControlChanges": true
+}

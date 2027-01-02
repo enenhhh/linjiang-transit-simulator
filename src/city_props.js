@@ -301,7 +301,36 @@ export function signalPlacements(city,signals=null) {
       // A split rail bank needs room for individual heads, including the
       // ordinary circular indication where that junction already has one.
       const arm=railBank?Math.max(railOnly?4.45:6.65,Math.min(hw+.5,13)):Math.min(hw+.5,9);
-      list.push(approachVisualLayout(city,{node:n.id,edge:id,x:px,z:pz,h:Math.atan2(-ux,-uz),arm,lx:rx,lz:rz,railBank:!!railBank,railOnly:!!railOnly},signals));
+      const extra=signals?.visualArrowHeads?.get(n.id);
+      let span=null;
+      if(extra?.edge===id){
+        // An audited natural T/skew ingress has no through exit. Its old
+        // far-side circular cabinet can face a building courtyard instead
+        // of the actual road. Place its vertical bank at the approach
+        // stop line, on the right sidewalk, with the real lane-centre span.
+        if(extra.bank==='natural-left'){
+          for(const back of [2,5,8,11,14]){
+            px=n.x-ux*(r+back)+rx*(hw+1.2);pz=n.z-uz*(r+back)+rz*(hw+1.2);
+            if(!city.carriageDist||city.carriageDist(px,pz)>=.5)break;
+          }
+        }
+        // If the adjacent frontage/viaduct road also overlaps the
+        // default pole footprint, move outward to the first verified
+        // non-carriageway position. The motor-lane span below then
+        // lengthens the cabinet's arm accordingly.
+        if(city.carriageDist&&city.carriageDist(px,pz)<.5){
+          const bx=px,bz=pz;
+          for(const side of [2,3,4,5,6,8]){
+            const x=bx+rx*(side-1.2),z=bz+rz*(side-1.2);
+            if(city.carriageDist(x,z)>=.5){px=x;pz=z;break;}
+          }
+        }
+        const U=city.usableLength(e),at=Math.max(0,U-2);
+        const inner=city.laneCenter(e,inDir,0,at),outer=city.laneCenter(e,inDir,e.lanes-1,at);
+        const off=q=>(px-q.x)*rx+(pz-q.z)*rz;
+        span={directionSpanLo:Math.max(.72,Math.min(off(inner),off(outer))),directionSpanHi:Math.max(off(inner),off(outer))};
+      }
+      list.push(approachVisualLayout(city,{node:n.id,edge:id,x:px,z:pz,h:Math.atan2(-ux,-uz),arm,lx:rx,lz:rz,railBank:!!railBank,railOnly:!!railOnly,...span},signals));
     }
   }
   return list;

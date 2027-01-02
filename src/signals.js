@@ -1,4 +1,5 @@
 import {getTurnExits} from './lane_rules.js';
+import {approvedArrowExpansion} from './signal_arrow_expansion.js';
 import {T1} from './tram/line.js';
 import {makeRightOverlap} from './right_overlap.js';
 import {restriction} from './tram/priority.js';
@@ -144,6 +145,7 @@ export class SignalSystem {
         this.naturalLeftHeads.set(id,e.id);break;
       }
     }
+    this.visualArrowHeads=approvedArrowExpansion(city,this);
   }
 
   // 绿波协调：纯静态、确定性，不使用 rnd，只在构造时调整 gA/gB/cycle/offset
@@ -281,7 +283,8 @@ export class SignalSystem {
     if(p){if(edge===12730)return 'right-main';if(edge===979)return 'stem-uturn';}
     if(this.railArrowNodes?.has(node))return this.nodes.has(node)?'rail-signal':'rail-only';
     if(this.naturalLeftHeads?.get(node)===edge)return 'natural-left';
-    return null;
+    const extra=this.visualArrowHeads?.get(node);
+    return extra?.edge===edge?extra.bank:null;
   }
   /** 快速模式：实际相位、倒计时、车辆通行一起同步加速 */
   setTimeScale(v) { this.timeScale = Math.max(0.5, Math.min(3, +v || 1)); }
@@ -336,7 +339,10 @@ export class SignalSystem {
     const s = this.rawState(nodeId, inEdgeId,turn);
     if (!s) return null;
     const st={ color: s.color, remain: Math.max(0, Math.ceil(s.remain)), leftArrow: false };
-    if(s.arrow||s.tram||this.railArrowNodes?.has(nodeId)&&this.tramLocks?.has(nodeId)||turn==='left'&&this.naturalLeftHeads?.get(nodeId)===inEdgeId)Object.assign(st,{arrow:true,turn,uncertain:!!s.uncertain,overlap:!!s.overlap});return st;
+    const extra=this.visualArrowHeads?.get(nodeId);
+    const permissiveRight=turn==='right'&&s.color==='red'&&s.allowRedRight!==false&&!s.tram&&!s.arrow;
+    const displayed=extra?.edge===inEdgeId&&extra.turns.has(turn)&&!permissiveRight;
+    if(s.arrow||s.tram||this.railArrowNodes?.has(nodeId)&&this.tramLocks?.has(nodeId)||turn==='left'&&this.naturalLeftHeads?.get(nodeId)===inEdgeId||displayed)Object.assign(st,{arrow:true,turn,uncertain:!!s.uncertain,overlap:!!s.overlap});return st;
   }
 
   // 行人过街：横穿 edgeId 的斑马线，在该边所在组为红、另一组为绿时可走。

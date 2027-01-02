@@ -23,9 +23,11 @@ export function approachVisualLayout(city,s,signals){
   // one countdown beside its actual primary controlled movement.
   const order=turns.slice(),at=order.indexOf(primary);
   order.splice(at+1,0,'countdown');
-  const lo=.72,margin=.48,minStep=.99;
+  const lo=s.directionSpanLo??.72,margin=.48,minStep=.99;
   s.arm=Math.max(s.arm,lo+margin+minStep*(order.length-1));
-  const hi=s.arm-margin,step=(hi-lo)/(order.length-1);
+  const hi=s.directionSpanHi===undefined?s.arm-margin:Math.max(s.directionSpanHi,lo+minStep*(order.length-1));
+  s.arm=Math.max(s.arm,hi+margin);
+  const step=(hi-lo)/(order.length-1);
   s.directionOffsets={};
   order.forEach((name,i)=>{const d=hi-step*i;if(name==='countdown'){s.cdAt=d;s.cdY=COUNT_Y;}else s.directionOffsets[name]=d;});
   return s;
