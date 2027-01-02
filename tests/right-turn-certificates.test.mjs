@@ -23,3 +23,21 @@ for(const patch of [{lc:{phase:'move'}},{lanePos:b.lane-.1},{len:10},{wid:3},{bi
 const prior={};for(const k of Object.keys(patch)){prior[k]=b[k];b[k]=patch[k];}reject();Object.assign(b,prior);}
 for(const tt of ['left','straight','uturn']){const other=actor(b.e.id,tt);T.cars=[a,other];T._rebuildHash(null);reject();}
 console.log(JSON.stringify({guards:passed,node,own:a.e.id,opposingRight:b.e.id,walkAndClearanceUnmodified:true}));
+
+// 0202：相同直行信号下，换进口或换一条接收车道就会改变判定。
+const opposite = actor(13081,'straight');
+const merging = actor(13080,'straight');
+T.cars=[a,opposite];T._rebuildHash(null);
+assert(T._rightRedClear(a,node),'独立的异向直行车不挡右转');
+T.peds.push({mode:'waitCross',node,e:c.edges[13080],y:0});
+assert(T._rightRedClear(a,node),'远侧候行横道不挡右转');
+T.peds[0].e=a.decision.edge;
+assert(!T._rightRedClear(a,node),'仍礼让出口横道');
+T.peds.length=0;
+T.cars.push(merging);T._rebuildHash(null);
+assert(!T._rightRedClear(a,node),'有第三车合流时必须让行');
+merging.lane=merging.lanePos=0;T._place(merging);T._rebuildHash(null);
+assert(T._rightRedClear(a,node),'同一出口内外分道且扫掠独立');
+merging.lc={phase:'move'};
+assert(!T._rightRedClear(a,node),'变道期间不沿用原车道的放行结果');
+console.log('PASS 0202 直行互不干扰、横道、合流、换道重判');

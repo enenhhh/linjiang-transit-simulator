@@ -1,3 +1,4 @@
+import {separateRight,separateWalk} from './right_turn_clearance.js';
 import { pointRuns, outsideRun } from './trajectory_bounds.js';
 import {railOccupied} from './tram/priority.js';
 import {riderEnvelope,busEnvelope,busStop,bikeStop,sideRisk,yieldingBeside} from './bus_conflicts.js';
@@ -2720,7 +2721,8 @@ export class Traffic {
             const oncoming = !!(a.decision && a.decision.tt === 'left' && ch < -0.62);
             if (!cross && !oncoming) continue;
             const vx = Math.sin(o.h), vz = Math.cos(o.h);
-            if (!(vx * (n.x - o.x) + vz * (n.z - o.z) <= 0) && !this._differentWindow(a,o.ref,node) && !this._signalSplit(a,o.ref,node) && !this._skewUncommitted(a,o.ref,node)) { stop = true; a._yieldCross = true; break; }
+            if (!(vx * (n.x - o.x) + vz * (n.z - o.z) <= 0) && !this._differentWindow(a,o.ref,node) &&
+                !(a.decision?.tt==='right' && separateRight(this,a,o.ref,node)) && !this._signalSplit(a,o.ref,node) && !this._skewUncommitted(a,o.ref,node)) { stop = true; a._yieldCross = true; break; }
           }
         }
       }
@@ -2895,12 +2897,17 @@ export class Traffic {
     if (this.signals?.nodes?.get(node)?.pedOnlyB) return false; // 专用行人相位，所有机动车均停
     const n = this.city.nodes[node]; if (!n || !incoming || !outgoing) return false;
     if ((this.cwOcc.get(node + ':' + incoming.id) || 0) > 0 || (this.cwOcc.get(node + ':' + outgoing.id) || 0) > 0) return false;
-    for (const p of this.peds) if (heightOverlap(a, p) && p.mode === 'waitCross' && p.node === node) return false;
+    for (const p of this.peds) if (heightOverlap(a, p) && p.mode === 'waitCross' && p.node === node &&
+        !separateWalk(this,a,node,p.e)) return false;
     const pj = this.player && !this.player.ped && heightOverlap(a, this.player) ? this._playerLane() : null;
     if (pj && (pj.inJunction === node || (pj.node === node && pj.e !== incoming && pj.d < 50 && Math.abs(this.player.speed || 0) > 1.5))) return false;
-    // Only add an exception when another group has steady green, never during a
-    // yellow/all-red clearance. Player, buses, bikes, unknown shapes and pedestrians keep priority.
-    const compatible=r=>!bus&&r.decision?.tt==='right' && this.signals.rawState(node,r.e.id,r.decision?.tt)?.color==='green' && this._signalSplit(a,r,node);
+    // 圆红灯右转仍须礼让。对另一进口的稳定绿灯，仅豁免车身扫掠互不相交的车。
+    const compatible=r=>{
+      const line=r.type==='bus' && r.geo?.lines?.[this._firstBusLine(r,r.geo)];
+      const edge=line?.edge ?? r.e?.id, turn=line?.tt ?? r.decision?.tt;
+      if (edge==null || !turn || this.signals.rawState(node,edge,turn)?.color!=='green') return false;
+      return separateRight(this,a,r,node) || (!bus && turn==='right' && this._signalSplit(a,r,node));
+    };
     const list = this._junctionVehicles(n,75);
     for (const o of list) {
       if (!heightOverlap(a, o)) continue;
@@ -2909,8 +2916,8 @@ export class Traffic {
       if (o.kind === 'bus') {
         // 驶来的公交（以前被漏掉：公交没有 mode 字段，右转车会直接拐到公交面前）
         if (r.state !== 'drive' || (r.v || 0) < 1.5) continue;
-        if (r.roadNode === node) return false;
-        if (r._nl && r._nl.node === node && r._nl.edge !== incoming.id && r._nl.d < Math.max(45, r.v * 4.5)) return false;
+        if (r.roadNode === node && !compatible(r)) return false;
+        if (r._nl && r._nl.node === node && r._nl.edge !== incoming.id && r._nl.d < Math.max(45, r.v * 4.5) && !compatible(r)) return false;
         continue;
       }
       if (r.mode !== 'lane' || !r.e || r.e === incoming) continue;
@@ -3008,6 +3015,7 @@ export class Traffic {
       }
       const ch = Math.cos(o.h - a.h);
       if (ch > 0.7 && tt === 'straight') continue;
+      if (tt==='right' && rankO>=mine && tO<tA+3 && separateRight(this,a,r,node)) continue;
       if (rankO > mine && tO < tA + 3 && !this._differentWindow(a,r,node)) return true;                  // 支路让主路
       if (rankO === mine && tO < tA + 1.2) {
         const lat = (o.x - a.x) * rx + (o.z - a.z) * rz;
@@ -3371,7 +3379,7 @@ export class Traffic {
       if (tt === 'right' && !cross && !(o.kind==='bike'&&ch>.6)) continue;                        // 右转只关心横向车
       if (tt !== 'right' && !oncoming && !cross) continue;
       if (r && r.mode === 'lane' && r.decision && r.decision.tt === 'left' && oncoming) continue; // 对向左转车不对撞，互相会车
-      if (!heightOverlap(a, o) || this._signalSplit(a,r,d.node) || this._differentWindow(a,r,d.node)) continue;
+      if (!heightOverlap(a, o) || (tt==='right' && separateRight(this,a,r,d.node)) || this._signalSplit(a,r,d.node) || this._differentWindow(a,r,d.node)) continue;
       const fx = Math.sin(o.h), fz = Math.cos(o.h);
       // 同一转弯、同一帧，所有来车共用等间距样点。这里只读 x/z，不需求航向和坡度。
       for (let sd = Math.max(0, ts), k = 0; sd <= L; sd += 2.5, k += 2) {
@@ -6053,6 +6061,7 @@ export class Traffic {
       if (green && oncoming && r?.decision?.tt === 'right' && r.e && r.decision.edge &&
           (r.mode === 'lane' || (r.mode === 'turn' && r.jn === L.node)) && r.lane === this.maxLane(r.e, r) &&
           independentRightTurn(this.city, b, L, r, r.mode === 'turn' ? r.outLane : this._outLane(r, r.decision))) continue;
+      if (L.tt==='right' && separateRight(this,b,r,L.node)) continue;
       if (r && r.mode === 'lane' && toLine > 0) {
         if (oncoming && r.decision && r.decision.tt === 'left') continue;                         // 对向也是左转：互不相交
         const canStop = toLine > (sp * sp) / 5 + 1;
